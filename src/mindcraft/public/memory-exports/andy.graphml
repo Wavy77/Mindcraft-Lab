@@ -1,0 +1,2571 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <key id="graph_label" for="graph" attr.name="label" attr.type="string"/>
+  <key id="graph_summary" for="graph" attr.name="summary" attr.type="string"/>
+  <key id="graph_turn_count" for="graph" attr.name="turn_count" attr.type="int"/>
+  <key id="graph_chain_count" for="graph" attr.name="chain_count" attr.type="int"/>
+  <key id="graph_generated_at" for="graph" attr.name="generated_at" attr.type="string"/>
+  <key id="node_label" for="node" attr.name="label" attr.type="string"/>
+  <key id="node_type" for="node" attr.name="type" attr.type="string"/>
+  <key id="node_category" for="node" attr.name="category" attr.type="string"/>
+  <key id="node_detail" for="node" attr.name="detail" attr.type="string"/>
+  <key id="node_raw_command" for="node" attr.name="raw_command" attr.type="string"/>
+  <key id="node_executable" for="node" attr.name="executable" attr.type="int"/>
+  <key id="node_executable_commands" for="node" attr.name="executable_commands" attr.type="string"/>
+  <key id="node_activation_count" for="node" attr.name="activation_count" attr.type="int"/>
+  <key id="node_depth" for="node" attr.name="depth" attr.type="double"/>
+  <key id="node_shared_across_chains" for="node" attr.name="shared_across_chains" attr.type="int"/>
+  <key id="node_chain_ids" for="node" attr.name="chain_ids" attr.type="string"/>
+  <key id="edge_type" for="edge" attr.name="type" attr.type="string"/>
+  <key id="edge_weight" for="edge" attr.name="weight" attr.type="double"/>
+  <key id="edge_chain_ids" for="edge" attr.name="chain_ids" attr.type="string"/>
+  <graph id="mindcraft-andy" edgedefault="directed">
+    <data key="graph_label">andy memory activation graph</data>
+    <data key="graph_summary"></data>
+    <data key="graph_turn_count">1</data>
+    <data key="graph_chain_count">11</data>
+    <data key="graph_generated_at">2026-05-27T21:10:14.446Z</data>
+    <node id="agent:andy:instruction:seed-wooden-sword-v1">
+      <data key="node_label">craft a wooden sword and give it to me</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">craft a wooden sword and give it to me</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">8</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:48acaa32aa3b">
+      <data key="node_label">search oak log</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">Search for oak log within 511 blocks.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;oak_log&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;oak_log&quot;, 511)</data>
+      <data key="node_activation_count">4</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">4</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1|task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:3429ed64733a">
+      <data key="node_label">collect oak log x3</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 3 oak log.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;oak_log&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;oak_log&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:6fbddb5b74b9">
+      <data key="node_label">craft oak planks x2</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 2 oak planks.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;oak_planks&quot;, 2)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;oak_planks&quot;, 2)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:4b6944cf0bf2">
+      <data key="node_label">craft crafting table x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 crafting table.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_activation_count">4</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">4</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1|task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:e51e58097e37">
+      <data key="node_label">craft stick x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 stick.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stick&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stick&quot;, 1)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:383caee3c405">
+      <data key="node_label">craft wooden sword x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 wooden sword.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;wooden_sword&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;wooden_sword&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">6</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:ca29767dacde">
+      <data key="node_label">give wooden sword x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">handoff</data>
+      <data key="node_detail">Deliver 1 wooden sword to current requester.</data>
+      <data key="node_raw_command">!givePlayer(&quot;&lt;current_sender&gt;&quot;, &quot;wooden_sword&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!givePlayer(&quot;&lt;current_sender&gt;&quot;, &quot;wooden_sword&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">7</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">seed-wooden-sword-v1</data>
+    </node>
+    <node id="agent:andy:instruction:task-1775236557331">
+      <data key="node_label">get me a stone axe</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">get me a stone axe</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-1775236557331</data>
+    </node>
+    <node id="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">12</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-1775236557331</data>
+    </node>
+    <node id="agent:andy:unit:f275c077278c">
+      <data key="node_label">collect oak log x4</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 4 oak log.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;oak_log&quot;, 4)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;oak_log&quot;, 4)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-1775236557331|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:4dcbba1314e9">
+      <data key="node_label">craft oak planks x4</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 4 oak planks.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;oak_planks&quot;, 4)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;oak_planks&quot;, 4)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-1775236557331|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:5f84250255ff">
+      <data key="node_label">craft stick x2</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 2 stick.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stick&quot;, 2)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stick&quot;, 2)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-1775236557331|task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:1a710462ac3d">
+      <data key="node_label">craft wooden pickaxe x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 wooden pickaxe.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;wooden_pickaxe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;wooden_pickaxe&quot;, 1)</data>
+      <data key="node_activation_count">3</data>
+      <data key="node_depth">6</data>
+      <data key="node_shared_across_chains">3</data>
+      <data key="node_chain_ids">task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:db8d2165dc07">
+      <data key="node_label">search stone</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">Search for stone within 511 blocks.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;stone&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;stone&quot;, 511)</data>
+      <data key="node_activation_count">3</data>
+      <data key="node_depth">7</data>
+      <data key="node_shared_across_chains">3</data>
+      <data key="node_chain_ids">task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:42decf3ba8a1">
+      <data key="node_label">collect stone x3</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 3 stone.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;stone&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;stone&quot;, 3)</data>
+      <data key="node_activation_count">3</data>
+      <data key="node_depth">8</data>
+      <data key="node_shared_across_chains">3</data>
+      <data key="node_chain_ids">task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:12c311b2c6ae">
+      <data key="node_label">craft stone axe x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 stone axe.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stone_axe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stone_axe&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">9</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-1775236557331</data>
+    </node>
+    <node id="agent:andy:unit:96c8898d4e44">
+      <data key="node_label">move away 3</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">!moveAway(3)</data>
+      <data key="node_raw_command">!moveAway(3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!moveAway(3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">10</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-1775236557331</data>
+    </node>
+    <node id="agent:andy:unit:805ae9d3b190">
+      <data key="node_label">give stone axe x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">handoff</data>
+      <data key="node_detail">Deliver 1 stone axe to current requester.</data>
+      <data key="node_raw_command">!givePlayer(&quot;&lt;current_sender&gt;&quot;, &quot;stone_axe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!givePlayer(&quot;&lt;current_sender&gt;&quot;, &quot;stone_axe&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">11</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-1775236557331</data>
+    </node>
+    <node id="agent:andy:instruction:task-iron-sword-v1">
+      <data key="node_label">craft an iron sword</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">craft an iron sword</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">17</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:baad47443670">
+      <data key="node_label">collect oak log x5</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 5 oak log.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;oak_log&quot;, 5)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;oak_log&quot;, 5)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:bd7c7474e149">
+      <data key="node_label">craft oak planks x3</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 3 oak planks.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;oak_planks&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;oak_planks&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:5fe10ea9e30e">
+      <data key="node_label">craft stone pickaxe x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 stone pickaxe.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stone_pickaxe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stone_pickaxe&quot;, 1)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">9</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:e0621a26ae98">
+      <data key="node_label">collect stone x8</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 8 stone.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;stone&quot;, 8)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;stone&quot;, 8)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">10</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:f257366aeba6">
+      <data key="node_label">craft furnace x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 furnace.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;furnace&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;furnace&quot;, 1)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">11</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:ab0398d2ac46">
+      <data key="node_label">search iron ore</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">Search for iron ore within 511 blocks.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;iron_ore&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;iron_ore&quot;, 511)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">12</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:c6499d70c16f">
+      <data key="node_label">collect iron ore x2</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 2 iron ore.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;iron_ore&quot;, 2)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;iron_ore&quot;, 2)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">13</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:d0c6a19252fc">
+      <data key="node_label">place here furnace</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">interact</data>
+      <data key="node_detail">!placeHere(&quot;furnace&quot;)</data>
+      <data key="node_raw_command">!placeHere(&quot;furnace&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!placeHere(&quot;furnace&quot;)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">14</data>
+      <data key="node_shared_across_chains">2</data>
+      <data key="node_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:d3c622e437ff">
+      <data key="node_label">smelt item raw iron 2</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!smeltItem(&quot;raw_iron&quot;, 2)</data>
+      <data key="node_raw_command">!smeltItem(&quot;raw_iron&quot;, 2)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!smeltItem(&quot;raw_iron&quot;, 2)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">15</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:unit:72abdb0f5534">
+      <data key="node_label">craft iron sword x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 iron sword.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;iron_sword&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;iron_sword&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">16</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-iron-sword-v1</data>
+    </node>
+    <node id="agent:andy:instruction:task-water-bucket-v1">
+      <data key="node_label">craft a water bucket</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">craft a water bucket</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">19</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:5e71ac8b9d2c">
+      <data key="node_label">collect iron ore x3</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 3 iron ore.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;iron_ore&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;iron_ore&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">13</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:f23357081ce8">
+      <data key="node_label">smelt item raw iron 3</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!smeltItem(&quot;raw_iron&quot;, 3)</data>
+      <data key="node_raw_command">!smeltItem(&quot;raw_iron&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!smeltItem(&quot;raw_iron&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">15</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:b67634719906">
+      <data key="node_label">craft bucket x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">Craft 1 bucket.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;bucket&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;bucket&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">16</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:fdfba5c5685d">
+      <data key="node_label">search water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">Search for water within 511 blocks.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;water&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;water&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">17</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:unit:8cf0285f169b">
+      <data key="node_label">use on bucket water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">interact</data>
+      <data key="node_detail">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_raw_command">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">18</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-water-bucket-v1</data>
+    </node>
+    <node id="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="node_label">acquire flint and steel</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">acquire flint and steel</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">19</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:search_acacia_log">
+      <data key="node_label">search acacia log</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">A usable acacia_log source block is found.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;acacia_log&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;acacia_log&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:collect_acacia_log">
+      <data key="node_label">collect acacia log x5</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory acacia_log gained &gt;= 5</data>
+      <data key="node_raw_command">!collectBlocks(&quot;acacia_log&quot;, 5)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;acacia_log&quot;, 5)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_acacia_planks">
+      <data key="node_label">craft acacia planks x3</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory acacia_planks increased by 3 or contains at least 3</data>
+      <data key="node_raw_command">!craftRecipe(&quot;acacia_planks&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;acacia_planks&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_crafting_table">
+      <data key="node_label">craft crafting table x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory crafting_table increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_stick">
+      <data key="node_label">craft stick x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory stick increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stick&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stick&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_wooden_pickaxe">
+      <data key="node_label">craft wooden pickaxe x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory wooden_pickaxe increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;wooden_pickaxe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;wooden_pickaxe&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">6</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:search_stone">
+      <data key="node_label">search stone</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">A usable stone source block is found.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;stone&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;stone&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">7</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:collect_stone_for_tools">
+      <data key="node_label">collect stone x11</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory cobblestone gained &gt;= 11</data>
+      <data key="node_raw_command">!collectBlocks(&quot;stone&quot;, 11)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;stone&quot;, 11)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">8</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_stone_pickaxe">
+      <data key="node_label">craft stone pickaxe x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory stone_pickaxe increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stone_pickaxe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stone_pickaxe&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">9</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_furnace">
+      <data key="node_label">craft furnace x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory furnace increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;furnace&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;furnace&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">10</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:search_iron_ore">
+      <data key="node_label">search iron ore</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">A usable iron_ore source block is found.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;iron_ore&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;iron_ore&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">11</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:collect_iron_ore">
+      <data key="node_label">collect iron ore x1</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory raw_iron gained &gt;= 1</data>
+      <data key="node_raw_command">!collectBlocks(&quot;iron_ore&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;iron_ore&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">12</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:smelt_raw_iron">
+      <data key="node_label">smelt raw iron x1</data>
+      <data key="node_type">smelt</data>
+      <data key="node_category">smelt</data>
+      <data key="node_detail">inventory iron_ingot increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!smeltItem(&quot;raw_iron&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!smeltItem(&quot;raw_iron&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">13</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1">
+      <data key="node_label">craft a stone shovel</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">inventory contains stone_shovel; if missing, the craft a stone shovel chain succeeds and inventory is re-verified.</data>
+      <data key="node_raw_command">!runChain(&quot;craft a stone shovel&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!runChain(&quot;craft a stone shovel&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">14</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:search_gravel">
+      <data key="node_label">search gravel</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">A usable gravel source block is found.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;gravel&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;gravel&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">15</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:collect_gravel_once">
+      <data key="node_label">collect gravel x1</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">one gravel-breaking attempt completed</data>
+      <data key="node_raw_command">!collectBlocks(&quot;gravel&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;gravel&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">16</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:flint_appeared">
+      <data key="node_label">flint appeared?</data>
+      <data key="node_type">verifier</data>
+      <data key="node_category">verifier</data>
+      <data key="node_detail">inventory flint &gt;= 1</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">17</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-flint-and-steel-v1:craft_flint_and_steel">
+      <data key="node_label">craft flint and steel x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory flint_and_steel increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;flint_and_steel&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;flint_and_steel&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">18</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-flint-and-steel-v1</data>
+    </node>
+    <node id="agent:andy:instruction:goal-build-nether-portal-from-lava-pool">
+      <data key="node_label">GOAL build_nether_portal_from_lava_pool</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">GOAL build_nether_portal_from_lava_pool</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1">
+      <data key="node_label">find portal lava anchor</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">Run instruction chain find portal lava anchor.</data>
+      <data key="node_raw_command">!runChain(&quot;find portal lava anchor&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!runChain(&quot;find portal lava anchor&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </node>
+    <node id="agent:andy:unit:87d60130ab1f">
+      <data key="node_label">generate rotated portal log</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">Generate tempreplay.txt from portal template.txt using the stored lava-pool anchor.</data>
+      <data key="node_raw_command">!rotatifyPortalLogFromAnchor(&quot;portal_template.txt&quot;, &quot;tempreplay.txt&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!rotatifyPortalLogFromAnchor(&quot;portal_template.txt&quot;, &quot;tempreplay.txt&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </node>
+    <node id="agent:andy:unit:2d67dcbedd53">
+      <data key="node_label">replay portal log</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">Replay ACTION log tempreplay.txt.</data>
+      <data key="node_raw_command">!replayLog(&quot;tempreplay.txt&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!replayLog(&quot;tempreplay.txt&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </node>
+    <node id="agent:andy:unit:97a121de02f4">
+      <data key="node_label">verify nether portal</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">Verify that a nether_portal block exists near the stored lava-pool anchor.</data>
+      <data key="node_raw_command">!verifyNetherPortalNearAnchor()</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!verifyNetherPortalNearAnchor()</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </node>
+    <node id="agent:andy:instruction:goal-find-portal-lava-anchor-v1">
+      <data key="node_label">find portal lava anchor</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">find portal lava anchor</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">15</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="node_label">search lava</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">An unignored surface source lava coordinate with air above is found and stored as lava_pool_candidate.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;lava&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;lava&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:move_search_again">
+      <data key="node_label">move/search again</data>
+      <data key="node_type">movement</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">Andy moves roughly 100 blocks away to search a new area.</data>
+      <data key="node_raw_command">!moveAway(100)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!moveAway(100)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:verify_lava_pool">
+      <data key="node_label">verify lava pool</data>
+      <data key="node_type">verifier</data>
+      <data key="node_category">verifier</data>
+      <data key="node_detail">Connected same-Y lava flood fill has at least 4 blocks and yields a valid 4-edge-lava anchor line.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:go_to_nearest_safe_block">
+      <data key="node_label">go to nearest safe block</data>
+      <data key="node_type">movement</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">A nearby solid support with air for feet/head is found and reached.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:locate_the_anchor">
+      <data key="node_label">locate the anchor</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">All anchor-location child nodes complete successfully.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_lava_surface_block">
+      <data key="node_label">find lava surface block</data>
+      <data key="node_type">spatial_analysis</data>
+      <data key="node_category">spatial-analysis</data>
+      <data key="node_detail">A connected source lava block with air above is found.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">6</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:flood_fill_lava_pool_map">
+      <data key="node_label">flood-fill lava pool map</data>
+      <data key="node_type">spatial_analysis</data>
+      <data key="node_category">spatial-analysis</data>
+      <data key="node_detail">Virus spread maps connected same-elevation source lava blocks.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">7</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:identify_edge_lava">
+      <data key="node_label">identify edge lava</data>
+      <data key="node_type">spatial_analysis</data>
+      <data key="node_category">spatial-analysis</data>
+      <data key="node_detail">At least one pool lava block has a horizontal non-lava neighbor.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">8</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks">
+      <data key="node_label">find 4 consecutive edge lava blocks</data>
+      <data key="node_type">spatial_analysis</data>
+      <data key="node_category">spatial-analysis</data>
+      <data key="node_detail">Four consecutive edge lava blocks are found in a straight X/Z line.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">9</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_anchor_direction">
+      <data key="node_label">compute anchor direction</data>
+      <data key="node_type">spatial_analysis</data>
+      <data key="node_category">spatial-analysis</data>
+      <data key="node_detail">The outside solid/non-lava direction is computed from edge side.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">10</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_helper_direction">
+      <data key="node_label">compute helper direction</data>
+      <data key="node_type">spatial_analysis</data>
+      <data key="node_category">spatial-analysis</data>
+      <data key="node_detail">anchor_direction is rotated +90 degrees horizontally.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">11</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:choose_pin_lava">
+      <data key="node_label">choose pin lava</data>
+      <data key="node_type">coordinate_extract</data>
+      <data key="node_category">coordinate-extract</data>
+      <data key="node_detail">The third lava block along helper direction is selected as pin.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">12</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:map_anchor_direction_to_rot">
+      <data key="node_label">map anchor direction to rot</data>
+      <data key="node_type">coordinate_extract</data>
+      <data key="node_category">coordinate-extract</data>
+      <data key="node_detail">anchor_direction maps to rot 0|90|180|270.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">13</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output">
+      <data key="node_label">store portal anchor output</data>
+      <data key="node_type">state_output</data>
+      <data key="node_category">state-output</data>
+      <data key="node_detail">portal_anchor_pin and portal_anchor_rot are stored in chain context.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">14</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </node>
+    <node id="agent:andy:instruction:goal-construct-nether-portal-v1">
+      <data key="node_label">construct nether portal</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">construct nether portal</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-construct-nether-portal-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-construct-nether-portal-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-construct-nether-portal-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1">
+      <data key="node_label">craft a water bucket</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">the craft a water bucket instruction chain P-signal is satisfied, or that chain completes successfully.</data>
+      <data key="node_raw_command">!runChain(&quot;craft a water bucket&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!runChain(&quot;craft a water bucket&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-construct-nether-portal-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1">
+      <data key="node_label">acquire flint and steel</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">inventory contains flint_and_steel; if missing, the acquire flint and steel chain succeeds and inventory is re-verified.</data>
+      <data key="node_raw_command">!runChain(&quot;acquire flint and steel&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!runChain(&quot;acquire flint and steel&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-construct-nether-portal-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold">
+      <data key="node_label">collect dirt x20</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory dirt &gt;= 20 for portal replay scaffold/support blocks.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;dirt&quot;, 20)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;dirt&quot;, 20)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-construct-nether-portal-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool">
+      <data key="node_label">build nether portal from lava pool</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">existing lava-pool Nether portal chain succeeds, including nether_portal verification near the final frame.</data>
+      <data key="node_raw_command">!runChain(&quot;GOAL build_nether_portal_from_lava_pool&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!runChain(&quot;GOAL build_nether_portal_from_lava_pool&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">goal-construct-nether-portal-v1</data>
+    </node>
+    <node id="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="node_label">craft a stone shovel</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">craft a stone shovel</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">10</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:search_acacia_log">
+      <data key="node_label">search acacia log</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">A usable acacia_log source block is found.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;acacia_log&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;acacia_log&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:collect_acacia_log">
+      <data key="node_label">collect acacia log x3</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory acacia_log gained &gt;= 3</data>
+      <data key="node_raw_command">!collectBlocks(&quot;acacia_log&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;acacia_log&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:craft_acacia_planks">
+      <data key="node_label">craft acacia planks x3</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory acacia_planks increased by 3 or contains at least 3</data>
+      <data key="node_raw_command">!craftRecipe(&quot;acacia_planks&quot;, 3)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;acacia_planks&quot;, 3)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:craft_crafting_table">
+      <data key="node_label">craft crafting table x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory crafting_table increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:craft_stick">
+      <data key="node_label">craft stick x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory stick increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stick&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stick&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:craft_wooden_pickaxe">
+      <data key="node_label">craft wooden pickaxe x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory wooden_pickaxe increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;wooden_pickaxe&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;wooden_pickaxe&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">6</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:search_stone">
+      <data key="node_label">search stone</data>
+      <data key="node_type">search</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">A usable stone source block is found.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;stone&quot;, 511)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;stone&quot;, 511)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">7</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:collect_stone_for_tools">
+      <data key="node_label">collect stone x1</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory cobblestone gained &gt;= 1</data>
+      <data key="node_raw_command">!collectBlocks(&quot;stone&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;stone&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">8</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-stone-shovel-v1:craft_stone_shovel">
+      <data key="node_label">craft stone shovel x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory stone_shovel increased by 1 or contains at least 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;stone_shovel&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;stone_shovel&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">9</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-stone-shovel-v1</data>
+    </node>
+    <node id="agent:andy:instruction:task-crafting-table-v1">
+      <data key="node_label">craft crafting table</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">craft crafting table</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-crafting-table-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-crafting-table-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-crafting-table-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-crafting-table-v1:collect_oak_log">
+      <data key="node_label">collect oak log x1</data>
+      <data key="node_type">collect</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">inventory oak_log gained &gt;= 1 or inventory has a usable log</data>
+      <data key="node_raw_command">!collectBlocks(&quot;oak_log&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;oak_log&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-crafting-table-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-crafting-table-v1:craft_oak_planks">
+      <data key="node_label">craft oak planks x4</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory oak_planks &gt;= 4 or inventory increased by 4; any compatible planks satisfy the generic plank requirement.</data>
+      <data key="node_raw_command">!craftRecipe(&quot;oak_planks&quot;, 4)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;oak_planks&quot;, 4)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-crafting-table-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:task-crafting-table-v1:craft_crafting_table">
+      <data key="node_label">craft crafting table x1</data>
+      <data key="node_type">craft</data>
+      <data key="node_category">craft</data>
+      <data key="node_detail">inventory crafting_table &gt;= 1</data>
+      <data key="node_raw_command">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!craftRecipe(&quot;crafting_table&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">task-crafting-table-v1</data>
+    </node>
+    <node id="agent:andy:instruction:manual-chunk-crafting_table-1f06262c">
+      <data key="node_label">new node</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">manual</data>
+      <data key="node_detail">Manual chunk from selected nodes: agent:andy:unit:48acaa32aa3b, agent:andy:unit:3429ed64733a, agent:andy:unit:6fbddb5b74b9, agent:andy:unit:4b6944cf0bf2</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">manual-chunk-crafting_table-1f06262c</data>
+    </node>
+    <edge id="e0" source="agent:andy:instruction:seed-wooden-sword-v1" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e1" source="agent:andy:instruction:seed-wooden-sword-v1" target="agent:andy:unit:48acaa32aa3b">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e2" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e3" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:unit:3429ed64733a">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e4" source="agent:andy:unit:3429ed64733a" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e5" source="agent:andy:unit:3429ed64733a" target="agent:andy:unit:6fbddb5b74b9">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e6" source="agent:andy:unit:6fbddb5b74b9" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e7" source="agent:andy:unit:6fbddb5b74b9" target="agent:andy:unit:4b6944cf0bf2">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e8" source="agent:andy:unit:4b6944cf0bf2" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e9" source="agent:andy:unit:4b6944cf0bf2" target="agent:andy:unit:e51e58097e37">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e10" source="agent:andy:unit:e51e58097e37" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e11" source="agent:andy:unit:e51e58097e37" target="agent:andy:unit:383caee3c405">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e12" source="agent:andy:unit:383caee3c405" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e13" source="agent:andy:unit:383caee3c405" target="agent:andy:unit:ca29767dacde">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e14" source="agent:andy:unit:ca29767dacde" target="agent:andy:chain-node:seed-wooden-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e15" source="agent:andy:instruction:task-1775236557331" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e16" source="agent:andy:instruction:task-1775236557331" target="agent:andy:unit:48acaa32aa3b">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e17" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e18" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:unit:f275c077278c">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-1775236557331|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e19" source="agent:andy:unit:f275c077278c" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e20" source="agent:andy:unit:f275c077278c" target="agent:andy:unit:4dcbba1314e9">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-1775236557331|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e21" source="agent:andy:unit:4dcbba1314e9" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e22" source="agent:andy:unit:4dcbba1314e9" target="agent:andy:unit:4b6944cf0bf2">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-1775236557331|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e23" source="agent:andy:unit:4b6944cf0bf2" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e24" source="agent:andy:unit:4b6944cf0bf2" target="agent:andy:unit:5f84250255ff">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-1775236557331|task-iron-sword-v1</data>
+    </edge>
+    <edge id="e25" source="agent:andy:unit:5f84250255ff" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e26" source="agent:andy:unit:5f84250255ff" target="agent:andy:unit:1a710462ac3d">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-1775236557331|task-iron-sword-v1</data>
+    </edge>
+    <edge id="e27" source="agent:andy:unit:1a710462ac3d" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e28" source="agent:andy:unit:1a710462ac3d" target="agent:andy:unit:db8d2165dc07">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">3</data>
+      <data key="edge_chain_ids">task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e29" source="agent:andy:unit:db8d2165dc07" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e30" source="agent:andy:unit:db8d2165dc07" target="agent:andy:unit:42decf3ba8a1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">3</data>
+      <data key="edge_chain_ids">task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e31" source="agent:andy:unit:42decf3ba8a1" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e32" source="agent:andy:unit:42decf3ba8a1" target="agent:andy:unit:12c311b2c6ae">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e33" source="agent:andy:unit:12c311b2c6ae" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e34" source="agent:andy:unit:12c311b2c6ae" target="agent:andy:unit:96c8898d4e44">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e35" source="agent:andy:unit:96c8898d4e44" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e36" source="agent:andy:unit:96c8898d4e44" target="agent:andy:unit:805ae9d3b190">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e37" source="agent:andy:unit:805ae9d3b190" target="agent:andy:chain-node:task-1775236557331:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e38" source="agent:andy:instruction:task-iron-sword-v1" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e39" source="agent:andy:instruction:task-iron-sword-v1" target="agent:andy:unit:48acaa32aa3b">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e40" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e41" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:unit:baad47443670">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e42" source="agent:andy:unit:baad47443670" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e43" source="agent:andy:unit:baad47443670" target="agent:andy:unit:bd7c7474e149">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e44" source="agent:andy:unit:bd7c7474e149" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e45" source="agent:andy:unit:bd7c7474e149" target="agent:andy:unit:4b6944cf0bf2">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e46" source="agent:andy:unit:4b6944cf0bf2" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e47" source="agent:andy:unit:5f84250255ff" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e48" source="agent:andy:unit:1a710462ac3d" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e49" source="agent:andy:unit:db8d2165dc07" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e50" source="agent:andy:unit:42decf3ba8a1" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e51" source="agent:andy:unit:42decf3ba8a1" target="agent:andy:unit:5fe10ea9e30e">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e52" source="agent:andy:unit:5fe10ea9e30e" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e53" source="agent:andy:unit:5fe10ea9e30e" target="agent:andy:unit:e0621a26ae98">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e54" source="agent:andy:unit:e0621a26ae98" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e55" source="agent:andy:unit:e0621a26ae98" target="agent:andy:unit:f257366aeba6">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e56" source="agent:andy:unit:f257366aeba6" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e57" source="agent:andy:unit:f257366aeba6" target="agent:andy:unit:ab0398d2ac46">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e58" source="agent:andy:unit:ab0398d2ac46" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e59" source="agent:andy:unit:ab0398d2ac46" target="agent:andy:unit:c6499d70c16f">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e60" source="agent:andy:unit:c6499d70c16f" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e61" source="agent:andy:unit:c6499d70c16f" target="agent:andy:unit:d0c6a19252fc">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e62" source="agent:andy:unit:d0c6a19252fc" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e63" source="agent:andy:unit:d0c6a19252fc" target="agent:andy:unit:d3c622e437ff">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e64" source="agent:andy:unit:d3c622e437ff" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e65" source="agent:andy:unit:d3c622e437ff" target="agent:andy:unit:72abdb0f5534">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e66" source="agent:andy:unit:72abdb0f5534" target="agent:andy:chain-node:task-iron-sword-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e67" source="agent:andy:instruction:task-water-bucket-v1" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e68" source="agent:andy:instruction:task-water-bucket-v1" target="agent:andy:unit:48acaa32aa3b">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e69" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e70" source="agent:andy:unit:f275c077278c" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e71" source="agent:andy:unit:4dcbba1314e9" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e72" source="agent:andy:unit:4b6944cf0bf2" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e73" source="agent:andy:unit:e51e58097e37" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e74" source="agent:andy:unit:e51e58097e37" target="agent:andy:unit:1a710462ac3d">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e75" source="agent:andy:unit:1a710462ac3d" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e76" source="agent:andy:unit:db8d2165dc07" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e77" source="agent:andy:unit:42decf3ba8a1" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e78" source="agent:andy:unit:5fe10ea9e30e" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e79" source="agent:andy:unit:e0621a26ae98" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e80" source="agent:andy:unit:f257366aeba6" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e81" source="agent:andy:unit:ab0398d2ac46" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e82" source="agent:andy:unit:ab0398d2ac46" target="agent:andy:unit:5e71ac8b9d2c">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e83" source="agent:andy:unit:5e71ac8b9d2c" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e84" source="agent:andy:unit:5e71ac8b9d2c" target="agent:andy:unit:d0c6a19252fc">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e85" source="agent:andy:unit:d0c6a19252fc" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e86" source="agent:andy:unit:d0c6a19252fc" target="agent:andy:unit:f23357081ce8">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e87" source="agent:andy:unit:f23357081ce8" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e88" source="agent:andy:unit:f23357081ce8" target="agent:andy:unit:b67634719906">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e89" source="agent:andy:unit:b67634719906" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e90" source="agent:andy:unit:b67634719906" target="agent:andy:unit:fdfba5c5685d">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e91" source="agent:andy:unit:fdfba5c5685d" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e92" source="agent:andy:unit:fdfba5c5685d" target="agent:andy:unit:8cf0285f169b">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e93" source="agent:andy:unit:8cf0285f169b" target="agent:andy:chain-node:task-water-bucket-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e94" source="agent:andy:instruction:task-flint-and-steel-v1" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e95" source="agent:andy:instruction:task-flint-and-steel-v1" target="agent:andy:chain-node:task-flint-and-steel-v1:search_acacia_log">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e96" source="agent:andy:chain-node:task-flint-and-steel-v1:search_acacia_log" target="agent:andy:chain-node:task-flint-and-steel-v1:collect_acacia_log">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e97" source="agent:andy:chain-node:task-flint-and-steel-v1:search_acacia_log" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e98" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_acacia_log" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_acacia_planks">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e99" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_acacia_log" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e100" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_acacia_planks" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_crafting_table">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e101" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_acacia_planks" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e102" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_crafting_table" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_stick">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e103" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_crafting_table" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e104" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_stick" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_wooden_pickaxe">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e105" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_stick" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e106" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_wooden_pickaxe" target="agent:andy:chain-node:task-flint-and-steel-v1:search_stone">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e107" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_wooden_pickaxe" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e108" source="agent:andy:chain-node:task-flint-and-steel-v1:search_stone" target="agent:andy:chain-node:task-flint-and-steel-v1:collect_stone_for_tools">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e109" source="agent:andy:chain-node:task-flint-and-steel-v1:search_stone" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e110" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_stone_for_tools" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_stone_pickaxe">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e111" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_stone_for_tools" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e112" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_stone_pickaxe" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_furnace">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e113" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_stone_pickaxe" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e114" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_furnace" target="agent:andy:chain-node:task-flint-and-steel-v1:search_iron_ore">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e115" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_furnace" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e116" source="agent:andy:chain-node:task-flint-and-steel-v1:search_iron_ore" target="agent:andy:chain-node:task-flint-and-steel-v1:collect_iron_ore">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e117" source="agent:andy:chain-node:task-flint-and-steel-v1:search_iron_ore" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e118" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_iron_ore" target="agent:andy:chain-node:task-flint-and-steel-v1:smelt_raw_iron">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e119" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_iron_ore" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e120" source="agent:andy:chain-node:task-flint-and-steel-v1:smelt_raw_iron" target="agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e121" source="agent:andy:chain-node:task-flint-and-steel-v1:smelt_raw_iron" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e122" source="agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1" target="agent:andy:chain-node:task-flint-and-steel-v1:search_gravel">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e123" source="agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e124" source="agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">instruction-reference</data>
+      <data key="edge_weight">0.32</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e125" source="agent:andy:chain-node:task-flint-and-steel-v1:search_gravel" target="agent:andy:chain-node:task-flint-and-steel-v1:collect_gravel_once">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e126" source="agent:andy:chain-node:task-flint-and-steel-v1:search_gravel" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e127" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_gravel_once" target="agent:andy:chain-node:task-flint-and-steel-v1:flint_appeared">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e128" source="agent:andy:chain-node:task-flint-and-steel-v1:collect_gravel_once" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e129" source="agent:andy:chain-node:task-flint-and-steel-v1:flint_appeared" target="agent:andy:chain-node:task-flint-and-steel-v1:craft_flint_and_steel">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e130" source="agent:andy:chain-node:task-flint-and-steel-v1:flint_appeared" target="agent:andy:chain-node:task-flint-and-steel-v1:collect_gravel_once">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e131" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_flint_and_steel" target="agent:andy:chain-node:task-flint-and-steel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e132" source="agent:andy:instruction:goal-build-nether-portal-from-lava-pool" target="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e133" source="agent:andy:instruction:goal-build-nether-portal-from-lava-pool" target="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e134" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1" target="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e135" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1" target="agent:andy:instruction:goal-find-portal-lava-anchor-v1">
+      <data key="edge_type">instruction-reference</data>
+      <data key="edge_weight">0.32</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e136" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1" target="agent:andy:unit:87d60130ab1f">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e137" source="agent:andy:unit:87d60130ab1f" target="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e138" source="agent:andy:unit:87d60130ab1f" target="agent:andy:unit:2d67dcbedd53">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e139" source="agent:andy:unit:2d67dcbedd53" target="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e140" source="agent:andy:unit:2d67dcbedd53" target="agent:andy:unit:97a121de02f4">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e141" source="agent:andy:unit:97a121de02f4" target="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e142" source="agent:andy:instruction:goal-find-portal-lava-anchor-v1" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e143" source="agent:andy:instruction:goal-find-portal-lava-anchor-v1" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e144" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:verify_lava_pool">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e145" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:move_search_again">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e146" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:move_search_again" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e147" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:move_search_again" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e148" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:verify_lava_pool" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:go_to_nearest_safe_block">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e149" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:verify_lava_pool" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e150" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:go_to_nearest_safe_block" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:locate_the_anchor">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e151" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:go_to_nearest_safe_block" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e152" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:locate_the_anchor" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_lava_surface_block">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e153" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:locate_the_anchor" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e154" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_lava_surface_block" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:flood_fill_lava_pool_map">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e155" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_lava_surface_block" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e156" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:flood_fill_lava_pool_map" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:identify_edge_lava">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e157" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:flood_fill_lava_pool_map" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e158" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:identify_edge_lava" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e159" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:identify_edge_lava" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e160" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_anchor_direction">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e161" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:search_lava">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e162" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_anchor_direction" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_helper_direction">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e163" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_anchor_direction" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e164" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_helper_direction" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:choose_pin_lava">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e165" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:compute_helper_direction" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e166" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:choose_pin_lava" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:map_anchor_direction_to_rot">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e167" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:choose_pin_lava" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e168" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:map_anchor_direction_to_rot" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e169" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:map_anchor_direction_to_rot" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e170" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output" target="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e171" source="agent:andy:instruction:goal-construct-nether-portal-v1" target="agent:andy:chain-node:goal-construct-nether-portal-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e172" source="agent:andy:instruction:goal-construct-nether-portal-v1" target="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e173" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1" target="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e174" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1" target="agent:andy:chain-node:goal-construct-nether-portal-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e175" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">instruction-reference</data>
+      <data key="edge_weight">0.32</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e176" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1" target="agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e177" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1" target="agent:andy:chain-node:goal-construct-nether-portal-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e178" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">instruction-reference</data>
+      <data key="edge_weight">0.32</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e179" source="agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold" target="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e180" source="agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold" target="agent:andy:chain-node:goal-construct-nether-portal-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e181" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool" target="agent:andy:chain-node:goal-construct-nether-portal-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e182" source="agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool" target="agent:andy:instruction:goal-build-nether-portal-from-lava-pool">
+      <data key="edge_type">instruction-reference</data>
+      <data key="edge_weight">0.32</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e183" source="agent:andy:instruction:task-stone-shovel-v1" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e184" source="agent:andy:instruction:task-stone-shovel-v1" target="agent:andy:chain-node:task-stone-shovel-v1:search_acacia_log">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e185" source="agent:andy:chain-node:task-stone-shovel-v1:search_acacia_log" target="agent:andy:chain-node:task-stone-shovel-v1:collect_acacia_log">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e186" source="agent:andy:chain-node:task-stone-shovel-v1:search_acacia_log" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e187" source="agent:andy:chain-node:task-stone-shovel-v1:collect_acacia_log" target="agent:andy:chain-node:task-stone-shovel-v1:craft_acacia_planks">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e188" source="agent:andy:chain-node:task-stone-shovel-v1:collect_acacia_log" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e189" source="agent:andy:chain-node:task-stone-shovel-v1:craft_acacia_planks" target="agent:andy:chain-node:task-stone-shovel-v1:craft_crafting_table">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e190" source="agent:andy:chain-node:task-stone-shovel-v1:craft_acacia_planks" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e191" source="agent:andy:chain-node:task-stone-shovel-v1:craft_crafting_table" target="agent:andy:chain-node:task-stone-shovel-v1:craft_stick">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e192" source="agent:andy:chain-node:task-stone-shovel-v1:craft_crafting_table" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e193" source="agent:andy:chain-node:task-stone-shovel-v1:craft_stick" target="agent:andy:chain-node:task-stone-shovel-v1:craft_wooden_pickaxe">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e194" source="agent:andy:chain-node:task-stone-shovel-v1:craft_stick" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e195" source="agent:andy:chain-node:task-stone-shovel-v1:craft_wooden_pickaxe" target="agent:andy:chain-node:task-stone-shovel-v1:search_stone">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e196" source="agent:andy:chain-node:task-stone-shovel-v1:craft_wooden_pickaxe" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e197" source="agent:andy:chain-node:task-stone-shovel-v1:search_stone" target="agent:andy:chain-node:task-stone-shovel-v1:collect_stone_for_tools">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e198" source="agent:andy:chain-node:task-stone-shovel-v1:search_stone" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e199" source="agent:andy:chain-node:task-stone-shovel-v1:collect_stone_for_tools" target="agent:andy:chain-node:task-stone-shovel-v1:craft_stone_shovel">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e200" source="agent:andy:chain-node:task-stone-shovel-v1:collect_stone_for_tools" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e201" source="agent:andy:chain-node:task-stone-shovel-v1:craft_stone_shovel" target="agent:andy:chain-node:task-stone-shovel-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e202" source="agent:andy:instruction:task-crafting-table-v1" target="agent:andy:chain-node:task-crafting-table-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e203" source="agent:andy:instruction:task-crafting-table-v1" target="agent:andy:chain-node:task-crafting-table-v1:collect_oak_log">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e204" source="agent:andy:chain-node:task-crafting-table-v1:collect_oak_log" target="agent:andy:chain-node:task-crafting-table-v1:craft_oak_planks">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e205" source="agent:andy:chain-node:task-crafting-table-v1:collect_oak_log" target="agent:andy:chain-node:task-crafting-table-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e206" source="agent:andy:chain-node:task-crafting-table-v1:craft_oak_planks" target="agent:andy:chain-node:task-crafting-table-v1:craft_crafting_table">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e207" source="agent:andy:chain-node:task-crafting-table-v1:craft_oak_planks" target="agent:andy:chain-node:task-crafting-table-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e208" source="agent:andy:chain-node:task-crafting-table-v1:craft_crafting_table" target="agent:andy:chain-node:task-crafting-table-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e209" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e210" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e211" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e212" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e213" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e214" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e215" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e216" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e217" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e218" source="agent:andy:chain-node:task-water-bucket-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e219" source="agent:andy:chain-node:task-water-bucket-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e220" source="agent:andy:chain-node:task-flint-and-steel-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e221" source="agent:andy:chain-node:task-flint-and-steel-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e222" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e223" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e224" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
+    </edge>
+    <edge id="e225" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e226" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e227" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
+    </edge>
+    <edge id="e228" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e229" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e230" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
+    </edge>
+    <edge id="e231" source="agent:andy:chain-node:task-stone-shovel-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e232" source="agent:andy:chain-node:task-stone-shovel-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e233" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e234" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e235" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">task-crafting-table-v1</data>
+    </edge>
+    <edge id="e236" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:unit:4dcbba1314e9">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e237" source="agent:andy:instruction:manual-chunk-crafting_table-1f06262c" target="agent:andy:unit:48acaa32aa3b">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">manual-chunk-crafting_table-1f06262c</data>
+    </edge>
+  </graph>
+</graphml>

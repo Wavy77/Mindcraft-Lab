@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "updated_at": "2026-05-21T19:57:38.056Z",
+  "nodes": {
+    "agent:andy:instruction:manual-chunk-crafting_table-1f06262c": {
+      "id": "agent:andy:instruction:manual-chunk-crafting_table-1f06262c",
+      "visualPosition": {
+        "x": 453.31494140625,
+        "y": 853.0213528678305
+      }
+    },
+    "agent:andy:instruction:task-water-bucket-v1": {
+      "id": "agent:andy:instruction:task-water-bucket-v1",
+      "visualPosition": {
+        "x": 183.84534658539056,
+        "y": 966.0278989753066
+      }
+    },
+    "agent:andy:instruction:task-flint-and-steel-v1": {
+      "id": "agent:andy:instruction:task-flint-and-steel-v1",
+      "visualPosition": {
+        "x": 194.51095737179074,
+        "y": 834.8516030798762
+      }
+    },
+    "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1": {
+      "id": "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:instruction-ref:find_portal_lava_anchor:goal_find_portal_lava_anchor_v1",
+      "visualPosition": {
+        "x": 375.95301745799645,
+        "y": 1095.7056430387106
+      }
+    },
+    "agent:andy:instruction:goal-find-portal-lava-anchor-v1": {
+      "id": "agent:andy:instruction:goal-find-portal-lava-anchor-v1",
+      "visualPosition": {
+        "x": 191.92156899643456,
+        "y": 1235.6868360908898
+      }
+    },
+    "agent:andy:instruction:task-stone-shovel-v1": {
+      "id": "agent:andy:instruction:task-stone-shovel-v1",
+      "visualPosition": {
+        "x": 161.8717255876678,
+        "y": 1316.8241984369743
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:locate_the_anchor": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:locate_the_anchor",
+      "visualPosition": {
+        "x": 901.8074201930851,
+        "y": 1485.700356218228
+      }
+    },
+    "agent:andy:instruction:goal-build-nether-portal-from-lava-pool": {
+      "id": "agent:andy:instruction:goal-build-nether-portal-from-lava-pool",
+      "visualPosition": {
+        "x": 159.70773919534,
+        "y": 1695.0219710782071
+      }
+    },
+    "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1": {
+      "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+      "visualPosition": {
+        "x": 382.9004800460176,
+        "y": 1553.0107144682142
+      }
+    },
+    "agent:andy:unit:48acaa32aa3b": {
+      "id": "agent:andy:unit:48acaa32aa3b",
+      "visualPosition": {
+        "x": 457.6738616043184,
+        "y": 486.6945983917791
+      }
+    },
+    "agent:andy:unit:3429ed64733a": {
+      "id": "agent:andy:unit:3429ed64733a",
+      "visualPosition": {
+        "x": 590.4268059114883,
+        "y": 337.2176553096432
+      }
+    },
+    "agent:andy:chain-node:task-1775236557331:failure": {
+      "id": "agent:andy:chain-node:task-1775236557331:failure",
+      "visualPosition": {
+        "x": 89.34394141985922,
+        "y": 667.3463576744343
+      }
+    },
+    "agent:andy:unit:6fbddb5b74b9": {
+      "id": "agent:andy:unit:6fbddb5b74b9",
+      "visualPosition": {
+        "x": 904.0140920290721,
+        "y": 333.617341945134
+      }
+    },
+    "agent:andy:unit:f275c077278c": {
+      "id": "agent:andy:unit:f275c077278c",
+      "visualPosition": {
+        "x": 668.1824216122475,
+        "y": 461.9950598545089
+      }
+    },
+    "agent:andy:unit:4dcbba1314e9": {
+      "id": "agent:andy:unit:4dcbba1314e9",
+      "visualPosition": {
+        "x": 889.9018764537407,
+        "y": 462.492028991018
+      }
+    },
+    "agent:andy:unit:bd7c7474e149": {
+      "id": "agent:andy:unit:bd7c7474e149",
+      "visualPosition": {
+        "x": 925.4500809074701,
+        "y": 630.356331317121
+      }
+    },
+    "agent:andy:unit:4b6944cf0bf2": {
+      "id": "agent:andy:unit:4b6944cf0bf2",
+      "visualPosition": {
+        "x": 1073.6002428745667,
+        "y": 498.9722224483323
+      }
+    },
+    "agent:andy:unit:baad47443670": {
+      "id": "agent:andy:unit:baad47443670",
+      "visualPosition": {
+        "x": 669.9840771542434,
+        "y": 694.0219247997908
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:go_to_nearest_safe_block": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:go_to_nearest_safe_block",
+      "visualPosition": {
+        "x": 771.5450418664067,
+        "y": 1365.957433080428
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:verify_lava_pool": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:verify_lava_pool",
+      "visualPosition": {
+        "x": 567.1000811746696,
+        "y": 1240.222198702401
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:move_search_again": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:move_search_again",
+      "visualPosition": {
+        "x": 479.7879888801002,
+        "y": 1409.4996631729382
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:flood_fill_lava_pool_map": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:flood_fill_lava_pool_map",
+      "visualPosition": {
+        "x": 1410,
+        "y": 1250.6992730155491
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:identify_edge_lava": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:identify_edge_lava",
+      "visualPosition": {
+        "x": 1621.4562362932395,
+        "y": 1363.6458574545754
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_lava_surface_block": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_lava_surface_block",
+      "visualPosition": {
+        "x": 1213.4262475484454,
+        "y": 1403.9923855228385
+      }
+    },
+    "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool": {
+      "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool",
+      "visualPosition": {
+        "x": 1179.8003148059354,
+        "y": 1526.4757940580898
+      }
+    },
+    "agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold": {
+      "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold",
+      "visualPosition": {
+        "x": 796.815763058572,
+        "y": 1563.2282951161071
+      }
+    },
+    "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1": {
+      "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
+      "visualPosition": {
+        "x": 586.1315830759725,
+        "y": 1550.3207050442327
+      }
+    },
+    "agent:andy:unit:2d67dcbedd53": {
+      "id": "agent:andy:unit:2d67dcbedd53",
+      "visualPosition": {
+        "x": 765.7200966934486,
+        "y": 1093.8936170491238
+      }
+    },
+    "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks": {
+      "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks",
+      "visualPosition": {
+        "x": 1837.779260878047,
+        "y": 1285.0164838303692
+      }
+    }
+  },
+  "deleted_nodes": [],
+  "edges": {
+    "agent:andy:unit:48acaa32aa3b->agent:andy:unit:4dcbba1314e9:success": {
+      "id": "agent:andy:unit:48acaa32aa3b->agent:andy:unit:4dcbba1314e9:success",
+      "source": "agent:andy:unit:48acaa32aa3b",
+      "target": "agent:andy:unit:4dcbba1314e9",
+      "type": "success",
+      "color": "blue",
+      "weight": 1,
+      "chainIds": [
+        "seed-wooden-sword-v1"
+      ],
+      "label": null,
+      "condition": null,
+      "command": null,
+      "custom": true,
+      "editorCreated": true
+    }
+  },
+  "deleted_edges": [],
+  "chunks": [
+    {
+      "id": "manual-chunk-crafting_table-1f06262c",
+      "name": "Crafting Table",
+      "nodeIds": [
+        "agent:andy:unit:48acaa32aa3b",
+        "agent:andy:unit:3429ed64733a",
+        "agent:andy:unit:6fbddb5b74b9",
+        "agent:andy:unit:4b6944cf0bf2"
+      ],
+      "parentChainId": "seed-wooden-sword-v1",
+      "created_at": "2026-05-21T18:42:40.010Z"
+    }
+  ]
+}

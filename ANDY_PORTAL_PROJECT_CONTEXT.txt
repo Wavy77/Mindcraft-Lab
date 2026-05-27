@@ -1,0 +1,500 @@
+ANDY PORTAL PROJECT CONTEXT
+
+Document purpose
+This is a plain-text handoff for other developers or operators who need the full context of the recent Andy work without reading the original chat thread.
+
+Important note about scope
+This document summarizes the portal-observer-task-memory effort that was carried out in this repository during the recent collaboration, not the entire historical lifetime of the Mindcraft repository.
+
+Workspace
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop
+
+Primary bot discussed
+andy
+
+Primary human player observed
+Piderise
+
+Important dates
+April 4, 2026:
+- Player action observer was added and then expanded to log to text files.
+- Andy was instructed to imitate Piderise's lava-water nether portal casting sequence.
+- A portal-casting task memory was saved for Andy.
+
+April 6, 2026 local time / April 7, 2026 UTC log timestamps:
+- Task-memory replay was upgraded so coordinate-bearing memories can replay relative to a newly requested anchor instead of always using old absolute coordinates.
+- Andy retried the portal sequence with a new requested first dirt-block anchor at 7,-61,-1.
+
+========================================================================
+1. PROJECT GOAL
+========================================================================
+
+The immediate project goal was to help Andy:
+
+1. Observe what a nearby human player is doing in Minecraft.
+2. Persist that observation so it is readable later.
+3. Learn from the observed portal-building sequence.
+4. Reproduce the same lava-water bucket portal-casting pattern at the same lava pool.
+5. Eventually make that replay reusable at different nearby anchors by using relative coordinates instead of fixed absolute coordinates.
+
+The user specifically wanted Andy to learn Piderise's sequence of actions for building a nether portal at a lava pool and then be able to try it again with shifted placement anchors.
+
+========================================================================
+2. INITIAL OBSERVER REQUEST
+========================================================================
+
+The initial request was to build a player-action observer for the bot.
+
+Required behavior:
+- When the bot is online, every tick observe whether the player:
+  - placed a block
+  - broke a block
+  - caused nearby block changes
+  - moved
+- Every 10 seconds, the bot should summarize what the player did in chat.
+
+The observer was implemented as a new runtime component and wired into the agent lifecycle.
+
+Main observer file
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/player_action_observer.js
+
+Main wiring file
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/agent.js
+
+Settings files touched
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/settings.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/mindcraft/public/settings_spec.json
+
+Behavior of the observer
+- Watches one target human player while the bot is online.
+- Tracks movement on physics ticks.
+- Infers placements and breaks from arm swings plus nearby block updates.
+- Records nearby block state changes.
+- Emits a summary in Minecraft chat every 10 seconds.
+
+Player targeting behavior
+- Uses player_action_observer.target_player if configured.
+- Otherwise falls back to only_chat_with[0].
+- Otherwise chooses the nearest non-bot player.
+
+Attribution limitation
+Mineflayer does not always expose direct action attribution for other players.
+Because of that, some place/break events are inferred from recent arm swings, nearby block changes, and the observed player's current main-hand item.
+
+========================================================================
+3. OBSERVER CHAT LOGGING
+========================================================================
+
+After the observer began speaking in Minecraft chat, it became clear that the live in-game messages were useful but not reliably easy to review later.
+
+The next request was to persist those observer chats into logs.
+
+Main logging work
+- Added a dedicated runtime chat transcript writer.
+- Logged incoming player chat.
+- Logged outgoing bot chat.
+- Tagged observer summaries so they are identifiable in the transcript.
+
+Main files changed
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/history.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/agent.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/player_action_observer.js
+
+Result
+- New transcript files are written under:
+  /Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs
+- Example filename pattern:
+  chat_<timestamp>.txt
+
+These files now contain both:
+- incoming player chat
+- outgoing bot chat
+- observer summaries
+
+========================================================================
+4. FULL LOG DETAIL VS CONDENSED CHAT
+========================================================================
+
+The next refinement was about readability.
+
+Problem
+The observer condensed long lists in chat using output like:
+- +20 more
+
+The user wanted:
+- full detail preserved in the log file
+- condensed text still allowed in Minecraft chat
+
+What changed
+- The observer now stores all observed placements, breaks, and nearby changes internally.
+- The log file gets the full uncondensed version.
+- The public chat gets the short condensed version.
+
+Result
+- The text log is now the source of truth.
+- Minecraft chat remains short enough to avoid spam.
+
+Relevant test
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/tests/player_action_observer.test.js
+
+========================================================================
+5. WHAT THE OBSERVER ACTUALLY SAW
+========================================================================
+
+Once the logging was in place, the observer output showed that Piderise was using a lava-water portal-casting technique rather than just placing finished obsidian blocks.
+
+Observed behavior pattern
+- Move around a lava pool build area.
+- Place dirt supports.
+- Place water.
+- Scoop or replace water with a bucket.
+- Place lava in carefully chosen cells.
+- Let water turn lava into obsidian or cobblestone.
+- Continue until portal frame blocks exist.
+- Light the frame once complete.
+
+Representative full-detail observer log
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/chat_2026-04-04T20-43-56-104Z.txt
+
+Important observed coordinates from the successful human run
+These came from observer summaries and were later used to guide Andy:
+- movement through positions around:
+  8,-60,-3
+  10,-60,-2
+  9,-60,-2
+  10,-60,-3
+- dirt support placements around:
+  11,-60,-4
+  11,-59,-4
+  11,-58,-4
+  11,-58,-3
+  8,-60,-4
+  9,-60,-4
+- water placement around:
+  10,-61,-3
+- lava placements around:
+  8,-61,-2
+  8,-61,-1
+  10,-61,-1
+  10,-61,0
+  9,-61,0
+  8,-61,0
+  11,-61,0
+- portal blocks later appeared around:
+  9,-61,-3
+  9,-60,-3
+  10,-60,-3
+  10,-59,-3
+  9,-59,-3
+  10,-61,-3
+
+This was the core behavior Andy was later asked to imitate.
+
+========================================================================
+6. FIRST ATTEMPTS TO HAVE ANDY REPLICATE THE PORTAL
+========================================================================
+
+Andy was instructed to replicate Piderise's recent lava-water bucket sequence near the current portal area.
+
+How the first attempt was sent
+- Andy was driven via send_agent_message.js and !newAction(...)
+
+Problem in the first generated code
+- The generated code used skills.goToGoal with a raw Vec3.
+- That caused:
+  TypeError: goal.heuristic is not a function
+
+Additional practical problem
+- At one point Andy only had:
+  dirt
+  water_bucket
+  flint_and_steel
+- Andy did not have a lava bucket yet, which makes an exact imitation harder in survival.
+
+Later the environment was adjusted so Andy stood near the same lava pool and had the same functional setup needed for further attempts.
+
+Relevant logs from the first failed action generation
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/coding_2026-04-04T20-49-39-092Z.txt
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/coding_2026-04-04T20-49-43-082Z.txt
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/coding_2026-04-04T20-49-46-865Z.txt
+
+========================================================================
+7. TASK MEMORY INTRODUCED FOR PORTAL REPLAY
+========================================================================
+
+To make the portal sequence reusable, Andy's task-memory system was used.
+
+What was done
+- A task-memory recording was started manually.
+- Andy was prompted to imitate the portal sequence.
+- The resulting command chain was saved as a reusable task memory.
+
+Main task-memory file
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/task_memories.json
+
+Saved portal memory id
+task-1775336396405
+
+Saved memory instruction
+replicate Piderise lava-water nether portal casting sequence at this lava pool
+
+Problem with the saved portal memory
+The saved replay was not a clean low-level structured replay of portal build commands.
+Instead, it mostly saved a high-level command chain that began with a hard-coded !newAction(...) prompt containing absolute coordinates.
+
+That meant:
+- the memory was reusable in name
+- but still brittle in practice
+- and strongly tied to the original coordinates
+
+Example of the brittle replay step
+The replay_steps for task-1775336396405 included a !newAction(...) string with hard-coded coordinates like:
+- around 8,-60,-3
+- place dirt supports at 11,-60,-4 and 11,-59,-4
+- place water at 10,-61,-3
+- place lava at 8,-61,-2 and 10,-61,0
+
+This is why the next phase focused on relative replay.
+
+========================================================================
+8. TASK MEMORY FILE STRUCTURE
+========================================================================
+
+Task-memory storage path
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/task_memories.json
+
+Top-level shape
+- version
+- entries
+- neurons
+
+Entry fields commonly present
+- id
+- created_at
+- updated_at
+- replay_count
+- last_score
+- instruction
+- instruction_embedding
+- source_player
+- observed_steps
+- replay_steps
+- coordinate_anchor
+- target_item
+- item_family
+- material_tag
+- semantic_concepts
+- connections
+
+observed_steps shape
+- command
+- feedback
+- ok
+
+replay_steps shape
+- an ordered array of reusable command strings
+
+neurons purpose
+- semantic and motif indexing layer
+- helps match new instructions to old memories
+- supports family-based and semantic reuse
+
+Task-memory code
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/task_memory.js
+
+Tests
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/tests/task_memory.test.js
+
+========================================================================
+9. RELATIVE-COORDINATE MEMORY REPLAY FIX
+========================================================================
+
+The next request was:
+Have Andy try the portal again at the nether portal, but instead the first dirt block should be placed at 7,-61,-1, and make the memory work in terms of relative scale instead of absolute.
+
+Problem identified
+The saved portal memory was replaying old absolute coordinates.
+That meant a new request with a different anchor could still cause Andy to replay the old coordinate pattern.
+
+Fix implemented
+Task-memory replay was upgraded so it can:
+
+1. Infer a source anchor from a saved coordinate-bearing replay step.
+2. Read a requested anchor from the new natural-language instruction.
+3. Compute a coordinate delta.
+4. Translate all coordinate triples inside replay steps by that delta before execution.
+
+Important implementation detail
+This works even for replay steps that are plain command strings and even for the saved portal memory whose first replay step was a coordinate-heavy !newAction(...) prompt.
+
+Main code change
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/task_memory.js
+
+Task-memory version was incremented
+- from 2
+- to 3
+
+What was added conceptually
+- coordinate parsing utilities
+- anchor extraction from replay steps
+- anchor extraction from the new instruction
+- coordinate delta application to replay steps
+- stored coordinate_anchor on saved entries
+
+Tests added
+- capture a coordinate anchor from a saved replay
+- shift a coordinate-bearing replay relative to a requested anchor
+
+Relevant test file
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/tests/task_memory.test.js
+
+Verification command
+node --test tests/task_memory.test.js
+
+Status
+The task-memory test suite passed after this change.
+
+========================================================================
+10. RESULT OF THE RELATIVE REPLAY RETRY
+========================================================================
+
+After the relative replay fix, Andy was restarted so it would load the new replay logic.
+
+Then Andy was given the natural-language instruction:
+replicate Piderise lava-water nether portal casting sequence at this lava pool, but the first dirt block should be placed at 7,-61,-1
+
+What happened
+- The relative replay definitely triggered.
+- The first dirt placement shifted to 7,-61,-1 exactly as requested.
+- Follow-up placements and liquid interactions shifted around the new anchor.
+
+Evidence from the latest relevant chat log
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/chat_2026-04-07T01-46-38-541Z.txt
+
+Important observed shifted changes
+- lava -> stone at 7,-61,-1
+- stone -> dirt at 7,-61,-1
+- air -> dirt at 7,-60,-1
+- air -> dirt at 7,-59,-1
+- lava -> obsidian at 6,-61,-1
+- lava -> obsidian at 6,-61,-2
+- lava -> obsidian at 7,-61,-2
+- additional large water spread around the shifted anchor
+
+Interpretation
+The coordinate-shift system works.
+The replay was moved from the old absolute pattern to the new requested anchor.
+
+New problem revealed by the retry
+Because the saved memory still starts from a fuzzy !newAction(...) step instead of a precise structured command sequence, the run can still drift into a recovery step after the environment changes.
+
+In the latest run, Andy eventually emitted another !newAction(...) recovery prompt to continue from the changed lava/water state.
+
+That means:
+- relative replay logic is now correct
+- but the underlying saved portal memory is still not as deterministic as it should be
+
+========================================================================
+11. CURRENT RUNTIME STATE
+========================================================================
+
+Recent observed state after the relative replay
+- Andy inventory included:
+  dirt: 59
+  flint_and_steel: 1
+  bucket: 1
+- nearby blocks included:
+  water (flowing)
+  water (source)
+  dirt
+  obsidian
+  bedrock
+  grass_block
+
+Interpretation
+- Andy changed the world meaningfully.
+- The shifted replay produced a partial or evolving cast site.
+- The area is now water-heavy and not a clean untouched lava pool anymore.
+
+========================================================================
+12. CURRENT GOAL
+========================================================================
+
+The current goal is no longer just "make relative replay work."
+That part is done.
+
+The current practical goal is:
+- make Andy reliably finish the portal-casting sequence after the relative shift
+- without depending on a fuzzy !newAction(...) inside the saved memory
+
+In other words:
+- relative memory replay works
+- deterministic portal completion still needs improvement
+
+========================================================================
+13. WHAT STILL NEEDS TO BE DONE
+========================================================================
+
+Recommended next step
+Replace the current portal memory with a more structured one.
+
+What that means
+Instead of storing a memory whose first replay step is a giant !newAction(...) prompt, store a deterministic replay chain made of clearer actions, for example:
+- move to anchor-relative positions
+- place specific dirt supports
+- place water at anchor-relative cell
+- collect and place lava in specific anchor-relative cells
+- optionally light the portal at the end
+
+Why this matters
+The relative replay patch can only shift what already exists.
+If the saved memory is still a freeform generative prompt, coordinate replay becomes better but execution can still become unstable.
+
+Recommended future state
+Andy should have a portal memory where:
+- the anchor is explicit
+- the build cells are stored as offsets
+- the replay can run without another high-level code-generation step
+
+========================================================================
+14. KEY FILES
+========================================================================
+
+Observer and chat logging
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/player_action_observer.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/history.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/agent.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/settings.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/mindcraft/public/settings_spec.json
+
+Task memory
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/src/agent/task_memory.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/tests/task_memory.test.js
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/task_memories.json
+
+Important logs
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/chat_2026-04-04T20-43-56-104Z.txt
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/chat_2026-04-04T20-47-36-461Z.txt
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/chat_2026-04-07T01-46-38-541Z.txt
+
+First failed coding attempts
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/coding_2026-04-04T20-49-39-092Z.txt
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/coding_2026-04-04T20-49-43-082Z.txt
+/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/logs/coding_2026-04-04T20-49-46-865Z.txt
+
+========================================================================
+15. SHORT CONCLUSION
+========================================================================
+
+This effort successfully delivered:
+- a player action observer
+- persistent chat transcripts
+- full-detail observer logs
+- a saved Andy portal task memory
+- a relative-coordinate replay system for coordinate-bearing task memories
+
+This effort did not yet fully deliver:
+- a perfectly deterministic, fully reusable, anchor-relative portal-casting memory that always completes the portal cleanly
+
+The most important current fact is:
+Andy can now replay the portal memory at a shifted anchor, but the saved memory itself still needs to be rewritten from a fuzzy !newAction(...) prompt into a stricter structured replay if consistent portal completion is required.
