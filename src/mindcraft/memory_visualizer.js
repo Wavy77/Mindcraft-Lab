@@ -49,6 +49,26 @@ function uniqObjects(values) {
 
 const VISUAL_LINK_THRESHOLD = 0.5;
 const MAX_VISUAL_LINKS_PER_NODE = 3;
+const STM_CRAFTING_TABLE_CHAIN_ID = 'stm-retrieve-crafting-table-location-v1';
+const STM_CRAFTING_TABLE_INSTRUCTION = 'retrieve crafting table location';
+const CRAFTING_TABLE_FAILURE_NODE_KEY = 'crafting-node-failure-v1';
+const CRAFTING_TABLE_REQUIRED_ITEMS = new Set([
+    'barrel',
+    'blast_furnace',
+    'bow',
+    'brewing_stand',
+    'bucket',
+    'chest',
+    'crossbow',
+    'dispenser',
+    'dropper',
+    'enchanting_table',
+    'furnace',
+    'hopper',
+    'shield',
+    'smoker',
+    'stonecutter',
+]);
 
 function slugifyFileName(text) {
     return String(text || 'graph')
@@ -448,6 +468,30 @@ function parseCommandArgs(rawArgs) {
     }
 
     return args;
+}
+
+function craftTargetFromCommand(command = '') {
+    const parsed = parseChainCommand(command);
+    if (parsed?.commandName !== '!craftRecipe') {
+        return null;
+    }
+    return String(parsed.args[0] || '')
+        .toLowerCase()
+        .replace(/^minecraft:/, '')
+        .replace(/[^a-z0-9_ ]/g, ' ')
+        .trim()
+        .replace(/\s+/g, '_');
+}
+
+function craftLikelyRequiresCraftingTable(item = '') {
+    const normalized = String(item || '').toLowerCase().trim();
+    if (!normalized || normalized === 'crafting_table') {
+        return false;
+    }
+    if (CRAFTING_TABLE_REQUIRED_ITEMS.has(normalized)) {
+        return true;
+    }
+    return /_(pickaxe|axe|hoe|shovel|sword|helmet|chestplate|leggings|boots)$/.test(normalized);
 }
 
 function normalizeChainLookupText(text = '') {
@@ -1147,6 +1191,286 @@ function applyGraphEditOverlay(agentName, agentDir, nodeMap, edgeMap, chains) {
     }
 
     return edits;
+}
+
+function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
+    const chainId = STM_CRAFTING_TABLE_CHAIN_ID;
+    const instructionNodeId = `agent:${agentName}:instruction:${chainId}`;
+    const actualMemoryNodeId = `agent:${agentName}:system:actual-short-term-memory-v1`;
+    const usageNodeId = `agent:${agentName}:system:short-term-memory-usage-v1`;
+    const efficiencyNodeId = `agent:${agentName}:system:short-term-memory-efficiency-improver-v1`;
+    const rememberNodeId = `agent:${agentName}:chain-node:${chainId}:remember_location`;
+    const goNodeId = `agent:${agentName}:chain-node:${chainId}:go_to_that_location`;
+    const craftingFailureNodeId = `agent:${agentName}:chain-node:${CRAFTING_TABLE_FAILURE_NODE_KEY}`;
+    const lookupCommand = 'short_term_memory_usage.find_placed_block_location("crafting_table")';
+    const gotoCommand = '!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)';
+
+    upsertNode(nodeMap, {
+        id: instructionNodeId,
+        type: 'instruction',
+        category: 'instruction',
+        label: STM_CRAFTING_TABLE_INSTRUCTION,
+        originalLabel: STM_CRAFTING_TABLE_INSTRUCTION,
+        name: STM_CRAFTING_TABLE_INSTRUCTION,
+        detail: 'Use short-term memory to recover the newest unbroken crafting table placement, then path to it.',
+        activationCount: 1,
+        chainIds: [chainId],
+        depths: [0],
+        executable: false,
+        executableCommands: [],
+        expandsTo: [rememberNodeId],
+        successCondition: 'A remembered crafting_table coordinate is found and the go-to command completes.',
+        failureCondition: 'No current crafting_table placement can be recovered from short-term memory.',
+        blueEdgeTarget: rememberNodeId,
+        redEdgeTarget: null,
+        visualFamilyKey: `instruction:${chainId}`,
+    });
+
+    upsertNode(nodeMap, {
+        id: actualMemoryNodeId,
+        type: 'system',
+        category: 'actual-short-term-memory',
+        label: 'actual short term memory',
+        originalLabel: 'actual short term memory',
+        name: 'actual short term memory',
+        detail: 'Session-scoped ACTION lines under bots/andy/short-term-memory/*.txt.',
+        activationCount: 1,
+        chainIds: [chainId],
+        depths: [0.3],
+        executable: false,
+        executableCommands: [],
+        successCondition: 'Structured ACTION lines are available for this session.',
+        failureCondition: 'No session ACTION memory file exists or it has no useful placement records.',
+    });
+
+    upsertNode(nodeMap, {
+        id: usageNodeId,
+        type: 'system',
+        category: 'short-term-memory-usage',
+        label: 'short term memory usage',
+        originalLabel: 'short term memory usage',
+        name: 'short term memory usage',
+        detail: 'Runtime functions that read actual short-term memory and return useful coordinates to failure repair chains.',
+        activationCount: 1,
+        chainIds: [chainId],
+        depths: [0.4],
+        executable: false,
+        executableCommands: [],
+        successCondition: 'A usage function returns a value usable by the next chain node.',
+        failureCondition: 'The usage function cannot extract a valid value.',
+    });
+
+    upsertNode(nodeMap, {
+        id: efficiencyNodeId,
+        type: 'system',
+        category: 'short-term-memory-efficiency-improver',
+        label: 'short term memory efficiency improver',
+        originalLabel: 'short term memory efficiency improver',
+        name: 'short term memory efficiency improver',
+        detail: 'Reserved for future logic that removes unnecessary session memory or improves lookup algorithms.',
+        activationCount: 1,
+        chainIds: [chainId],
+        depths: [0.5],
+        executable: false,
+        executableCommands: [],
+        successCondition: 'Reserved for v2.',
+        failureCondition: 'No v1 runtime behavior.',
+    });
+
+    upsertNode(nodeMap, {
+        id: rememberNodeId,
+        type: 'short-term-memory-usage-function',
+        category: 'short-term-memory-usage',
+        label: 'remember location',
+        originalLabel: 'remember location',
+        name: 'remember location',
+        detail: 'Find the newest placed crafting_table coordinate that has not later been broken.',
+        rawCommand: lookupCommand,
+        activationCount: 1,
+        chainIds: [chainId],
+        depths: [1],
+        executable: true,
+        executableCommands: [lookupCommand],
+        skills: [{ command: lookupCommand, args: ['crafting_table'] }],
+        successCondition: 'short_term_memory_usage.find_placed_block_location("crafting_table") stores stm.crafting_table_coord.',
+        failureCondition: 'No unbroken crafting_table placement exists in the latest short-term memory session file.',
+        blueEdgeTarget: goNodeId,
+        redEdgeTarget: craftingFailureNodeId,
+        storedOutputs: ['stm.crafting_table_coord'],
+        visualFamilyKey: 'short-term-memory-usage:crafting_table_location',
+    });
+
+    upsertNode(nodeMap, {
+        id: goNodeId,
+        type: 'movement',
+        category: 'movement',
+        label: 'go to that location',
+        originalLabel: 'go to that location',
+        name: 'go to that location',
+        detail: 'Path to the crafting table coordinate returned by short-term memory usage.',
+        rawCommand: gotoCommand,
+        activationCount: 1,
+        chainIds: [chainId],
+        depths: [2],
+        executable: true,
+        executableCommands: [gotoCommand],
+        skills: [{ command: 'goToCoordinates', args: ['$stm.crafting_table_coord'] }],
+        successCondition: 'Andy reaches the remembered crafting table coordinate.',
+        failureCondition: 'The remembered coordinate is missing or pathfinding to it fails.',
+        blueEdgeTarget: null,
+        redEdgeTarget: craftingFailureNodeId,
+        visualFamilyKey: 'movement:remembered_crafting_table',
+    });
+
+    upsertEdge(edgeMap, {
+        id: `${instructionNodeId}->${rememberNodeId}:success`,
+        source: instructionNodeId,
+        target: rememberNodeId,
+        type: 'success',
+        color: 'blue',
+        weight: 1,
+        chainIds: [chainId],
+        label: 'run STM lookup',
+    });
+    upsertEdge(edgeMap, {
+        id: `${rememberNodeId}->${goNodeId}:success`,
+        source: rememberNodeId,
+        target: goNodeId,
+        type: 'success',
+        color: 'blue',
+        weight: 1,
+        chainIds: [chainId],
+        label: 'coordinate remembered',
+    });
+    upsertEdge(edgeMap, {
+        id: `${actualMemoryNodeId}->${rememberNodeId}:success`,
+        source: actualMemoryNodeId,
+        target: rememberNodeId,
+        type: 'success',
+        color: 'blue',
+        weight: 0.35,
+        chainIds: [chainId],
+        label: 'read session file',
+    });
+    upsertEdge(edgeMap, {
+        id: `${usageNodeId}->${rememberNodeId}:success`,
+        source: usageNodeId,
+        target: rememberNodeId,
+        type: 'success',
+        color: 'blue',
+        weight: 0.35,
+        chainIds: [chainId],
+        label: 'usage function',
+    });
+
+    if (!chains.some((chain) => chain.id === chainId)) {
+        chains.push({
+            id: chainId,
+            instruction: STM_CRAFTING_TABLE_INSTRUCTION,
+            instructionNodeId,
+            sourcePlayer: null,
+            createdAt: null,
+            updatedAt: null,
+            replayCount: 0,
+            lastScore: null,
+            chainType: 'short-term-memory-runtime',
+            stepCount: 2,
+            orderedNodeIds: [
+                instructionNodeId,
+                rememberNodeId,
+                goNodeId,
+                actualMemoryNodeId,
+                usageNodeId,
+                efficiencyNodeId,
+            ],
+            steps: [
+                {
+                    index: 1,
+                    nodeId: rememberNodeId,
+                    label: 'remember location',
+                    rawCommand: lookupCommand,
+                    category: 'short-term-memory-usage',
+                    executableCommands: [lookupCommand],
+                    ok: true,
+                },
+                {
+                    index: 2,
+                    nodeId: goNodeId,
+                    label: 'go to that location',
+                    rawCommand: gotoCommand,
+                    category: 'movement',
+                    executableCommands: [gotoCommand],
+                    ok: true,
+                },
+            ],
+        });
+    }
+
+    const affectedChainIds = new Set([chainId]);
+    const targetCraftNodeIds = [];
+    for (const node of nodeMap.values()) {
+        const craftTarget = craftTargetFromCommand(node.rawCommand);
+        if (!craftLikelyRequiresCraftingTable(craftTarget)) {
+            continue;
+        }
+        targetCraftNodeIds.push(node.id);
+        for (const nodeChainId of node.chainIds || []) {
+            affectedChainIds.add(nodeChainId);
+        }
+    }
+
+    upsertNode(nodeMap, {
+        id: craftingFailureNodeId,
+        type: 'failure',
+        category: 'short-term-memory-usage',
+        label: 'crafting node failure',
+        originalLabel: 'crafting node failure',
+        name: 'crafting node failure',
+        detail: 'Missing/unusable crafting table repair node. It asks STM usage to recover a placed crafting table before falling back to crafting a new one.',
+        activationCount: Math.max(1, targetCraftNodeIds.length),
+        chainIds: [...affectedChainIds],
+        depths: [3],
+        executable: true,
+        executableCommands: [],
+        skills: [{ command: 'failure.crafting_table_context', args: [] }],
+        successCondition: 'A remembered crafting table location is found and reached, then the source craft chain can resume.',
+        failureCondition: 'STM has no usable crafting table coordinate; deterministic repair falls back to craftRecipe("crafting_table", 1).',
+        blueEdgeTarget: instructionNodeId,
+        redEdgeTarget: null,
+        visualFamilyKey: 'failure:crafting_table_context',
+    });
+
+    for (const nodeId of targetCraftNodeIds) {
+        const node = nodeMap.get(nodeId);
+        upsertEdge(edgeMap, {
+            id: `${nodeId}->${craftingFailureNodeId}:failure:missing-crafting-table`,
+            source: nodeId,
+            target: craftingFailureNodeId,
+            type: 'failure',
+            color: 'red',
+            weight: 0.8,
+            chainIds: node?.chainIds || [],
+            edgeKind: 'short_term_memory_crafting_failure',
+            label: 'crafting table missing',
+            condition: 'craft failed because no usable crafting table was available',
+        });
+    }
+
+    upsertEdge(edgeMap, {
+        id: `${craftingFailureNodeId}->${instructionNodeId}:success:stm-repair`,
+        source: craftingFailureNodeId,
+        target: instructionNodeId,
+        type: 'success',
+        color: 'blue',
+        weight: 0.7,
+        chainIds: [...affectedChainIds],
+        edgeKind: 'short_term_memory_failure_repair_route',
+        label: 'retrieve crafting table location',
+        condition: 'failure decoder selects short-term-memory usage for missing crafting table context',
+        callsChain: STM_CRAFTING_TABLE_INSTRUCTION,
+        targetChainName: STM_CRAFTING_TABLE_INSTRUCTION,
+        targetInstructionNodeId: instructionNodeId,
+    });
 }
 
 function macroHelperNodeId(agentName, role, key) {
@@ -1957,6 +2281,10 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             });
         });
     });
+
+    if (existsSync(path.join(agentDir, 'short-term-memory'))) {
+        addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains);
+    }
 
     const graphEdits = applyGraphEditOverlay(agentName, agentDir, nodeMap, edgeMap, chains);
 

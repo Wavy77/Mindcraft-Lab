@@ -354,6 +354,12 @@ function createMockAgent(overrides = {}) {
                 actionLogLines.push(line);
             },
         },
+        learning_mode: {
+            observePlayerActionLine(line) {
+                actionLogLines.push(line);
+                return true;
+            },
+        },
         openChat: async () => {},
     };
     return { agent, bot, playerEntity, actionLogLines };

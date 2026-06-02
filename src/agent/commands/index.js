@@ -1,6 +1,7 @@
 import { getBlockId, getItemId } from "../../utils/mcdata.js";
 import { actionsList } from './actions.js';
 import { queryList } from './queries.js';
+import { parseLearnCommandArguments } from '../learning_mode.js';
 
 let suppressNoDomainWarning = true;
 
@@ -231,6 +232,25 @@ function numParams(command) {
 
 export async function executeCommand(agent, message) {
     const commandText = truncCommandMessage(message);
+    if (/^!learn\b/i.test(String(message || '').trim())) {
+        const command = getCommand('!learn');
+        if (!command) {
+            return '!learn is not a command.';
+        }
+        const args = parseLearnCommandArguments(message) || [];
+        try {
+            const result = await command.perform(agent, ...args);
+            agent.task_memory?.recordCommandExecution(commandText, result);
+            appendChainRunFeedback(agent, commandText, result, agent.task_memory?.isSuccessfulFeedback?.(String(result ?? '')));
+            return result;
+        } catch (error) {
+            const errorText = `Error executing !learn: ${error.message}`;
+            agent.task_memory?.recordCommandExecution(commandText, errorText, false);
+            appendChainRunFeedback(agent, commandText, errorText, false);
+            throw error;
+        }
+    }
+
     let parsed = parseCommandMessage(message);
     if (typeof parsed === 'string') {
         agent.task_memory?.recordCommandExecution(commandText, parsed, false);

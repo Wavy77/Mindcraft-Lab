@@ -11,9 +11,11 @@ export class History {
         this.memory_fp = `./bots/${this.name}/memory.json`;
         this.full_history_fp = undefined;
         this.chat_log_fp = undefined;
+        this.short_term_memory_fp = undefined;
 
         mkdirSync(`./bots/${this.name}/histories`, { recursive: true });
         mkdirSync(`./bots/${this.name}/logs`, { recursive: true });
+        mkdirSync(`./bots/${this.name}/short-term-memory`, { recursive: true });
 
         this.turns = [];
 
@@ -70,6 +72,23 @@ export class History {
         return this.chat_log_fp;
     }
 
+    getShortTermMemoryFilePath() {
+        if (this.short_term_memory_fp === undefined) {
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+            this.short_term_memory_fp = `./bots/${this.name}/short-term-memory/session_${timestamp}.txt`;
+            writeFileSync(this.short_term_memory_fp, '', 'utf8');
+        }
+        return this.short_term_memory_fp;
+    }
+
+    appendShortTermMemoryLine(content) {
+        const line = typeof content === 'string' ? content.trim() : String(content ?? '').trim();
+        if (!line.startsWith('ACTION ')) {
+            return;
+        }
+        appendFileSync(this.getShortTermMemoryFilePath(), `${line}\n`, 'utf8');
+    }
+
     appendChatLog(content, { direction='CHAT', source=null, target=null, tag='chat' } = {}) {
         const segments = [`[${direction}]`];
         if (tag) {
@@ -89,6 +108,7 @@ export class History {
     appendRawChatLogLine(content) {
         const line = typeof content === 'string' ? content : String(content ?? '');
         appendFileSync(this.getChatLogFilePath(), `${line}\n`, 'utf8');
+        this.appendShortTermMemoryLine(line);
     }
 
     async add(name, content) {

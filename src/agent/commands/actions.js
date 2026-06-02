@@ -648,6 +648,23 @@ export const actionsList = [
         }
     },
     {
+        name: '!learn',
+        description: 'Start, stop, or inspect v1 learning mode for player demonstrations. Use !learn start, then !learn stop "explanation".',
+        params: {
+            'action': { type: 'string', optional: true, description: 'Learning action: start, stop, or status.' },
+            'explanation': { type: 'string', optional: true, description: 'Natural-language explanation for the observed player action when stopping.' },
+        },
+        perform: async function (agent, action = 'status', explanation = '') {
+            if (!agent.learning_mode) {
+                return 'Learning mode is unavailable.';
+            }
+            return await agent.learning_mode.handleCommand(action, explanation, {
+                source_player: agent.current_command_sender || agent.last_sender || null,
+                raw_message: agent.current_command_message || `!learn ${action}`,
+            });
+        }
+    },
+    {
         name: '!saveTaskMemory',
         description: 'Save the current recorded task as a reusable task memory.',
         perform: async function (agent) {

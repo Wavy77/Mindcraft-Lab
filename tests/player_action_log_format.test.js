@@ -32,20 +32,32 @@ test('extractMinecraftSystemChatMessage returns the mod chat payload from latest
 
 test('extractMinecraftClientStructuredActionLine returns only the structured ACTION payload', () => {
     const line = '[19:32:18] [Render thread/INFO]: [System] [CHAT] ACTION place_fluid item=water_bucket previous_block=air result_block=water result_coord=[4,-61,2] clicked_block=[4,-61,1] clicked_face=south player_pos=[3.659153,-60.000000,2.562021] yaw=303.750 pitch=-61.875 sneaking=false standing_on=[3,-61,2] standing_on_block=dirt hand=main_hand tick=788021 timestamp=2026-04-29T21:02:56.779Z';
+    const bareLine = '[15:11:04] [Render thread/INFO]: ACTION break_block item=unknown previous_block=oak_log result_block=air result_coord=[108,69,287] clicked_block=[108,69,287] clicked_face=west player_pos=[107.22,68.00,287.15] yaw=-73.074 pitch=17.195 sneaking=false standing_on=[107,67,287] standing_on_block=grass_block hand=main_hand tick=28491 timestamp=2026-06-02T22:11:04.096419Z';
 
     assert.equal(
         extractMinecraftClientStructuredActionLine(line),
         'ACTION place_fluid item=water_bucket previous_block=air result_block=water result_coord=[4,-61,2] clicked_block=[4,-61,1] clicked_face=south player_pos=[3.659153,-60.000000,2.562021] yaw=303.750 pitch=-61.875 sneaking=false standing_on=[3,-61,2] standing_on_block=dirt hand=main_hand tick=788021 timestamp=2026-04-29T21:02:56.779Z',
     );
+    assert.equal(
+        extractMinecraftClientStructuredActionLine(bareLine),
+        'ACTION break_block item=unknown previous_block=oak_log result_block=air result_coord=[108,69,287] clicked_block=[108,69,287] clicked_face=west player_pos=[107.22,68.00,287.15] yaw=-73.074 pitch=17.195 sneaking=false standing_on=[107,67,287] standing_on_block=grass_block hand=main_hand tick=28491 timestamp=2026-06-02T22:11:04.096419Z',
+    );
 });
 
-test('MinecraftClientLogBridge writes structured ACTION messages and ignores legacy chat actions', () => {
-    const logged = [];
+test('MinecraftClientLogBridge routes structured ACTION messages to active learning only', () => {
+    const learned = [];
+    const historyWrites = [];
     const bridge = new MinecraftClientLogBridge({
         name: 'andy',
+        learning_mode: {
+            observePlayerActionLine(line, meta) {
+                learned.push({ line, meta });
+                return true;
+            },
+        },
         history: {
             appendRawChatLogLine(line) {
-                logged.push(line);
+                historyWrites.push(line);
             },
         },
     });
@@ -61,5 +73,7 @@ test('MinecraftClientLogBridge writes structured ACTION messages and ignores leg
         '',
     ].join('\n'));
 
-    assert.deepEqual(logged, [actionLine]);
+    assert.deepEqual(learned.map(entry => entry.line), [actionLine]);
+    assert.equal(learned[0].meta.source, 'minecraft_latest_log');
+    assert.deepEqual(historyWrites, []);
 });

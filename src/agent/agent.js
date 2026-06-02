@@ -22,6 +22,7 @@ import { speak } from './speak.js';
 import { log, validateNameFormat, handleDisconnection } from './connection_handler.js';
 import { PlayerActionObserver } from './player_action_observer.js';
 import { MinecraftClientLogBridge } from './minecraft_client_log_bridge.js';
+import { LearningMode } from './learning_mode.js';
 
 export class Agent {
     async start(load_mem=false, init_message=null, count_id=0) {
@@ -50,6 +51,7 @@ export class Agent {
         this.memory_bank = new MemoryBank();
         this.self_prompter = new SelfPrompter(this);
         this.task_memory = new TaskMemory(this);
+        this.learning_mode = new LearningMode(this);
         this.emotions = new EmotionState(this);
         this.curiosity = new CuriosityThread(this);
         convoManager.initAgent(this);
@@ -73,6 +75,7 @@ export class Agent {
 
         console.log(this.name, 'logging into minecraft...');
         this.bot = initBot(this.name);
+        this.bot.agent = this;
         this.playerActionObserver = new PlayerActionObserver(this);
         this.minecraftClientLogBridge = this.name.toLowerCase() === 'andy'
             ? new MinecraftClientLogBridge(this)
@@ -328,11 +331,13 @@ export class Agent {
                     this.history.add(source, message);
                 }
                 this.current_command_sender = source;
+                this.current_command_message = message;
                 let execute_res = null;
                 try {
                     execute_res = await executeCommand(this, message);
                 } finally {
                     this.current_command_sender = null;
+                    this.current_command_message = null;
                 }
                 if (execute_res) 
                     this.routeResponse(source, execute_res);

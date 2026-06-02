@@ -108,6 +108,12 @@ Syntax: `!restart`
 Description: Clear the chat history.
 Syntax: `!clearChat`
 
+### `!learn(action, explanation)`
+Description: Start, stop, or inspect v1 learning mode for player demonstrations. Also accepts chat-style syntax like `!learn start` and `!learn stop "This is mining a tree."`.
+Params:
+- `action` (`string`, optional): Learning action: start, stop, or status.
+- `explanation` (`string`, optional): Natural-language explanation for the observed player action when stopping.
+
 ### `!saveTaskMemory`
 Description: Save the current recorded task as a reusable task memory.
 Syntax: `!saveTaskMemory`
@@ -128,11 +134,11 @@ Instruction chain note:
 - Use `!runChain("find portal lava anchor")` to execute the reusable lava-pool anchor instruction chain. It stores `portal_anchor_pin` and `portal_anchor_rot` in chain context for later portal replay generation.
 
 ### `!sleepMemory(options)`
-Description: Run a deterministic memory-only Sleep/REM pass over executable task-memory chains. The default mode is a dry run that writes `bots/<agent>/logs/memory_sleep_<timestamp>.json` without mutating counters or chains. Use `"apply=true"` to increment persistent memory signal counters, create a timestamped `task_memories.json` backup, create eligible auto-chunk instruction chains, and replace matching parent circuit regions with `!runChain("<chunk name>")` instruction references.
+Description: Run a deterministic memory-only Sleep/REM pass over executable task-memory chains. The default mode is a dry run that writes `bots/<agent>/logs/memory_sleep_<timestamp>.json` and `bots/<agent>/logs/signal_sleep_log_<timestamp>.txt` without mutating counters or chains. Dry-run reports temporary P/G/D analysis, strong reused blue-edge paths, and chunk proposals only. Use `"apply=true"` only when you intentionally want to run the older apply path that increments persistent memory signal counters, creates a timestamped `task_memories.json` backup, creates eligible auto-chunk instruction chains, and replaces matching parent circuit regions with `!runChain("<chunk name>")` instruction references.
 Params:
 - `options` (`string`, optional): Optional flags. Use `"apply=true"` to apply chunkization. Omit for dry-run preview.
 Output:
-- Reports the sleep log path, P storage cell count, duplicate command groups, D candidates, selected candidates, and applied chunks.
+- Reports the JSON log path, TXT signal log path, P storage cell count, duplicate command groups, D candidates, selected candidates, and applied chunks.
 
 ### `!replayLog(filename, options)`
 Description: Replay structured `ACTION` lines from a log in `bots/<agent>/logs/` using the existing deterministic replay executor. Used by portal-building chains after a rotated replay log is generated.

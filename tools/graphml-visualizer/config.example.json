@@ -1,0 +1,6 @@
+{
+  "file": "../../src/mindcraft/public/memory-exports/andy.graphml",
+  "watchDir": "../../src/mindcraft/public/memory-exports",
+  "host": "127.0.0.1",
+  "port": 8765
+}

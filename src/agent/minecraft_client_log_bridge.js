@@ -161,13 +161,15 @@ export class MinecraftClientLogBridge {
             return;
         }
 
-        if (typeof this.agent?.history?.appendRawChatLogLine !== 'function') {
-            console.warn('[MOD_BRIDGE] cannot append ACTION: agent history log writer is unavailable');
-            return;
+        const accepted = this.agent?.learning_mode?.observePlayerActionLine?.(actionLine, {
+            source: 'minecraft_latest_log',
+            rawLine: line,
+        });
+        if (accepted) {
+            this._debug('appended ACTION to active learn episode');
+        } else {
+            this._debug('ignored ACTION outside active/valid learn episode');
         }
-
-        this.agent.history.appendRawChatLogLine(actionLine);
-        this._debug('appended ACTION to Andy log');
     }
 
     _isDuplicateAction(actionLine) {

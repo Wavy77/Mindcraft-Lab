@@ -151,13 +151,14 @@ export function extractStructuredActionLine(message) {
         return null;
     }
 
-    const match = trimmed.match(STRUCTURED_ACTION_RE);
+    const match = trimmed.match(STRUCTURED_ACTION_RE)
+        || trimmed.match(/:\s*(ACTION\s+(place_block|break_block|place_fluid|use_bucket|use_item_on_block)\b.*)$/);
     return match ? match[1].trim() : null;
 }
 
 export function extractMinecraftClientStructuredActionLine(line) {
     const message = extractMinecraftSystemChatMessage(line);
-    return message ? extractStructuredActionLine(message) : null;
+    return extractStructuredActionLine(message || line);
 }
 
 export function normalizeMinecraftClientLogLineToActionLogLine(line) {

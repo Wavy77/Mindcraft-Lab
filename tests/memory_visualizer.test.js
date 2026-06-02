@@ -114,6 +114,65 @@ test('buildStaticMemoryGraph turns replay memories into executable chains withou
     assert.ok(agent.edges.some((edge) => edge.type === 'failure' && edge.target === failureNode.id));
 });
 
+test('buildStaticMemoryGraph links short-term memory usage into crafting-table failures', (t) => {
+    const botsDir = makeTempDir(t);
+    const agentDir = path.join(botsDir, 'andy');
+    mkdirSync(path.join(agentDir, 'short-term-memory'), { recursive: true });
+
+    writeBotFiles(agentDir, {
+        memory: { memory: '', turns: [] },
+        taskMemories: {
+            version: 3,
+            entries: [{
+                id: 'task-water-bucket-v1',
+                instruction: 'craft a water bucket',
+                replay_steps: [
+                    '!craftRecipe("bucket", 1)',
+                    '!useOn("bucket", "water")',
+                ],
+            }],
+        },
+    });
+
+    const snapshot = buildStaticMemoryGraph({ botsDir });
+    const agent = snapshot.agents[0];
+    const stmInstruction = agent.nodes.find((node) =>
+        node.id === 'agent:andy:instruction:stm-retrieve-crafting-table-location-v1'
+    );
+    const usageNode = agent.nodes.find((node) =>
+        node.rawCommand === 'short_term_memory_usage.find_placed_block_location("crafting_table")'
+    );
+    const goNode = agent.nodes.find((node) =>
+        node.rawCommand === '!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)'
+    );
+    const craftingFailure = agent.nodes.find((node) =>
+        node.id === 'agent:andy:chain-node:crafting-node-failure-v1'
+    );
+    const bucketCraft = agent.nodes.find((node) => node.rawCommand === '!craftRecipe("bucket", 1)');
+
+    assert.ok(stmInstruction);
+    assert.ok(usageNode);
+    assert.ok(goNode);
+    assert.ok(craftingFailure);
+    assert.ok(bucketCraft);
+    assert.ok(agent.chains.some((chain) => chain.id === 'stm-retrieve-crafting-table-location-v1'));
+    assert.ok(agent.edges.some((edge) =>
+        edge.type === 'failure' &&
+        edge.source === bucketCraft.id &&
+        edge.target === craftingFailure.id
+    ));
+    assert.ok(agent.edges.some((edge) =>
+        edge.type === 'success' &&
+        edge.source === craftingFailure.id &&
+        edge.target === stmInstruction.id
+    ));
+    assert.ok(agent.edges.some((edge) =>
+        edge.type === 'success' &&
+        edge.source === usageNode.id &&
+        edge.target === goNode.id
+    ));
+});
+
 test('buildStaticMemoryGraph shows every ordered node for find portal lava anchor and includes failure edges', (t) => {
     const botsDir = makeTempDir(t);
     const agentDir = path.join(botsDir, 'andy');

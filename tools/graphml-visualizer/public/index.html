@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Andy GraphML Visualizer</title>
+    <link rel="stylesheet" href="./styles.css?v=20260528-6">
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="panel panel-left" aria-label="Graph controls">
+        <section class="panel-section compact-title">
+          <div>
+            <p class="eyebrow">Mindcraft</p>
+            <h1>GraphML Visualizer</h1>
+          </div>
+          <span id="serverState" class="status-pill">starting</span>
+        </section>
+
+        <section class="panel-section">
+          <h2>Load</h2>
+          <label class="file-control">
+            <input id="fileInput" type="file" accept=".graphml,application/xml,text/xml">
+            <span>Open GraphML File</span>
+          </label>
+          <button id="refreshLatestBtn" type="button">Refresh Latest Export</button>
+          <label class="field-label" for="watchDirInput">Export directory</label>
+          <div class="inline-control">
+            <input id="watchDirInput" type="text" spellcheck="false" placeholder="/path/to/memory-exports">
+            <button id="setWatchDirBtn" type="button">Watch</button>
+          </div>
+          <p id="loadStatus" class="status-text">Waiting for a GraphML source.</p>
+        </section>
+
+        <section class="panel-section">
+          <h2>View</h2>
+          <label class="field-label" for="layoutMode">Layout</label>
+          <select id="layoutMode">
+            <option value="chain">Chain-oriented</option>
+            <option value="depth">Layered by depth</option>
+            <option value="force">Force / Organic</option>
+            <option value="breadthfirst">Breadthfirst</option>
+          </select>
+          <div class="button-grid">
+            <button id="fitBtn" type="button">Fit</button>
+            <button id="relayoutBtn" type="button">Relayout</button>
+            <button id="resetViewBtn" type="button">Reset</button>
+          </div>
+          <label class="toggle-row">
+            <input id="neighborhoodOnlyInput" type="checkbox">
+            <span>Selected neighborhood only</span>
+          </label>
+        </section>
+
+        <section class="panel-section">
+          <h2>Signals</h2>
+          <div class="button-grid">
+            <button id="sleepStateBtn" type="button">Sleep State</button>
+            <button id="remStateBtn" type="button">REM</button>
+            <button id="clearSignalsBtn" type="button">Clear</button>
+          </div>
+          <div class="button-grid signal-edit-grid">
+            <button id="implementSignalsBtn" type="button" disabled>Implement</button>
+            <button id="undoGraphBtn" type="button" disabled>Undo</button>
+          </div>
+          <p id="signalStatus" class="status-text">Signal overlay is idle.</p>
+        </section>
+
+        <section class="panel-section">
+          <h2>Search</h2>
+          <div class="inline-control">
+            <input id="searchInput" type="search" spellcheck="false" placeholder="Label or node ID">
+            <button id="clearSearchBtn" type="button">Clear</button>
+          </div>
+          <p id="searchStatus" class="status-text">No active search.</p>
+        </section>
+
+        <section class="panel-section">
+          <h2>Filters</h2>
+          <label class="toggle-row edge-success">
+            <input id="showSuccessInput" type="checkbox" checked>
+            <span>Success edges</span>
+          </label>
+          <label class="toggle-row edge-failure">
+            <input id="showFailureInput" type="checkbox" checked>
+            <span>Failure nodes/edges</span>
+          </label>
+          <label class="toggle-row edge-reference">
+            <input id="showReferenceInput" type="checkbox" checked>
+            <span>Instruction-reference edges</span>
+          </label>
+          <label class="field-label" for="typeFilter">Type</label>
+          <select id="typeFilter"></select>
+          <label class="field-label" for="categoryFilter">Category</label>
+          <select id="categoryFilter"></select>
+          <div class="depth-row">
+            <label>
+              <span>Min depth</span>
+              <input id="minDepthInput" type="number" step="1">
+            </label>
+            <label>
+              <span>Max depth</span>
+              <input id="maxDepthInput" type="number" step="1">
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section legend">
+          <h2>Edges</h2>
+          <div><span class="legend-line success-line"></span>Success</div>
+          <div><span class="legend-line failure-line"></span>Failure</div>
+          <div><span class="legend-line reference-line"></span>Instruction reference</div>
+          <div><span class="legend-line unknown-line"></span>Unknown</div>
+        </section>
+      </aside>
+
+      <section class="graph-stage" aria-label="Graph canvas">
+        <div id="cy"></div>
+        <div id="signalLayer" class="signal-layer" aria-hidden="true"></div>
+        <div class="graph-overlay top-left">
+          <strong id="graphTitle">No graph loaded</strong>
+          <span id="graphSubtitle">Open a file or load the latest export.</span>
+        </div>
+        <div class="graph-overlay bottom-left" id="graphStats">0 nodes / 0 edges</div>
+      </section>
+
+      <aside class="panel panel-right" aria-label="Graph details">
+        <section class="panel-section">
+          <h2>Snapshot</h2>
+          <dl id="metadataList" class="metadata-list"></dl>
+        </section>
+
+        <section class="panel-section details-section">
+          <h2>Selection</h2>
+          <div id="selectionPanel" class="selection-panel">
+            <p class="empty-state">Select a node or edge to inspect its attributes.</p>
+          </div>
+        </section>
+
+        <section class="panel-section details-section">
+          <h2>Sleep / REM</h2>
+          <div id="signalSummaryPanel" class="selection-panel">
+            <p class="empty-state">Run Sleep State or REM to visualize transient P/G/D signal traces.</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <script src="/vendor/layout-base.js"></script>
+    <script src="/vendor/cose-base.js"></script>
+    <script src="/vendor/cytoscape.min.js"></script>
+    <script src="/vendor/cytoscape-fcose.js"></script>
+    <script src="./app.js?v=20260528-6"></script>
+  </body>
+</html>

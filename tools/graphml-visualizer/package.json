@@ -1,0 +1,14 @@
+{
+  "name": "mindcraft-graphml-visualizer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "graph-viz": "node server.js"
+  },
+  "dependencies": {
+    "cytoscape": "^3.33.4",
+    "cytoscape-fcose": "^2.2.0"
+  }
+}

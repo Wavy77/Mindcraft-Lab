@@ -1,0 +1,12 @@
+# System Versions
+
+| System | Version | Description |
+| --- | --- | --- |
+| Learning Mode | v1 | `!learn start`, `!learn stop "explanation"` system. During learn mode, player actions are appended into `short-term-memory/learn_log_<timestamp>.txt`. The goal is to connect observed player behavior, such as breaking tree logs, with the user's language explanation, then generate a proposed candidate skill rather than directly rewriting Andy's memory. |
+| Short-Term Memory Usage | v1 | Function layer that reads session short-term memory and extracts useful contextual facts. First planned use case: if a craft node fails because Andy lacks access to a crafting table, query STM for a previously placed crafting table coordinate and route Andy back to it. |
+| Actual Short-Term Memory | v1 | Session-level memory log stored under `bots/andy/short-term-memory/`. It records recent `ACTION`-style events such as placing blocks, breaking blocks, crafting, collecting, and interacting. This is separate from long-term muscle memory and resets or rotates by session. |
+| Short-Term Memory Architecture | v1 | Memory split into three parts: actual STM, STM usage functions, and STM efficiency improver. Actual STM stores events; STM usage queries events for repair/context; STM efficiency improver is left blank for future intelligence/compression work. |
+| Sleep Signal Log | v1 | Human-readable `signal_sleep_log_<timestamp>.txt` generated alongside the JSON sleep result. It shows P-signal paths, important strong paths, G-signal traces, D-signal chunk proposals, skipped candidates, and summary counts. |
+| Sleep/REM Chunk Proposal | v1 | Dry-run memory consolidation system. P-signal scans task-memory chains, G-signal marks strongly reused paths, and D-signal proposes reusable instruction chunks. It does not mutate runtime memory unless approved. |
+| Memory Chunking / Consolidation | v1 | Detects repeated microchains across task memories using temporary node and edge counts. Current logic proposes chunks based on strong repeated paths, but still needs parameterized chunks to handle different quantities like planks x3, planks x4, and planks x5. |
+| Editable Memory Visualizer | v1 | Visual graph editor for Andy's memory. Supports creating/editing/deleting nodes, creating blue/red edges, repositioning nodes visually, hiding failure nodes, and showing canonical instruction nodes aligned on the left. |

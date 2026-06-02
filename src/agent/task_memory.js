@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import path from 'path';
 import settings from './settings.js';
 import { cosineSimilarity } from '../utils/math.js';
@@ -302,6 +302,116 @@ function normalizeSignalModes(value) {
     return [];
 }
 
+function decodeXmlText(value = '') {
+    return String(value || '')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&');
+}
+
+function splitGraphList(value = '') {
+    return String(value || '')
+        .split('|')
+        .map(item => item.trim())
+        .filter(Boolean);
+}
+
+function parseGraphMLDataBlock(block = '') {
+    const data = {};
+    const matcher = /<data\s+key="([^"]+)">([\s\S]*?)<\/data>/g;
+    let match = matcher.exec(block);
+    while (match) {
+        data[match[1]] = decodeXmlText(match[2]);
+        match = matcher.exec(block);
+    }
+    return data;
+}
+
+function parseRuntimeGraphML(text = '') {
+    const nodes = new Map();
+    const edges = [];
+    let match = null;
+    const nodeMatcher = /<node\s+id="([^"]+)">([\s\S]*?)<\/node>/g;
+    while ((match = nodeMatcher.exec(text)) !== null) {
+        const data = parseGraphMLDataBlock(match[2]);
+        nodes.set(decodeXmlText(match[1]), {
+            id: decodeXmlText(match[1]),
+            label: data.node_label || '',
+            type: data.node_type || '',
+            category: data.node_category || '',
+            detail: data.node_detail || '',
+            rawCommand: data.node_raw_command || '',
+            executable: data.node_executable === '1' || data.node_executable === 'true',
+            executableCommands: splitGraphList(data.node_executable_commands || ''),
+            chainIds: splitGraphList(data.node_chain_ids || ''),
+            depth: Number.parseFloat(data.node_depth || '0') || 0,
+        });
+    }
+
+    const edgeMatcher = /<edge\s+id="([^"]+)"\s+source="([^"]+)"\s+target="([^"]+)">([\s\S]*?)<\/edge>/g;
+    while ((match = edgeMatcher.exec(text)) !== null) {
+        const data = parseGraphMLDataBlock(match[4]);
+        edges.push({
+            id: decodeXmlText(match[1]),
+            source: decodeXmlText(match[2]),
+            target: decodeXmlText(match[3]),
+            type: data.edge_type || '',
+            weight: Number.parseFloat(data.edge_weight || '1') || 1,
+            chainIds: splitGraphList(data.edge_chain_ids || ''),
+        });
+    }
+
+    return { nodes, edges };
+}
+
+function graphNodeKeyForChain(node, chainId) {
+    const chainPrefix = `:chain-node:${chainId}:`;
+    if (node?.id?.includes(chainPrefix)) {
+        return safeChainNodeKey(node.id.slice(node.id.indexOf(chainPrefix) + chainPrefix.length));
+    }
+    return safeChainNodeKey(node?.label || node?.id || 'node');
+}
+
+function parseActionCoordinate(value = '') {
+    const match = String(value || '').match(/^\[?(-?\d+),\s*(-?\d+),\s*(-?\d+)\]?$/);
+    if (!match) {
+        return null;
+    }
+    return {
+        x: Number.parseInt(match[1], 10),
+        y: Number.parseInt(match[2], 10),
+        z: Number.parseInt(match[3], 10),
+    };
+}
+
+function coordinateKey(coord) {
+    return coord ? `${coord.x},${coord.y},${coord.z}` : null;
+}
+
+function parseStructuredActionMemoryLine(line = '') {
+    const parts = String(line || '').trim().split(/\s+/).filter(Boolean);
+    if (parts[0] !== 'ACTION') {
+        return null;
+    }
+    let cursor = 1;
+    if (parts[cursor] === 'PIN') {
+        cursor += 1;
+    }
+    const type = parts[cursor] || '';
+    cursor += 1;
+    const fields = {};
+    for (let index = cursor; index < parts.length; index++) {
+        const eq = parts[index].indexOf('=');
+        if (eq <= 0) {
+            continue;
+        }
+        fields[parts[index].slice(0, eq)] = parts[index].slice(eq + 1);
+    }
+    return { type, fields };
+}
+
 function smeltOutputItem(inputItem = '') {
     const normalized = normalizeLabelTarget(inputItem);
     if (!normalized) {
@@ -424,6 +534,14 @@ export class TaskMemory {
         this.executor = options.executor || executeCommand;
         this.agentDir = path.join(this.baseDir, this.agent.name);
         this.memory_fp = path.join(this.agentDir, 'task_memories.json');
+        this.graphml_runtime_import = options.graphmlRuntimeImport ?? (
+            path.resolve(this.baseDir) === path.resolve(process.cwd(), 'bots')
+        );
+        this.graphml_runtime_path = options.graphmlRuntimePath || path.resolve(
+            process.cwd(),
+            'src/mindcraft/public/memory-exports',
+            `${safeLogFileName(this.agent.name)}.graphml`,
+        );
         this.entries = [];
         this.neurons = [];
         this.memory_chunk_state = { command_counters: {} };
@@ -444,9 +562,10 @@ export class TaskMemory {
 
     async init() {
         const loaded = this.load();
+        const graphmlChanged = this.importRuntimeGraphMLOverlay();
         this.rebuildNeurons();
         const changed = await this.ensureEmbeddings();
-        if (!loaded || changed) {
+        if (!loaded || graphmlChanged || changed) {
             this.save();
         }
     }
@@ -1273,6 +1392,198 @@ export class TaskMemory {
         return changed;
     }
 
+    importRuntimeGraphMLOverlay() {
+        if (!this.graphml_runtime_import || !existsSync(this.graphml_runtime_path)) {
+            return false;
+        }
+
+        let graph = null;
+        try {
+            graph = parseRuntimeGraphML(readFileSync(this.graphml_runtime_path, 'utf8'));
+        } catch (error) {
+            console.warn(`Failed to import runtime GraphML overlay from ${this.graphml_runtime_path}:`, error.message);
+            return false;
+        }
+
+        let changed = false;
+        const chainIds = new Set();
+        for (const node of graph.nodes.values()) {
+            for (const chainId of node.chainIds || []) {
+                chainIds.add(chainId);
+            }
+        }
+
+        for (const chainId of chainIds) {
+            const existingIndex = this.entries.findIndex(entry => entry?.id === chainId);
+            if (existingIndex >= 0 && !this.entries[existingIndex]?.graphml_imported) {
+                continue;
+            }
+            const imported = this.buildRuntimeEntryFromGraphML(graph, chainId);
+            if (!imported) {
+                continue;
+            }
+            if (existingIndex === -1) {
+                this.entries.push(imported);
+                changed = true;
+                continue;
+            }
+
+            const existing = this.entries[existingIndex];
+            const comparableExisting = {
+                instruction: existing.instruction,
+                instruction_chain_nodes: existing.instruction_chain_nodes,
+                replay_steps: existing.replay_steps,
+                graphml_source_path: existing.graphml_source_path,
+            };
+            const comparableImported = {
+                instruction: imported.instruction,
+                instruction_chain_nodes: imported.instruction_chain_nodes,
+                replay_steps: imported.replay_steps,
+                graphml_source_path: imported.graphml_source_path,
+            };
+            if (JSON.stringify(comparableExisting) !== JSON.stringify(comparableImported)) {
+                this.entries[existingIndex] = {
+                    ...existing,
+                    ...imported,
+                    instruction_embedding: existing.instruction === imported.instruction
+                        ? existing.instruction_embedding ?? imported.instruction_embedding
+                        : imported.instruction_embedding,
+                    created_at: existing.created_at || imported.created_at,
+                    replay_count: existing.replay_count || 0,
+                    last_score: existing.last_score ?? null,
+                };
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    buildRuntimeEntryFromGraphML(graph, chainId) {
+        const instructionNodeId = `agent:${this.agent.name}:instruction:${chainId}`;
+        const instructionNode = graph.nodes.get(instructionNodeId);
+        if (!instructionNode || instructionNode.type !== 'instruction') {
+            return null;
+        }
+
+        const chainNodeIds = new Set(
+            [...graph.nodes.values()]
+                .filter(node => node.id !== instructionNodeId && (node.chainIds || []).includes(chainId))
+                .map(node => node.id),
+        );
+        if (!chainNodeIds.size) {
+            return null;
+        }
+
+        const successEdges = graph.edges.filter(edge =>
+            edge.type === 'success' &&
+            (edge.chainIds || []).includes(chainId) &&
+            (edge.source === instructionNodeId || chainNodeIds.has(edge.source)) &&
+            chainNodeIds.has(edge.target)
+        );
+        const failureEdges = graph.edges.filter(edge =>
+            edge.type === 'failure' &&
+            (edge.chainIds || []).includes(chainId) &&
+            chainNodeIds.has(edge.source)
+        );
+        const edgeOrder = new Map(graph.edges.map((edge, index) => [edge.id, index]));
+        const firstTarget = successEdges
+            .filter(edge => edge.source === instructionNodeId)
+            .sort((left, right) => (edgeOrder.get(left.id) || 0) - (edgeOrder.get(right.id) || 0))[0]?.target;
+        if (!firstTarget) {
+            return null;
+        }
+
+        const activeIds = [];
+        const visited = new Set();
+        let currentId = firstTarget;
+        while (currentId && chainNodeIds.has(currentId) && !visited.has(currentId)) {
+            const current = graph.nodes.get(currentId);
+            if (!current || current.type === 'failure') {
+                break;
+            }
+            activeIds.push(currentId);
+            visited.add(currentId);
+            const nextEdge = successEdges
+                .filter(edge => edge.source === currentId)
+                .sort((left, right) => (edgeOrder.get(left.id) || 0) - (edgeOrder.get(right.id) || 0))[0];
+            currentId = nextEdge?.target || null;
+        }
+
+        const disconnectedIds = [...chainNodeIds]
+            .filter(id => !visited.has(id))
+            .filter(id => graph.nodes.get(id)?.type !== 'failure')
+            .sort((left, right) => {
+                const leftNode = graph.nodes.get(left);
+                const rightNode = graph.nodes.get(right);
+                if ((leftNode?.depth || 0) !== (rightNode?.depth || 0)) {
+                    return (leftNode?.depth || 0) - (rightNode?.depth || 0);
+                }
+                return left.localeCompare(right);
+            });
+        const orderedIds = [...activeIds, ...disconnectedIds];
+        if (!orderedIds.length) {
+            return null;
+        }
+
+        const keyByNodeId = new Map(orderedIds.map(id => [
+            id,
+            graphNodeKeyForChain(graph.nodes.get(id), chainId),
+        ]));
+        const specs = orderedIds.map((nodeId) => {
+            const node = graph.nodes.get(nodeId);
+            const key = keyByNodeId.get(nodeId);
+            const nextEdge = successEdges
+                .filter(edge => edge.source === nodeId && keyByNodeId.has(edge.target))
+                .sort((left, right) => (edgeOrder.get(left.id) || 0) - (edgeOrder.get(right.id) || 0))[0];
+            const failureEdge = failureEdges
+                .filter(edge => edge.source === nodeId)
+                .sort((left, right) => (edgeOrder.get(left.id) || 0) - (edgeOrder.get(right.id) || 0))[0];
+            const rawCommand = String(node.rawCommand || node.executableCommands?.[0] || '').trim();
+            const isCommand = rawCommand.startsWith('!');
+            return {
+                key,
+                label: node.label || key,
+                type: node.type || node.category || 'skill',
+                category: node.category || node.type || 'skill',
+                command: isCommand ? rawCommand : undefined,
+                internal_skill: rawCommand && !isCommand ? rawCommand : undefined,
+                executable: node.executable || Boolean(rawCommand),
+                success_condition: node.detail || 'GraphML runtime node completed.',
+                failure_condition: 'GraphML runtime node failed or did not satisfy its success condition.',
+                blue_edge_target: nextEdge ? keyByNodeId.get(nextEdge.target) : null,
+                red_edge_target: failureEdge && keyByNodeId.has(failureEdge.target)
+                    ? keyByNodeId.get(failureEdge.target)
+                    : 'failure',
+                stored_outputs: node.category === 'short-term-memory-usage'
+                    ? ['stm.crafting_table_coord']
+                    : [],
+            };
+        });
+
+        const timestamp = nowIso();
+        return {
+            id: chainId,
+            instruction: instructionNode.label || chainId,
+            aliases: [chainId],
+            instruction_embedding: null,
+            source_player: CURRENT_SENDER_PLACEHOLDER,
+            observed_steps: specs.map(spec => ({
+                command: spec.command || spec.internal_skill || spec.label,
+                feedback: `Imported from GraphML runtime overlay ${path.basename(this.graphml_runtime_path)}.`,
+                ok: true,
+            })),
+            replay_steps: specs.filter(spec => spec.command).map(spec => spec.command),
+            instruction_chain_nodes: specs,
+            graphml_imported: true,
+            graphml_source_path: this.graphml_runtime_path,
+            created_at: timestamp,
+            updated_at: timestamp,
+            replay_count: 0,
+            last_score: null,
+        };
+    }
+
     load() {
         let changed = false;
         if (existsSync(this.memory_fp)) {
@@ -1361,7 +1672,7 @@ export class TaskMemory {
             return;
         }
 
-        if (command.startsWith('!saveTaskMemory') || command.startsWith('!startTaskMemory')) {
+        if (command.startsWith('!saveTaskMemory') || command.startsWith('!startTaskMemory') || command.startsWith('!learn')) {
             return;
         }
 
@@ -1549,6 +1860,36 @@ export class TaskMemory {
             }
         }
         return replay_steps;
+    }
+
+    storeLearnedCandidate(candidate) {
+        if (!candidate?.id) {
+            return null;
+        }
+
+        this.memory_chunk_state ||= {};
+        this.memory_chunk_state.learned_candidates ||= [];
+
+        const timestamp = nowIso();
+        const stored = {
+            ...candidate,
+            status: candidate.status || 'pending_approval',
+            updated_at: timestamp,
+        };
+
+        const existingIndex = this.memory_chunk_state.learned_candidates.findIndex(entry => entry.id === stored.id);
+        if (existingIndex >= 0) {
+            this.memory_chunk_state.learned_candidates[existingIndex] = {
+                ...this.memory_chunk_state.learned_candidates[existingIndex],
+                ...stored,
+            };
+        } else {
+            this.memory_chunk_state.learned_candidates.unshift(stored);
+        }
+
+        this.memory_chunk_state.learned_candidates = this.memory_chunk_state.learned_candidates.slice(0, 50);
+        this.save();
+        return stored;
     }
 
     async embedText(text) {
@@ -2271,6 +2612,33 @@ export class TaskMemory {
         });
     }
 
+    sleepSpecSemanticKey(spec, index) {
+        return JSON.stringify({
+            type: spec?.type || spec?.category || 'skill',
+            label: normalizeInstructionLookup(spec?.label || spec?.key || `step_${index + 1}`),
+            internal_skill: spec?.internal_skill || spec?.internalSkill || null,
+            output_item: spec?.output_item || spec?.target_item || null,
+            verify_item: spec?.verify_item || null,
+        });
+    }
+
+    sleepRecordAnalysisKey(record) {
+        return record?.canonicalKey || `semantic:${record?.normalizedSemanticKey || record?.identity || record?.id || 'unknown'}`;
+    }
+
+    sleepRecordIsSpatialOrContextSpecific(record) {
+        const spec = record?.spec || {};
+        const text = [
+            record?.label,
+            record?.command,
+            spec.type,
+            spec.category,
+            spec.internal_skill,
+            spec.internalSkill,
+        ].filter(Boolean).join(' ').toLowerCase();
+        return /\bportal\b|\blava_anchor\b|\breplaylog\b|\brotatify\b|\bcoordinate\b|\bspatial\b|\blava[_ -]?pool\b/.test(text);
+    }
+
     replayStepToStructuredSpec(command, index, replaySteps) {
         const unit = commandToMemoryUnit(command);
         const key = `step_${String(index + 1).padStart(3, '0')}_${commandHash(command).slice(0, 8)}`;
@@ -2337,6 +2705,7 @@ export class TaskMemory {
                 const command = this.sleepSpecCommand(spec);
                 const canonical = this.canonicalSleepCommand(command);
                 const identity = this.sleepSpecIdentity(spec, index);
+                const normalizedSemanticKey = this.sleepSpecSemanticKey(spec, index);
                 const type = spec.type || spec.category || 'skill';
                 const eligible = type !== 'failure' &&
                     spec.label !== 'failure' &&
@@ -2375,6 +2744,7 @@ export class TaskMemory {
                     command,
                     canonical,
                     canonicalKey: canonical?.key || null,
+                    normalizedSemanticKey,
                     identity,
                     eligible,
                     incoming: [],
@@ -2429,8 +2799,19 @@ export class TaskMemory {
                     node_key: record.key,
                     node_label: record.label,
                     node_index: record.index,
+                    node_type: record.spec.type || record.spec.category || 'skill',
                     command: record.command || null,
                     canonical_command_key: record.canonicalKey,
+                    normalized_semantic_key: record.normalizedSemanticKey,
+                    success_condition: record.spec.success_condition || record.spec.successCondition || null,
+                    failure_condition: record.spec.failure_condition || record.spec.failureCondition || record.spec.fail_condition || null,
+                    output_item: record.spec.output_item || record.spec.target_item || null,
+                    verify_item: record.spec.verify_item || null,
+                    required_quantity: record.spec.required_quantity ?? record.spec.target_count ?? null,
+                    description: record.spec.description || record.spec.detail || null,
+                    blue_success_target: record.spec.blue_edge_target ?? record.spec.success_edge_target ?? record.spec.next ?? null,
+                    red_failure_target: record.spec.red_edge_target ?? record.spec.failure_edge_target ?? null,
+                    is_spatial_or_context_specific: this.sleepRecordIsSpatialOrContextSpecific(record),
                     location: `${entry.id}:${record.key}`,
                     p_signal_counter: Number.parseInt(record.spec.memory_signal?.p_signal_counter || 0, 10) || 0,
                     g_signal_counter: Number.parseInt(record.spec.memory_signal?.g_signal_counter || 0, 10) || 0,
@@ -2466,6 +2847,609 @@ export class TaskMemory {
                     occurrences: cells,
                 })),
             edgeChainIds,
+        };
+    }
+
+    sleepChainName(chainOrEntry) {
+        const entry = chainOrEntry?.entry || chainOrEntry;
+        return entry?.instruction || entry?.id || 'unknown chain';
+    }
+
+    sleepUsedByList(usedBy) {
+        if (usedBy instanceof Map) {
+            return [...usedBy.entries()]
+                .sort((left, right) => String(left[1]).localeCompare(String(right[1])) || String(left[0]).localeCompare(String(right[0])))
+                .map(([chain_id, instruction]) => ({ chain_id, instruction }));
+        }
+        return [];
+    }
+
+    sleepUsedByNames(usedBy) {
+        return this.sleepUsedByList(usedBy).map(item => item.instruction || item.chain_id);
+    }
+
+    sleepEdgeKey(fromKey, toKey) {
+        return JSON.stringify({ from: fromKey, to: toKey, type: 'success' });
+    }
+
+    sleepPathStrength(edges = []) {
+        if (!edges.length) {
+            return 0;
+        }
+        return Math.min(...edges.map(edge => edge.distinct_chain_count || edge.chainIds?.size || 0));
+    }
+
+    sleepPathUsedBy(edges = []) {
+        if (!edges.length) {
+            return [];
+        }
+        const [first, ...rest] = edges;
+        let ids = new Set(first.chainIds || []);
+        for (const edge of rest) {
+            const next = new Set(edge.chainIds || []);
+            ids = new Set([...ids].filter(id => next.has(id)));
+        }
+        const usedBy = new Map();
+        for (const id of ids) {
+            const instruction = first.usedBy?.get(id) || id;
+            usedBy.set(id, instruction);
+        }
+        return this.sleepUsedByNames(usedBy);
+    }
+
+    sleepPathContains(longKeys = [], shortKeys = []) {
+        if (!shortKeys.length || shortKeys.length > longKeys.length) {
+            return false;
+        }
+        for (let start = 0; start <= longKeys.length - shortKeys.length; start += 1) {
+            const matches = shortKeys.every((key, offset) => key === longKeys[start + offset]);
+            if (matches) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    renderSleepSignalPath(nodes = [], edges = []) {
+        if (!nodes.length) {
+            return '(empty)';
+        }
+        const parts = [];
+        nodes.forEach((node, index) => {
+            const label = node.label || node.representative_label || node.canonical_node_key || 'unknown';
+            const count = node.count ?? node.distinct_chain_count ?? node.canonical_distinct_chain_count ?? 1;
+            parts.push(`${label}(${count})`);
+            if (index < edges.length) {
+                const strength = edges[index]?.strength ?? edges[index]?.distinct_chain_count ?? 1;
+                parts.push(`-[${strength}]->`);
+            }
+        });
+        return parts.join(' ');
+    }
+
+    findSleepParentSegmentsForPath(model, nodeKeys = []) {
+        if (!nodeKeys.length) {
+            return [];
+        }
+        const segments = [];
+        for (const chain of model.chains) {
+            const ordered = chain.nodes.filter(record => record.eligible).sort((left, right) => left.index - right.index);
+            const keys = ordered.map(record => this.sleepRecordAnalysisKey(record));
+            for (let start = 0; start <= keys.length - nodeKeys.length; start += 1) {
+                const matches = nodeKeys.every((key, offset) => key === keys[start + offset]);
+                if (!matches) {
+                    continue;
+                }
+                const first = ordered[start];
+                const last = ordered[start + nodeKeys.length - 1];
+                segments.push({
+                    chain_id: chain.entry.id,
+                    chain: this.sleepChainName(chain),
+                    start_index: first.index,
+                    end_index: last.index,
+                    start_node_key: first.key,
+                    end_node_key: last.key,
+                    range: `${first.label} ... ${last.label}`,
+                    node_locations: ordered.slice(start, start + nodeKeys.length).map(record => `${chain.entry.id}:${record.key}`),
+                });
+            }
+        }
+        return segments;
+    }
+
+    buildSleepStrongPathAnalysis({ canonicalNodes, canonicalEdges, model, threshold = 3 }) {
+        const strongEdges = [...canonicalEdges.values()]
+            .filter(edge => edge.distinct_chain_count >= threshold);
+        const outgoing = new Map();
+        const incoming = new Map();
+        for (const edge of strongEdges) {
+            if (!outgoing.has(edge.from_key)) {
+                outgoing.set(edge.from_key, []);
+            }
+            if (!incoming.has(edge.to_key)) {
+                incoming.set(edge.to_key, []);
+            }
+            outgoing.get(edge.from_key).push(edge);
+            incoming.get(edge.to_key).push(edge);
+        }
+        for (const edges of [...outgoing.values(), ...incoming.values()]) {
+            edges.sort((left, right) =>
+                right.distinct_chain_count - left.distinct_chain_count ||
+                left.to.localeCompare(right.to)
+            );
+        }
+
+        const compatibleUsedBySize = (edges) => this.sleepPathUsedBy(edges).length;
+        const buildPathFromEdge = (seed) => {
+            const edges = [seed];
+            const nodes = [seed.from_key, seed.to_key];
+            const seen = new Set(nodes);
+            let extended = true;
+            while (extended) {
+                extended = false;
+                const first = nodes[0];
+                const inEdges = incoming.get(first) || [];
+                if (inEdges.length === 1 && !seen.has(inEdges[0].from_key) && compatibleUsedBySize([inEdges[0], ...edges]) >= threshold) {
+                    edges.unshift(inEdges[0]);
+                    nodes.unshift(inEdges[0].from_key);
+                    seen.add(inEdges[0].from_key);
+                    extended = true;
+                }
+                const last = nodes.at(-1);
+                const outEdges = outgoing.get(last) || [];
+                if (outEdges.length === 1 && !seen.has(outEdges[0].to_key) && compatibleUsedBySize([...edges, outEdges[0]]) >= threshold) {
+                    edges.push(outEdges[0]);
+                    nodes.push(outEdges[0].to_key);
+                    seen.add(outEdges[0].to_key);
+                    extended = true;
+                }
+            }
+            return { nodeKeys: nodes, edges };
+        };
+
+        const pathBySignature = new Map();
+        for (const edge of strongEdges) {
+            const path = buildPathFromEdge(edge);
+            const signature = JSON.stringify(path.nodeKeys);
+            if (!pathBySignature.has(signature)) {
+                pathBySignature.set(signature, path);
+            }
+        }
+        for (const path of [...pathBySignature.values()]) {
+            for (let start = 0; start < path.nodeKeys.length - 1; start += 1) {
+                for (let end = start + 1; end < path.nodeKeys.length; end += 1) {
+                    if (start === 0 && end === path.nodeKeys.length - 1) {
+                        continue;
+                    }
+                    const nodeKeys = path.nodeKeys.slice(start, end + 1);
+                    const edges = path.edges.slice(start, end);
+                    if (edges.length < 1) {
+                        continue;
+                    }
+                    const signature = JSON.stringify(nodeKeys);
+                    if (!pathBySignature.has(signature)) {
+                        pathBySignature.set(signature, { nodeKeys, edges });
+                    }
+                }
+            }
+        }
+
+        const rejected = [];
+        const candidates = [...pathBySignature.values()]
+            .map(path => {
+                const nodes = path.nodeKeys.map(key => canonicalNodes.get(key)).filter(Boolean);
+                const spatial = nodes.some(node => node.is_spatial_or_context_specific);
+                const strength = this.sleepPathStrength(path.edges);
+                const usedBy = this.sleepPathUsedBy(path.edges);
+                return {
+                    nodeKeys: path.nodeKeys,
+                    edges: path.edges,
+                    nodes,
+                    strength,
+                    used_by: usedBy,
+                    spatial,
+                    signature: JSON.stringify(path.nodeKeys),
+                };
+            })
+            .filter(path => path.nodes.length >= 2)
+            .sort((left, right) =>
+                right.nodeKeys.length - left.nodeKeys.length ||
+                right.strength - left.strength ||
+                left.nodes[0].representative_label.localeCompare(right.nodes[0].representative_label)
+            );
+
+        const eligible = [];
+        for (const path of candidates) {
+            if (path.spatial) {
+                rejected.push({
+                    candidate: path.nodes.map(node => node.representative_label).join(' -> '),
+                    reason: 'spatial/context-specific nodes excluded from automatic chunking',
+                    strength: path.strength,
+                });
+                continue;
+            }
+            const containing = eligible.find(existing => this.sleepPathContains(existing.nodeKeys, path.nodeKeys));
+            const keepStrongerLongSubpath = path.nodeKeys.length >= 4 && path.strength > (containing?.strength || 0);
+            if (containing && containing.nodeKeys.length > path.nodeKeys.length && !keepStrongerLongSubpath) {
+                continue;
+            }
+            eligible.push(path);
+        }
+
+        const important = eligible.map((path, index) => {
+            const importantPathId = `important_path${index + 1}`;
+            return {
+                path_id: importantPathId,
+                strength: path.strength,
+                status: 'eligible_for_chunk_proposal',
+                used_by: path.used_by,
+                node_keys: path.nodeKeys,
+                nodes: path.nodes.map(node => ({
+                    canonical_node_key: node.canonical_node_key,
+                    representative_label: node.representative_label,
+                    distinct_chain_count: node.distinct_chain_count,
+                })),
+                edges: path.edges.map(edge => ({
+                    edge_key: edge.edge_key,
+                    from: edge.from,
+                    to: edge.to,
+                    distinct_chain_count: edge.distinct_chain_count,
+                    used_by: this.sleepUsedByNames(edge.usedBy),
+                })),
+                rendered: this.renderSleepSignalPath(
+                    path.nodes.map(node => ({ label: node.representative_label, count: node.distinct_chain_count })),
+                    path.edges.map(edge => ({ strength: edge.distinct_chain_count }))
+                ),
+            };
+        });
+
+        const singleEdgeSubsumed = [];
+        for (const edge of strongEdges) {
+            const shortKeys = [edge.from_key, edge.to_key];
+            const containingIndex = important.findIndex(path =>
+                path.node_keys.length > shortKeys.length &&
+                this.sleepPathContains(path.node_keys, shortKeys)
+            );
+            if (containingIndex < 0) {
+                continue;
+            }
+            const fromNode = canonicalNodes.get(edge.from_key);
+            const toNode = canonicalNodes.get(edge.to_key);
+            if (!fromNode || !toNode) {
+                continue;
+            }
+            singleEdgeSubsumed.push({
+                path_id: `subsumed_path${singleEdgeSubsumed.length + 1}`,
+                strength: edge.distinct_chain_count,
+                status: `subsumed_by_${important[containingIndex].path_id}`,
+                used_by: this.sleepUsedByNames(edge.usedBy),
+                node_keys: shortKeys,
+                nodes: [fromNode, toNode].map(node => ({
+                    canonical_node_key: node.canonical_node_key,
+                    representative_label: node.representative_label,
+                    distinct_chain_count: node.distinct_chain_count,
+                })),
+                edges: [{
+                    edge_key: edge.edge_key,
+                    from: edge.from,
+                    to: edge.to,
+                    distinct_chain_count: edge.distinct_chain_count,
+                    used_by: this.sleepUsedByNames(edge.usedBy),
+                }],
+                rendered: this.renderSleepSignalPath(
+                    [
+                        { label: fromNode.representative_label, count: fromNode.distinct_chain_count },
+                        { label: toNode.representative_label, count: toNode.distinct_chain_count },
+                    ],
+                    [{ strength: edge.distinct_chain_count }]
+                ),
+            });
+        }
+
+        const duplicateNodeRejections = [...canonicalNodes.values()]
+            .filter(node => node.distinct_chain_count >= threshold)
+            .map(node => ({
+                candidate: node.representative_label,
+                reason: 'single duplicate node only; unsafe to merge directly because outgoing contexts differ',
+                distinct_chain_count: node.distinct_chain_count,
+            }));
+
+        return {
+            strongEdges,
+            importantStrongPaths: [...important, ...singleEdgeSubsumed],
+            eligibleImportantPaths: important,
+            rejectedCandidates: [...rejected, ...duplicateNodeRejections],
+        };
+    }
+
+    buildSleepTemporaryAnalysis(model, { threshold = 3 } = {}) {
+        const canonicalNodes = new Map();
+        const canonicalEdges = new Map();
+        const cellByLocation = new Map(model.storageCells.map(cell => [cell.location, cell]));
+        const ensureNode = (record, chain) => {
+            const key = this.sleepRecordAnalysisKey(record);
+            if (!canonicalNodes.has(key)) {
+                canonicalNodes.set(key, {
+                    canonical_node_key: key,
+                    canonical_command_key: record.canonicalKey,
+                    normalized_semantic_key: record.normalizedSemanticKey,
+                    representative_label: record.label,
+                    representative_command: record.command || null,
+                    command_name: record.canonical?.commandName || null,
+                    args: record.canonical?.args || null,
+                    chainIds: new Set(),
+                    usedBy: new Map(),
+                    occurrences: [],
+                    is_spatial_or_context_specific: this.sleepRecordIsSpatialOrContextSpecific(record),
+                });
+            }
+            const node = canonicalNodes.get(key);
+            node.chainIds.add(chain.entry.id);
+            node.usedBy.set(chain.entry.id, this.sleepChainName(chain));
+            node.occurrences.push({
+                chain_id: chain.entry.id,
+                instruction: this.sleepChainName(chain),
+                node_key: record.key,
+                node_label: record.label,
+                node_index: record.index,
+                location: `${chain.entry.id}:${record.key}`,
+            });
+            return node;
+        };
+
+        for (const chain of model.chains) {
+            for (const record of chain.nodes) {
+                if (!record.eligible) {
+                    continue;
+                }
+                ensureNode(record, chain);
+            }
+            for (const edge of chain.edges) {
+                if (edge.type !== 'success' || !edge.source?.eligible || !edge.target?.eligible) {
+                    continue;
+                }
+                const fromKey = this.sleepRecordAnalysisKey(edge.source);
+                const toKey = this.sleepRecordAnalysisKey(edge.target);
+                const edgeKey = this.sleepEdgeKey(fromKey, toKey);
+                if (!canonicalEdges.has(edgeKey)) {
+                    canonicalEdges.set(edgeKey, {
+                        edge_key: edgeKey,
+                        from_key: fromKey,
+                        to_key: toKey,
+                        from: edge.source.label,
+                        to: edge.target.label,
+                        chainIds: new Set(),
+                        usedBy: new Map(),
+                        occurrences: [],
+                    });
+                }
+                const canonicalEdge = canonicalEdges.get(edgeKey);
+                canonicalEdge.chainIds.add(chain.entry.id);
+                canonicalEdge.usedBy.set(chain.entry.id, this.sleepChainName(chain));
+                canonicalEdge.occurrences.push({
+                    chain_id: chain.entry.id,
+                    instruction: this.sleepChainName(chain),
+                    from_location: `${chain.entry.id}:${edge.source.key}`,
+                    to_location: `${chain.entry.id}:${edge.target.key}`,
+                    from_node_key: edge.source.key,
+                    to_node_key: edge.target.key,
+                });
+            }
+        }
+
+        for (const node of canonicalNodes.values()) {
+            node.distinct_chain_count = node.chainIds.size;
+            node.used_by = this.sleepUsedByList(node.usedBy);
+        }
+        for (const edge of canonicalEdges.values()) {
+            edge.distinct_chain_count = edge.chainIds.size;
+            edge.used_by = this.sleepUsedByList(edge.usedBy);
+        }
+
+        for (const chain of model.chains) {
+            for (const record of chain.nodes) {
+                if (!record.eligible) {
+                    continue;
+                }
+                const key = this.sleepRecordAnalysisKey(record);
+                const canonicalNode = canonicalNodes.get(key);
+                const cell = cellByLocation.get(`${chain.entry.id}:${record.key}`);
+                if (!cell || !canonicalNode) {
+                    continue;
+                }
+                const outgoingStrengths = record.outgoing
+                    .filter(edge => edge.type === 'success')
+                    .map(edge => canonicalEdges.get(this.sleepEdgeKey(key, this.sleepRecordAnalysisKey(edge.target))))
+                    .filter(Boolean)
+                    .map(edge => ({
+                        to: edge.to,
+                        to_key: edge.to_key,
+                        distinct_chain_count: edge.distinct_chain_count,
+                    }));
+                cell.sleep_analysis = {
+                    p_visited: true,
+                    canonical_node_key: key,
+                    canonical_distinct_chain_count: canonicalNode.distinct_chain_count,
+                    outgoing_blue_edge_strengths: outgoingStrengths,
+                    counter_persistence: false,
+                };
+            }
+        }
+
+        const canonicalNodeCounts = [...canonicalNodes.values()]
+            .sort((left, right) =>
+                right.distinct_chain_count - left.distinct_chain_count ||
+                left.representative_label.localeCompare(right.representative_label)
+            )
+            .map(node => ({
+                canonical_node_key: node.canonical_node_key,
+                canonical_command_key: node.canonical_command_key,
+                normalized_semantic_key: node.normalized_semantic_key,
+                representative_label: node.representative_label,
+                representative_command: node.representative_command,
+                command_name: node.command_name,
+                args: node.args,
+                distinct_chain_count: node.distinct_chain_count,
+                used_by: node.used_by,
+                occurrences: node.occurrences,
+                is_spatial_or_context_specific: node.is_spatial_or_context_specific,
+            }));
+
+        const canonicalEdgeStrengths = [...canonicalEdges.values()]
+            .sort((left, right) =>
+                right.distinct_chain_count - left.distinct_chain_count ||
+                left.from.localeCompare(right.from) ||
+                left.to.localeCompare(right.to)
+            )
+            .map(edge => ({
+                edge_key: edge.edge_key,
+                from_key: edge.from_key,
+                to_key: edge.to_key,
+                from: edge.from,
+                to: edge.to,
+                distinct_chain_count: edge.distinct_chain_count,
+                used_by: edge.used_by,
+                occurrences: edge.occurrences,
+            }));
+
+        const pPaths = model.chains.map((chain, index) => {
+            const ordered = chain.nodes.filter(record => record.eligible).sort((left, right) => left.index - right.index);
+            const nodes = ordered.map(record => {
+                const key = this.sleepRecordAnalysisKey(record);
+                const canonicalNode = canonicalNodes.get(key);
+                return {
+                    canonical_node_key: key,
+                    label: record.label,
+                    location: `${chain.entry.id}:${record.key}`,
+                    count: canonicalNode?.distinct_chain_count || 1,
+                };
+            });
+            const edges = [];
+            for (let nodeIndex = 0; nodeIndex < ordered.length - 1; nodeIndex += 1) {
+                const from = ordered[nodeIndex];
+                const to = ordered[nodeIndex + 1];
+                const canonicalEdge = canonicalEdges.get(this.sleepEdgeKey(this.sleepRecordAnalysisKey(from), this.sleepRecordAnalysisKey(to)));
+                edges.push({
+                    from: from.label,
+                    to: to.label,
+                    strength: canonicalEdge?.distinct_chain_count || 1,
+                });
+            }
+            return {
+                p_path_id: `p_path${index + 1}`,
+                chain_id: chain.entry.id,
+                chain: this.sleepChainName(chain),
+                nodes,
+                edges,
+                rendered: this.renderSleepSignalPath(nodes, edges),
+            };
+        });
+
+        const strongPathAnalysis = this.buildSleepStrongPathAnalysis({
+            canonicalNodes,
+            canonicalEdges,
+            model,
+            threshold,
+        });
+
+        const gTouch = new Map();
+        const gTraversalTraces = strongPathAnalysis.eligibleImportantPaths.map((path, index) => {
+            const gPathId = `g_path${index + 1}`;
+            for (const key of path.node_keys) {
+                gTouch.set(key, (gTouch.get(key) || 0) + 1);
+            }
+            return {
+                g_path_id: gPathId,
+                origin: path.nodes[0]?.representative_label || 'unknown',
+                threshold,
+                nodes: path.nodes.map(node => ({
+                    canonical_node_key: node.canonical_node_key,
+                    label: node.representative_label,
+                    temporary_g_touch_count: gTouch.get(node.canonical_node_key) || 1,
+                })),
+                edges: path.edges.map(edge => ({
+                    edge_key: edge.edge_key,
+                    from: edge.from,
+                    to: edge.to,
+                    distinct_chain_count: edge.distinct_chain_count,
+                })),
+                strength: path.strength,
+                used_by: path.used_by,
+                stop_reason: 'next edge strength below threshold or branch boundary',
+                rendered: this.renderSleepSignalPath(
+                    path.nodes.map(node => ({ label: node.representative_label, count: node.distinct_chain_count })),
+                    path.edges.map(edge => ({ strength: edge.distinct_chain_count }))
+                ),
+            };
+        });
+
+        const gTouchCounts = [...gTouch.entries()]
+            .map(([canonical_node_key, count]) => ({
+                canonical_node_key,
+                representative_label: canonicalNodes.get(canonical_node_key)?.representative_label || canonical_node_key,
+                count,
+            }))
+            .sort((left, right) => right.count - left.count || left.representative_label.localeCompare(right.representative_label));
+
+        const dCandidates = gTraversalTraces.map((trace, index) => {
+            const nodeKeys = trace.nodes.map(node => node.canonical_node_key);
+            const first = trace.nodes[0]?.label || 'unknown';
+            const last = trace.nodes.at(-1)?.label || 'unknown';
+            const signature = JSON.stringify(nodeKeys);
+            const hash = createHash('sha1').update(signature).digest('hex').slice(0, 12);
+            return {
+                proposal_id: `d_path${index + 1}`,
+                proposed_visible_name: `chunk ${first} to ${last}`,
+                internal_stable_id: `sleep-chunk-${hash}`,
+                nodes_in_order: trace.nodes.map(node => node.label),
+                node_keys_in_order: nodeKeys,
+                blue_edges_in_order: trace.edges,
+                relevant_red_edges_if_preserved: [],
+                strength: trace.strength,
+                used_by_chains: trace.used_by,
+                parent_segments_that_would_be_replaced: this.findSleepParentSegmentsForPath(model, nodeKeys),
+                exact_match_or_family_generalization: 'exact_command_match',
+                safety_warnings: [
+                    'proposal only; executable memory was not rewritten',
+                    'review incoming/outgoing parent context before approving chunk creation',
+                ],
+                apply: false,
+                status: 'proposal only; awaiting user approval',
+            };
+        });
+
+        const commandCounters = {};
+        for (const node of canonicalNodeCounts) {
+            if (!node.canonical_command_key) {
+                continue;
+            }
+            commandCounters[node.canonical_command_key] = {
+                canonical_command_key: node.canonical_command_key,
+                command_name: node.command_name,
+                args: node.args,
+                temporary_distinct_chain_count: node.distinct_chain_count,
+                occurrence_count: node.occurrences.length,
+                counter_persistence: false,
+            };
+        }
+
+        return {
+            p_traversal_completed: true,
+            source: 'task_memories_only',
+            threshold,
+            chains_scanned: model.chains.length,
+            node_occurrences_visited: model.storageCells.length,
+            canonical_node_counts: canonicalNodeCounts,
+            canonical_edge_strengths: canonicalEdgeStrengths,
+            p_signal_paths: pPaths,
+            important_strong_paths: strongPathAnalysis.importantStrongPaths,
+            g_regions: gTraversalTraces,
+            g_traversal_traces: gTraversalTraces,
+            g_touch_counts: gTouchCounts,
+            d_candidates: dCandidates,
+            rejected_candidates: strongPathAnalysis.rejectedCandidates,
+            command_counters: commandCounters,
+            strong_edges: canonicalEdgeStrengths.filter(edge => edge.distinct_chain_count >= threshold),
         };
     }
 
@@ -2916,12 +3900,172 @@ export class TaskMemory {
         return applied;
     }
 
-    writeSleepMemoryLog(payload) {
+    sleepMemoryLogPaths(timestamp) {
         const logDir = path.join(this.agentDir, 'logs');
         mkdirSync(logDir, { recursive: true });
-        const logPath = path.join(logDir, `memory_sleep_${fileTimestamp(payload.started_at)}.json`);
-        writeFileSync(logPath, JSON.stringify(payload, null, 2), 'utf8');
-        return logPath;
+        const stamp = fileTimestamp(timestamp);
+        return {
+            json: path.join(logDir, `memory_sleep_${stamp}.json`),
+            signal_txt: path.join(logDir, `signal_sleep_log_${stamp}.txt`),
+        };
+    }
+
+    writeSleepMemoryLog(payload, logPath = null) {
+        const paths = logPath ? { json: logPath } : this.sleepMemoryLogPaths(payload.started_at);
+        const outputPath = paths.json;
+        mkdirSync(path.dirname(outputPath), { recursive: true });
+        writeFileSync(outputPath, JSON.stringify(payload, null, 2), 'utf8');
+        return outputPath;
+    }
+
+    formatSleepSignalLog(payload) {
+        const analysis = payload.temporary_analysis || {};
+        const lines = [];
+        const importantPaths = analysis.important_strong_paths || [];
+        const eligibleImportantPaths = importantPaths.filter(path => path.status === 'eligible_for_chunk_proposal');
+        const gTraces = analysis.g_traversal_traces || [];
+        const dCandidates = analysis.d_candidates || [];
+        const rejected = analysis.rejected_candidates || [];
+        const strongEdges = analysis.strong_edges || [];
+        const duplicateCanonicalNodes = (analysis.canonical_node_counts || [])
+            .filter(node => (node.distinct_chain_count || 0) > 1).length;
+
+        lines.push('[SLEEP_SIGNAL_LOG]');
+        lines.push(`timestamp=${payload.started_at}`);
+        lines.push(`mode=${payload.mode}`);
+        lines.push(`apply=${payload.apply}`);
+        lines.push('source=task_memories_only');
+        lines.push(`chains_scanned=${analysis.chains_scanned || 0}`);
+        lines.push(`nodes_visited=${analysis.node_occurrences_visited || 0}`);
+        lines.push('counter_persistence=false');
+        lines.push('meaning=node/edge counters below are temporary distinct-chain analysis counts only');
+        lines.push('');
+        lines.push('==================================================');
+        lines.push('[P_SIGNAL_PATHS]');
+        lines.push('==================================================');
+        for (const pathRecord of analysis.p_signal_paths || []) {
+            lines.push('');
+            lines.push(`${pathRecord.p_path_id} chain=${quoteLogValue(pathRecord.chain)} chain_id=${quoteLogValue(pathRecord.chain_id)}`);
+            lines.push(pathRecord.rendered || '(empty)');
+        }
+        if (!(analysis.p_signal_paths || []).length) {
+            lines.push('none');
+        }
+
+        lines.push('');
+        lines.push('==================================================');
+        lines.push('[IMPORTANT_STRONG_PATHS]');
+        lines.push('==================================================');
+        if (importantPaths.length) {
+            for (const pathRecord of importantPaths) {
+                lines.push('');
+                lines.push(`${pathRecord.path_id} strength=${pathRecord.strength} status=${quoteLogValue(pathRecord.status)}`);
+                lines.push(`used_by=${JSON.stringify(pathRecord.used_by || [])}`);
+                lines.push(pathRecord.rendered || '(empty)');
+            }
+        }
+        else {
+            lines.push('none');
+        }
+
+        lines.push('');
+        lines.push('==================================================');
+        lines.push('[G_SIGNAL_PATHS]');
+        lines.push('==================================================');
+        if (gTraces.length) {
+            for (const trace of gTraces) {
+                lines.push('');
+                lines.push(`${trace.g_path_id} origin=${quoteLogValue(trace.origin)} threshold=${trace.threshold} strength=${trace.strength}`);
+                const rendered = (trace.nodes || []).map((node, index) => {
+                    const edge = trace.edges?.[index];
+                    const nodeText = `${node.label}{g=${node.temporary_g_touch_count || 1}}`;
+                    if (edge) {
+                        return `${nodeText} -[${edge.distinct_chain_count}]->`;
+                    }
+                    return nodeText;
+                }).join(' ');
+                lines.push(rendered || '(empty)');
+                lines.push(`used_by=${JSON.stringify(trace.used_by || [])}`);
+                lines.push(`stop_reason=${quoteLogValue(trace.stop_reason || 'unknown')}`);
+            }
+        }
+        else if (eligibleImportantPaths.length || strongEdges.length) {
+            lines.push('ERROR: strong path exists but g_signal produced no region');
+        }
+        else {
+            lines.push('none');
+        }
+
+        lines.push('');
+        lines.push('==================================================');
+        lines.push('[D_SIGNAL_PATHS / CHUNK_PROPOSALS]');
+        lines.push('==================================================');
+        if (dCandidates.length) {
+            for (const candidate of dCandidates) {
+                lines.push('');
+                lines.push(`${candidate.proposal_id} proposal_id=${quoteLogValue(candidate.proposal_id)} strength=${candidate.strength} apply=false`);
+                lines.push(`proposed_name=${quoteLogValue(candidate.proposed_visible_name)}`);
+                lines.push(`internal_id=${quoteLogValue(candidate.internal_stable_id)}`);
+                lines.push('nodes:');
+                (candidate.nodes_in_order || []).forEach((node, index) => {
+                    lines.push(`  ${index === 0 ? '' : '-> '}${node}`.trimEnd());
+                });
+                lines.push('used_by:');
+                (candidate.used_by_chains || []).forEach(chain => lines.push(`  - ${chain}`));
+                lines.push('would_replace:');
+                (candidate.parent_segments_that_would_be_replaced || []).forEach(segment => {
+                    lines.push(`  - chain=${quoteLogValue(segment.chain)} range=${quoteLogValue(segment.range)}`);
+                });
+                lines.push(`status=${quoteLogValue(candidate.status || 'proposal only; awaiting user approval')}`);
+                lines.push('warnings:');
+                (candidate.safety_warnings || []).forEach(warning => lines.push(`  - ${warning}`));
+            }
+        }
+        else if (gTraces.length) {
+            lines.push('ERROR: g_signal region exists but d_signal produced no proposal');
+        }
+        else {
+            lines.push('none');
+        }
+
+        lines.push('');
+        lines.push('==================================================');
+        lines.push('[REJECTED_OR_SKIPPED_CANDIDATES]');
+        lines.push('==================================================');
+        if (rejected.length) {
+            for (const candidate of rejected) {
+                lines.push('');
+                lines.push(`candidate=${quoteLogValue(candidate.candidate || 'unknown')}`);
+                lines.push(`reason=${quoteLogValue(candidate.reason || 'unknown')}`);
+            }
+        }
+        else {
+            lines.push('none');
+        }
+
+        lines.push('');
+        lines.push('==================================================');
+        lines.push('[SUMMARY]');
+        lines.push('==================================================');
+        lines.push(`chains_scanned=${analysis.chains_scanned || 0}`);
+        lines.push(`node_occurrences=${analysis.node_occurrences_visited || 0}`);
+        lines.push(`duplicate_canonical_nodes=${duplicateCanonicalNodes}`);
+        lines.push(`strong_edges=${strongEdges.length}`);
+        lines.push(`g_regions=${gTraces.length}`);
+        lines.push(`chunks_proposed=${dCandidates.length}`);
+        lines.push(`chunks_applied=${payload.applied_chunks?.length || 0}`);
+        lines.push(`runtime_memory_mutated=${payload.runtime_memory_mutated ? 'true' : 'false'}`);
+        lines.push('next_action="review chunk proposals before applying"');
+        lines.push('');
+        return lines.join('\n');
+    }
+
+    writeSleepSignalLog(payload, logPath = null) {
+        const paths = logPath ? { signal_txt: logPath } : this.sleepMemoryLogPaths(payload.started_at);
+        const outputPath = paths.signal_txt;
+        mkdirSync(path.dirname(outputPath), { recursive: true });
+        writeFileSync(outputPath, this.formatSleepSignalLog(payload), 'utf8');
+        return outputPath;
     }
 
     backupTaskMemoryFile(timestamp) {
@@ -2937,9 +4081,16 @@ export class TaskMemory {
         const startedAt = nowIso();
         const sleepOptions = this.normalizeSleepMemoryOptions(options);
         const model = this.buildSleepModel({ apply: sleepOptions.apply });
-        const g = this.runSleepGSignals(model, { apply: sleepOptions.apply });
-        const candidates = this.buildSleepDCandidates(model, { apply: sleepOptions.apply });
-        const selection = this.selectSleepChunkCandidates(candidates);
+        const temporaryAnalysis = this.buildSleepTemporaryAnalysis(model);
+        const g = sleepOptions.apply
+            ? this.runSleepGSignals(model, { apply: true })
+            : { traces: temporaryAnalysis.g_traversal_traces, touchCounts: temporaryAnalysis.g_touch_counts };
+        const candidates = sleepOptions.apply
+            ? this.buildSleepDCandidates(model, { apply: true })
+            : temporaryAnalysis.d_candidates;
+        const selection = sleepOptions.apply
+            ? this.selectSleepChunkCandidates(candidates)
+            : { selected: [], skipped: temporaryAnalysis.rejected_candidates };
         let backupPath = null;
         let applied = [];
 
@@ -2958,20 +4109,30 @@ export class TaskMemory {
             mode: sleepOptions.apply ? 'apply' : 'dry-run',
             apply: sleepOptions.apply,
             backup_path: backupPath,
+            runtime_memory_mutated: Boolean(sleepOptions.apply),
+            counter_persistence: Boolean(sleepOptions.apply),
             p_storage_cells: model.storageCells,
             duplicate_command_groups: model.duplicateCommandGroups,
             g_traversal_traces: g.traces,
             g_touch_counts: g.touchCounts,
             d_candidates: candidates,
+            important_strong_paths: temporaryAnalysis.important_strong_paths,
             selected_candidates: selection.selected,
             skipped_candidates: selection.skipped,
             applied_chunks: applied,
-            command_counters: this.memory_chunk_state?.command_counters || {},
+            command_counters: sleepOptions.apply
+                ? (this.memory_chunk_state?.command_counters || {})
+                : temporaryAnalysis.command_counters,
+            temporary_analysis: temporaryAnalysis,
         };
-        const logPath = this.writeSleepMemoryLog(logPayload);
+        const outputFiles = this.sleepMemoryLogPaths(startedAt);
+        logPayload.output_files = outputFiles;
+        const signalLogPath = this.writeSleepSignalLog(logPayload, outputFiles.signal_txt);
+        const logPath = this.writeSleepMemoryLog(logPayload, outputFiles.json);
         return [
             `[SLEEP_MEMORY] mode=${logPayload.mode}`,
             `[SLEEP_MEMORY] log=${logPath}`,
+            `[SLEEP_MEMORY] signal_log=${signalLogPath}`,
             `[SLEEP_MEMORY] p_storage_cells=${model.storageCells.length}`,
             `[SLEEP_MEMORY] duplicate_command_groups=${model.duplicateCommandGroups.length}`,
             `[SLEEP_MEMORY] candidates=${candidates.filter(candidate => !candidate.skipped).length}`,
@@ -3162,7 +4323,11 @@ export class TaskMemory {
 
     getLiveInventorySlots() {
         try {
-            return (this.agent.bot?.inventory?.slots || []).filter(Boolean);
+            const inventory = this.agent.bot?.inventory;
+            const slots = Array.isArray(inventory?.slots) ? inventory.slots : [];
+            const start = Number.isInteger(inventory?.inventoryStart) ? inventory.inventoryStart : 9;
+            const end = Number.isInteger(inventory?.inventoryEnd) ? inventory.inventoryEnd : slots.length;
+            return slots.slice(start, end).filter(Boolean);
         } catch {
             return [];
         }
@@ -3997,28 +5162,45 @@ export class TaskMemory {
     }
 
     async executeChainCommand(index, command, logger, lines, options = {}) {
+        const placeholderResult = this.resolveRuntimeCommandPlaceholders(command);
+        const resolvedCommand = placeholderResult.command;
+        if (placeholderResult.missing.length) {
+            const reason = `missing runtime command placeholder ${placeholderResult.missing.join(', ')}`;
+            lines.push(`[RUN_CHAIN] executing command=${command}`);
+            lines.push(`[RUN_CHAIN] command_feedback=failure`);
+            logger.append(`[CHAIN_COMMAND] ${quoteLogValue(command)}`);
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                command,
+                feedback: reason,
+                feedbackSuccess: false,
+            };
+        }
         const command_started_at = nowIso();
-        lines.push(`[RUN_CHAIN] executing command=${command}`);
-        logger.append(`[CHAIN_COMMAND] ${quoteLogValue(command)}`);
-        logger.appendVerbose(`[CHAIN_COMMAND_DEBUG] index=${index} command=${quoteLogValue(command)} start=${command_started_at}`);
-        logger.currentCommandKey = `${index}:${command}:${command_started_at}`;
+        lines.push(`[RUN_CHAIN] executing command=${resolvedCommand}`);
+        logger.append(`[CHAIN_COMMAND] ${quoteLogValue(resolvedCommand)}`);
+        if (resolvedCommand !== command) {
+            logger.appendVerbose(`[CHAIN_COMMAND_RESOLVED] original=${quoteLogValue(command)} resolved=${quoteLogValue(resolvedCommand)}`);
+        }
+        logger.appendVerbose(`[CHAIN_COMMAND_DEBUG] index=${index} command=${quoteLogValue(resolvedCommand)} start=${command_started_at}`);
+        logger.currentCommandKey = `${index}:${resolvedCommand}:${command_started_at}`;
 
         let feedback = '';
         try {
-            feedback = await this.executor(this.agent, command);
+            feedback = await this.executor(this.agent, resolvedCommand);
         } catch (error) {
-            feedback = `Error executing ${command}: ${error.message}`;
+            feedback = `Error executing ${resolvedCommand}: ${error.message}`;
         }
 
         const feedback_success = this.isSuccessfulFeedback(feedback);
-        logger.appendCommandFeedback(command, feedback, feedback_success);
+        logger.appendCommandFeedback(resolvedCommand, feedback, feedback_success);
         logger.currentCommandKey = null;
         if (!options.suppressResultLog) {
-            logger.appendVerbose(`[CHAIN_RESULT] index=${index} command=${quoteLogValue(command)} feedback_success=${feedback_success} end=${nowIso()}`);
+            logger.appendVerbose(`[CHAIN_RESULT] index=${index} command=${quoteLogValue(resolvedCommand)} feedback_success=${feedback_success} end=${nowIso()}`);
         }
         lines.push(`[RUN_CHAIN] command_feedback=${feedback_success ? 'success' : 'failure'}`);
         return {
-            command,
+            command: resolvedCommand,
             feedback,
             feedbackSuccess: feedback_success,
         };
@@ -4435,10 +5617,175 @@ export class TaskMemory {
         if (!this.agent.chainContext) {
             this.agent.chainContext = {};
         }
+        if (!this.agent.chainContext.stm || typeof this.agent.chainContext.stm !== 'object') {
+            this.agent.chainContext.stm = {};
+        }
         if (!Array.isArray(this.agent.chainContext.portal_anchor_ignored_lava)) {
             this.agent.chainContext.portal_anchor_ignored_lava = [];
         }
         return this.agent.chainContext;
+    }
+
+    shortTermMemoryDir() {
+        return path.join(this.agentDir, 'short-term-memory');
+    }
+
+    latestShortTermMemoryFile() {
+        const dir = this.shortTermMemoryDir();
+        if (!existsSync(dir)) {
+            return null;
+        }
+        const candidates = readdirSync(dir)
+            .filter(file => file.endsWith('.txt'))
+            .map(file => {
+                const fullPath = path.join(dir, file);
+                let mtimeMs = 0;
+                try {
+                    mtimeMs = statSync(fullPath).mtimeMs;
+                } catch {
+                    return null;
+                }
+                return { file: fullPath, mtimeMs };
+            })
+            .filter(Boolean)
+            .sort((left, right) => right.mtimeMs - left.mtimeMs);
+        return candidates[0]?.file || null;
+    }
+
+    findShortTermPlacedBlockLocation(blockName, logger = null) {
+        const target = normalizeLabelTarget(blockName);
+        if (!target) {
+            return {
+                found: false,
+                reason: 'missing short-term-memory block target',
+            };
+        }
+
+        const file = this.latestShortTermMemoryFile();
+        if (!file) {
+            return {
+                found: false,
+                reason: `no .txt short-term-memory session file found in ${this.shortTermMemoryDir()}`,
+            };
+        }
+
+        const placed = new Map();
+        const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+        for (const line of lines) {
+            const action = parseStructuredActionMemoryLine(line);
+            if (!action) {
+                continue;
+            }
+            const resultCoord = parseActionCoordinate(action.fields.result_coord);
+            const resultKey = coordinateKey(resultCoord);
+            if (!resultKey) {
+                continue;
+            }
+            if (action.type === 'break_block') {
+                placed.delete(resultKey);
+                continue;
+            }
+
+            const item = normalizeLabelTarget(action.fields.item || '');
+            const resultBlock = normalizeLabelTarget(action.fields.result_block || '');
+            const isPlacedTarget = ['place_block', 'use_item_on_block'].includes(action.type) &&
+                (item === target || resultBlock === target);
+            if (isPlacedTarget) {
+                placed.set(resultKey, {
+                    coord: resultCoord,
+                    line,
+                    item,
+                    resultBlock,
+                    file,
+                });
+            }
+        }
+
+        const newest = [...placed.values()].at(-1) || null;
+        if (!newest) {
+            return {
+                found: false,
+                reason: `no unbroken placed ${target} found in ${path.basename(file)}`,
+                file,
+            };
+        }
+
+        logger?.append?.(`[STM_USAGE] found ${target} at [${newest.coord.x},${newest.coord.y},${newest.coord.z}] file=${quoteLogValue(path.basename(file))}`);
+        return {
+            found: true,
+            coord: newest.coord,
+            file,
+            line: newest.line,
+        };
+    }
+
+    executeShortTermMemoryUsageInternalNode(node, logger) {
+        const skill = String(node.internal_skill || '').trim();
+        const match = skill.match(/^short_term_memory_usage\.find_placed_block_location\("([^"]+)"\)$/);
+        if (!match) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, `unknown short-term-memory usage skill ${skill}`);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason: `unknown short-term-memory usage skill ${skill}`,
+            };
+        }
+
+        const blockName = normalizeLabelTarget(match[1]);
+        const result = this.findShortTermPlacedBlockLocation(blockName, logger);
+        if (!result.found) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, result.reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason: result.reason,
+            };
+        }
+
+        const context = this.getChainContext();
+        context.stm[`${blockName}_coord`] = result.coord;
+        context.stm.last_lookup = {
+            block: blockName,
+            coord: result.coord,
+            file: result.file,
+            line: result.line,
+        };
+        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `${blockName} coord [${result.coord.x},${result.coord.y},${result.coord.z}]`);
+        logger.append(`[CHAIN_SIGNAL] psignalgenerate(tonode=gotoposition([${result.coord.x},${result.coord.y},${result.coord.z}]))`);
+        return {
+            state: CHAIN_NODE_STATES.SUCCESS,
+            reason: `${blockName} coord found in short-term memory`,
+        };
+    }
+
+    resolveContextPath(pathExpression = '') {
+        const parts = String(pathExpression || '').split('.').filter(Boolean);
+        if (!parts.length) {
+            return undefined;
+        }
+        const context = this.getChainContext();
+        let value = parts[0] === 'chainContext' ? context : context[parts[0]];
+        for (const part of parts.slice(1)) {
+            if (value == null) {
+                return undefined;
+            }
+            value = value[part];
+        }
+        return value;
+    }
+
+    resolveRuntimeCommandPlaceholders(command = '') {
+        const missing = [];
+        const resolved = String(command || '').replace(/\$(chainContext|stm)(?:\.[A-Za-z0-9_]+)+/g, (token) => {
+            const value = this.resolveContextPath(token.slice(1));
+            if (value == null || typeof value === 'object') {
+                missing.push(token);
+                return token;
+            }
+            return String(value);
+        });
+        return {
+            command: resolved,
+            missing,
+        };
     }
 
     resetLavaAnchorContext(logger = null) {
@@ -4739,6 +6086,7 @@ export class TaskMemory {
             return {
                 reasonType: 'missing_or_unusable_crafting_table',
                 repairCommands: ['!craftRecipe("crafting_table", 1)'],
+                preferredGraphChain: 'retrieve crafting table location',
                 requirements,
             };
         }
@@ -4858,6 +6206,28 @@ export class TaskMemory {
         };
     }
 
+    async runMissingCraftingTableRepair(decoded, logger, lines = []) {
+        const graphChainName = decoded.preferredGraphChain || 'retrieve crafting table location';
+        const resolvedGraphChain = this.resolveChainEntry(graphChainName);
+        if (resolvedGraphChain.entry) {
+            const command = `!runChain("${resolvedGraphChain.entry.instruction}")`;
+            logger.append(`[CHAIN_SIGNAL] fired_blue_dotted_edge from="crafting node failure" to=${quoteLogValue(resolvedGraphChain.entry.instruction)}`);
+            const result = await this.executeChainCommand(-1, command, logger, lines);
+            if (result.feedbackSuccess) {
+                return {
+                    repaired: true,
+                    commands: [command],
+                };
+            }
+            logger.append(`[FAILURE_NODE] graph_chain_repair_failed=${quoteLogValue(cleanLogText(result.feedback || 'unknown'))}`);
+        }
+
+        return this.runFailureRepairCommands({
+            ...decoded,
+            repairCommands: ['!craftRecipe("crafting_table", 1)'],
+        }, logger, lines);
+    }
+
     returnPSignalAfterFailureRepair(context, logger) {
         if (!context?.entry || !context?.nodes?.length) {
             return null;
@@ -4920,7 +6290,9 @@ export class TaskMemory {
             };
         }
 
-        const repair = await this.runFailureRepairCommands(decoded, logger, options.lines || []);
+        const repair = decoded.reasonType === 'missing_or_unusable_crafting_table'
+            ? await this.runMissingCraftingTableRepair(decoded, logger, options.lines || [])
+            : await this.runFailureRepairCommands(decoded, logger, options.lines || []);
         if (!repair.repaired) {
             this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, repair.reason || 'deterministic repair failed');
             return {
@@ -5015,6 +6387,10 @@ export class TaskMemory {
 
         if (skill === 'failure.output_failed') {
             return this.executeFailureNode(logger);
+        }
+
+        if (skill.startsWith('short_term_memory_usage.')) {
+            return this.executeShortTermMemoryUsageInternalNode(node, logger);
         }
 
         if (skill === 'construct_portal.acquire_water_bucket') {

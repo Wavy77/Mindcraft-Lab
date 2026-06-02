@@ -23,8 +23,8 @@
     <data key="graph_label">andy memory activation graph</data>
     <data key="graph_summary"></data>
     <data key="graph_turn_count">1</data>
-    <data key="graph_chain_count">11</data>
-    <data key="graph_generated_at">2026-05-27T21:10:14.446Z</data>
+    <data key="graph_chain_count">22</data>
+    <data key="graph_generated_at">2026-06-02T22:26:03.106Z</data>
     <node id="agent:andy:instruction:seed-wooden-sword-v1">
       <data key="node_label">craft a wooden sword and give it to me</data>
       <data key="node_type">instruction</data>
@@ -1364,6 +1364,721 @@
       <data key="node_shared_across_chains">1</data>
       <data key="node_chain_ids">task-crafting-table-v1</data>
     </node>
+    <node id="agent:andy:instruction:stm-retrieve-crafting-table-location-v1">
+      <data key="node_label">retrieve crafting table location</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category">instruction</data>
+      <data key="node_detail">retrieve crafting table location</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">9</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="node_label">remember location</data>
+      <data key="node_type">short-term-memory-usage-function</data>
+      <data key="node_category">short-term-memory-usage</data>
+      <data key="node_detail">Find the newest placed crafting_table coordinate that has not later been broken.</data>
+      <data key="node_raw_command">short_term_memory_usage.find_placed_block_location(&quot;crafting_table&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">short_term_memory_usage.find_placed_block_location(&quot;crafting_table&quot;)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:go_to_that_location">
+      <data key="node_label">go to that location</data>
+      <data key="node_type">movement</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">Path to the crafting table coordinate returned by short-term memory usage.</data>
+      <data key="node_raw_command">!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)</data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:actual_short_term_memory">
+      <data key="node_label">actual short term memory</data>
+      <data key="node_type">system</data>
+      <data key="node_category">actual-short-term-memory</data>
+      <data key="node_detail">Session-scoped ACTION lines under bots/andy/short-term-memory/*.txt.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">4.5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_usage">
+      <data key="node_label">short term memory usage</data>
+      <data key="node_type">system</data>
+      <data key="node_category">short-term-memory-usage</data>
+      <data key="node_detail">Runtime functions that read actual short-term memory and return useful coordinates to failure repair chains.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">5.5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_efficiency_improver">
+      <data key="node_label">short term memory efficiency improver</data>
+      <data key="node_type">system</data>
+      <data key="node_category">short-term-memory-efficiency-improver</data>
+      <data key="node_detail">Reserved for future logic that removes unnecessary session memory or improves lookup algorithms.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">2</data>
+      <data key="node_depth">6.5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-4780f929b0fe">
+      <data key="node_label">latest session</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">latest session</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-4780f929b0fe</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-4780f929b0fe:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-4780f929b0fe</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-4780f929b0fe:stop">
+      <data key="node_label">!stop</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!stop</data>
+      <data key="node_raw_command">!stop</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!stop</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-4780f929b0fe</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-f529d174aee2">
+      <data key="node_label">latest session</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">latest session</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f529d174aee2</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f529d174aee2:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f529d174aee2</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f529d174aee2:go_to_remembered_place_last_death_position">
+      <data key="node_label">go to remembered place last death position</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">!goToRememberedPlace(&quot;last_death_position&quot;)</data>
+      <data key="node_raw_command">!goToRememberedPlace(&quot;last_death_position&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToRememberedPlace(&quot;last_death_position&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f529d174aee2</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f529d174aee2:stats">
+      <data key="node_label">!stats</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!stats</data>
+      <data key="node_raw_command">!stats</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!stats</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f529d174aee2</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f529d174aee2:attack_creeper">
+      <data key="node_label">attack creeper</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!attack(&quot;creeper&quot;)</data>
+      <data key="node_raw_command">!attack(&quot;creeper&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!attack(&quot;creeper&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f529d174aee2</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f529d174aee2:gotosurface">
+      <data key="node_label">!goToSurface</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!goToSurface</data>
+      <data key="node_raw_command">!goToSurface</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToSurface</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f529d174aee2</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-71e1d30d9a3e">
+      <data key="node_label">pick up the water</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">pick up the water</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-71e1d30d9a3e</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-71e1d30d9a3e:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-71e1d30d9a3e</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-71e1d30d9a3e:collect_water_x1">
+      <data key="node_label">collect water x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 1 water.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-71e1d30d9a3e</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-b8e712707bfa">
+      <data key="node_label">latest session</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">latest session</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-b8e712707bfa</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-b8e712707bfa:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-b8e712707bfa</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-b8e712707bfa:look_at_position_121_64_147">
+      <data key="node_label">look at position 121 64 147</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!lookAtPosition(121, 64, 147)</data>
+      <data key="node_raw_command">!lookAtPosition(121, 64, 147)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!lookAtPosition(121, 64, 147)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-b8e712707bfa</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-b8e712707bfa:search_water">
+      <data key="node_label">search water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">Search for water within 32 blocks.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;water&quot;, 32)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;water&quot;, 32)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-b8e712707bfa</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-b8e712707bfa:move_away_1">
+      <data key="node_label">move away 1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">!moveAway(1)</data>
+      <data key="node_raw_command">!moveAway(1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!moveAway(1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-b8e712707bfa</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-b8e712707bfa:stop">
+      <data key="node_label">!stop</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!stop</data>
+      <data key="node_raw_command">!stop</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!stop</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-b8e712707bfa</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-454de0aaf9d8">
+      <data key="node_label">Killed andy]</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">Killed andy]</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-454de0aaf9d8</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-454de0aaf9d8:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-454de0aaf9d8</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-454de0aaf9d8:go_to_remembered_place_last_death_position">
+      <data key="node_label">go to remembered place last death position</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">!goToRememberedPlace(&quot;last_death_position&quot;)</data>
+      <data key="node_raw_command">!goToRememberedPlace(&quot;last_death_position&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToRememberedPlace(&quot;last_death_position&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-454de0aaf9d8</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-454de0aaf9d8:stop">
+      <data key="node_label">!stop</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!stop</data>
+      <data key="node_raw_command">!stop</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!stop</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-454de0aaf9d8</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-cb4f2c73f0c0">
+      <data key="node_label">Removed 14 item(s) from player andy]</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">Removed 14 item(s) from player andy]</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-cb4f2c73f0c0:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-cb4f2c73f0c0:stop">
+      <data key="node_label">!stop</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!stop</data>
+      <data key="node_raw_command">!stop</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!stop</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-40823d7852fe">
+      <data key="node_label">pick up the water</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">pick up the water</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-40823d7852fe</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-40823d7852fe:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-40823d7852fe</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-40823d7852fe:collect_water_x1">
+      <data key="node_label">collect water x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 1 water.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-40823d7852fe</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-40823d7852fe:use_on_bucket_water">
+      <data key="node_label">use on bucket water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">interact</data>
+      <data key="node_detail">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_raw_command">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-40823d7852fe</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-5dedbee92d14">
+      <data key="node_label">pick up water</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">pick up water</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">7</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:collect_water_x1">
+      <data key="node_label">collect water x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_detail">Collect 1 water.</data>
+      <data key="node_raw_command">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water">
+      <data key="node_label">use on bucket water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">interact</data>
+      <data key="node_detail">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_raw_command">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:look_at_position_190_71_214">
+      <data key="node_label">look at position 190 71 214</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!lookAtPosition(190, 71, 214)</data>
+      <data key="node_raw_command">!lookAtPosition(190, 71, 214)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!lookAtPosition(190, 71, 214)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:search_water">
+      <data key="node_label">search water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">search</data>
+      <data key="node_detail">Search for water within 32 blocks.</data>
+      <data key="node_raw_command">!searchForBlock(&quot;water&quot;, 32)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!searchForBlock(&quot;water&quot;, 32)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:go_to_coordinates_190_71_214_1">
+      <data key="node_label">go to coordinates 190 71 214 1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">!goToCoordinates(190, 71, 214, 1)</data>
+      <data key="node_raw_command">!goToCoordinates(190, 71, 214, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToCoordinates(190, 71, 214, 1)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-5dedbee92d14:move_away_2">
+      <data key="node_label">move away 2</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">movement</data>
+      <data key="node_detail">!moveAway(2)</data>
+      <data key="node_raw_command">!moveAway(2)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!moveAway(2)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">6</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-5dedbee92d14</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-13743c67fe56">
+      <data key="node_label">Removed 26 item(s) from player andy]</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">Removed 26 item(s) from player andy]</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-13743c67fe56</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-13743c67fe56:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-13743c67fe56</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-13743c67fe56:stop">
+      <data key="node_label">!stop</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!stop</data>
+      <data key="node_raw_command">!stop</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!stop</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-13743c67fe56</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-13743c67fe56:use_on_bucket_water">
+      <data key="node_label">use on bucket water</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">interact</data>
+      <data key="node_detail">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_raw_command">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!useOn(&quot;bucket&quot;, &quot;water&quot;)</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-13743c67fe56</data>
+    </node>
+    <node id="agent:andy:instruction:latest-session-f3ccdbb37c10">
+      <data key="node_label">latest session</data>
+      <data key="node_type">instruction</data>
+      <data key="node_category"></data>
+      <data key="node_detail">latest session</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f3ccdbb37c10</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f3ccdbb37c10:failure">
+      <data key="node_label">failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">failure</data>
+      <data key="node_detail">Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">2</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f3ccdbb37c10</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-f3ccdbb37c10:gotosurface">
+      <data key="node_label">!goToSurface</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">system</data>
+      <data key="node_detail">!goToSurface</data>
+      <data key="node_raw_command">!goToSurface</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToSurface</data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">1</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">latest-session-f3ccdbb37c10</data>
+    </node>
+    <node id="agent:andy:system:actual-short-term-memory-v1">
+      <data key="node_label">actual short term memory</data>
+      <data key="node_type">system</data>
+      <data key="node_category">actual-short-term-memory</data>
+      <data key="node_detail">Session-scoped ACTION lines under bots/andy/short-term-memory/*.txt.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0.3</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:system:short-term-memory-usage-v1">
+      <data key="node_label">short term memory usage</data>
+      <data key="node_type">system</data>
+      <data key="node_category">short-term-memory-usage</data>
+      <data key="node_detail">Runtime functions that read actual short-term memory and return useful coordinates to failure repair chains.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0.4</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:system:short-term-memory-efficiency-improver-v1">
+      <data key="node_label">short term memory efficiency improver</data>
+      <data key="node_type">system</data>
+      <data key="node_category">short-term-memory-efficiency-improver</data>
+      <data key="node_detail">Reserved for future logic that removes unnecessary session memory or improves lookup algorithms.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">0</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">1</data>
+      <data key="node_depth">0.5</data>
+      <data key="node_shared_across_chains">1</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="node_label">crafting node failure</data>
+      <data key="node_type">failure</data>
+      <data key="node_category">short-term-memory-usage</data>
+      <data key="node_detail">Missing/unusable crafting table repair node. It asks STM usage to recover a placed crafting table before falling back to crafting a new one.</data>
+      <data key="node_raw_command"></data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands"></data>
+      <data key="node_activation_count">12</data>
+      <data key="node_depth">3</data>
+      <data key="node_shared_across_chains">7</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1|seed-wooden-sword-v1|task-1775236557331|task-iron-sword-v1|task-water-bucket-v1|task-flint-and-steel-v1|task-stone-shovel-v1</data>
+    </node>
     <node id="agent:andy:instruction:manual-chunk-crafting_table-1f06262c">
       <data key="node_label">new node</data>
       <data key="node_type">memory-unit</data>
@@ -2422,147 +3137,732 @@
       <data key="edge_weight">0.45</data>
       <data key="edge_chain_ids">task-crafting-table-v1</data>
     </edge>
-    <edge id="e209" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e209" source="agent:andy:instruction:stm-retrieve-crafting-table-location-v1" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e210" source="agent:andy:instruction:stm-retrieve-crafting-table-location-v1" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e211" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:go_to_that_location">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e212" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e213" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:go_to_that_location" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e214" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:actual_short_term_memory" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e215" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:actual_short_term_memory" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.9</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e216" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_usage" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">2</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e217" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_usage" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.9</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e218" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_efficiency_improver" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.9</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e219" source="agent:andy:instruction:latest-session-4780f929b0fe" target="agent:andy:chain-node:latest-session-4780f929b0fe:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-4780f929b0fe</data>
+    </edge>
+    <edge id="e220" source="agent:andy:instruction:latest-session-4780f929b0fe" target="agent:andy:chain-node:latest-session-4780f929b0fe:stop">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-4780f929b0fe</data>
+    </edge>
+    <edge id="e221" source="agent:andy:chain-node:latest-session-4780f929b0fe:stop" target="agent:andy:chain-node:latest-session-4780f929b0fe:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-4780f929b0fe</data>
+    </edge>
+    <edge id="e222" source="agent:andy:instruction:latest-session-f529d174aee2" target="agent:andy:chain-node:latest-session-f529d174aee2:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e223" source="agent:andy:instruction:latest-session-f529d174aee2" target="agent:andy:chain-node:latest-session-f529d174aee2:go_to_remembered_place_last_death_position">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e224" source="agent:andy:chain-node:latest-session-f529d174aee2:go_to_remembered_place_last_death_position" target="agent:andy:chain-node:latest-session-f529d174aee2:stats">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e225" source="agent:andy:chain-node:latest-session-f529d174aee2:go_to_remembered_place_last_death_position" target="agent:andy:chain-node:latest-session-f529d174aee2:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e226" source="agent:andy:chain-node:latest-session-f529d174aee2:stats" target="agent:andy:chain-node:latest-session-f529d174aee2:go_to_remembered_place_last_death_position">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e227" source="agent:andy:chain-node:latest-session-f529d174aee2:stats" target="agent:andy:chain-node:latest-session-f529d174aee2:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e228" source="agent:andy:chain-node:latest-session-f529d174aee2:attack_creeper" target="agent:andy:chain-node:latest-session-f529d174aee2:gotosurface">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e229" source="agent:andy:chain-node:latest-session-f529d174aee2:attack_creeper" target="agent:andy:chain-node:latest-session-f529d174aee2:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e230" source="agent:andy:chain-node:latest-session-f529d174aee2:gotosurface" target="agent:andy:chain-node:latest-session-f529d174aee2:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e231" source="agent:andy:instruction:latest-session-71e1d30d9a3e" target="agent:andy:chain-node:latest-session-71e1d30d9a3e:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-71e1d30d9a3e</data>
+    </edge>
+    <edge id="e232" source="agent:andy:instruction:latest-session-71e1d30d9a3e" target="agent:andy:chain-node:latest-session-71e1d30d9a3e:collect_water_x1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-71e1d30d9a3e</data>
+    </edge>
+    <edge id="e233" source="agent:andy:chain-node:latest-session-71e1d30d9a3e:collect_water_x1" target="agent:andy:chain-node:latest-session-71e1d30d9a3e:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-71e1d30d9a3e</data>
+    </edge>
+    <edge id="e234" source="agent:andy:instruction:latest-session-b8e712707bfa" target="agent:andy:chain-node:latest-session-b8e712707bfa:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e235" source="agent:andy:instruction:latest-session-b8e712707bfa" target="agent:andy:chain-node:latest-session-b8e712707bfa:look_at_position_121_64_147">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e236" source="agent:andy:chain-node:latest-session-b8e712707bfa:look_at_position_121_64_147" target="agent:andy:chain-node:latest-session-b8e712707bfa:search_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e237" source="agent:andy:chain-node:latest-session-b8e712707bfa:look_at_position_121_64_147" target="agent:andy:chain-node:latest-session-b8e712707bfa:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e238" source="agent:andy:chain-node:latest-session-b8e712707bfa:search_water" target="agent:andy:chain-node:latest-session-b8e712707bfa:look_at_position_121_64_147">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e239" source="agent:andy:chain-node:latest-session-b8e712707bfa:search_water" target="agent:andy:chain-node:latest-session-b8e712707bfa:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e240" source="agent:andy:chain-node:latest-session-b8e712707bfa:move_away_1" target="agent:andy:chain-node:latest-session-b8e712707bfa:look_at_position_121_64_147">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e241" source="agent:andy:chain-node:latest-session-b8e712707bfa:move_away_1" target="agent:andy:chain-node:latest-session-b8e712707bfa:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e242" source="agent:andy:chain-node:latest-session-b8e712707bfa:stop" target="agent:andy:chain-node:latest-session-b8e712707bfa:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e243" source="agent:andy:instruction:latest-session-454de0aaf9d8" target="agent:andy:chain-node:latest-session-454de0aaf9d8:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e244" source="agent:andy:instruction:latest-session-454de0aaf9d8" target="agent:andy:chain-node:latest-session-454de0aaf9d8:go_to_remembered_place_last_death_position">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e245" source="agent:andy:chain-node:latest-session-454de0aaf9d8:go_to_remembered_place_last_death_position" target="agent:andy:chain-node:latest-session-454de0aaf9d8:stop">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e246" source="agent:andy:chain-node:latest-session-454de0aaf9d8:go_to_remembered_place_last_death_position" target="agent:andy:chain-node:latest-session-454de0aaf9d8:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e247" source="agent:andy:chain-node:latest-session-454de0aaf9d8:stop" target="agent:andy:chain-node:latest-session-454de0aaf9d8:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e248" source="agent:andy:instruction:latest-session-cb4f2c73f0c0" target="agent:andy:chain-node:latest-session-cb4f2c73f0c0:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </edge>
+    <edge id="e249" source="agent:andy:instruction:latest-session-cb4f2c73f0c0" target="agent:andy:chain-node:latest-session-cb4f2c73f0c0:stop">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </edge>
+    <edge id="e250" source="agent:andy:chain-node:latest-session-cb4f2c73f0c0:stop" target="agent:andy:chain-node:latest-session-cb4f2c73f0c0:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </edge>
+    <edge id="e251" source="agent:andy:instruction:latest-session-40823d7852fe" target="agent:andy:chain-node:latest-session-40823d7852fe:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e252" source="agent:andy:instruction:latest-session-40823d7852fe" target="agent:andy:chain-node:latest-session-40823d7852fe:collect_water_x1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e253" source="agent:andy:chain-node:latest-session-40823d7852fe:collect_water_x1" target="agent:andy:chain-node:latest-session-40823d7852fe:use_on_bucket_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e254" source="agent:andy:chain-node:latest-session-40823d7852fe:collect_water_x1" target="agent:andy:chain-node:latest-session-40823d7852fe:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e255" source="agent:andy:chain-node:latest-session-40823d7852fe:use_on_bucket_water" target="agent:andy:chain-node:latest-session-40823d7852fe:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e256" source="agent:andy:instruction:latest-session-5dedbee92d14" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e257" source="agent:andy:instruction:latest-session-5dedbee92d14" target="agent:andy:chain-node:latest-session-5dedbee92d14:collect_water_x1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e258" source="agent:andy:chain-node:latest-session-5dedbee92d14:collect_water_x1" target="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e259" source="agent:andy:chain-node:latest-session-5dedbee92d14:collect_water_x1" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e260" source="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water" target="agent:andy:chain-node:latest-session-5dedbee92d14:look_at_position_190_71_214">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e261" source="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e262" source="agent:andy:chain-node:latest-session-5dedbee92d14:look_at_position_190_71_214" target="agent:andy:chain-node:latest-session-5dedbee92d14:search_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e263" source="agent:andy:chain-node:latest-session-5dedbee92d14:look_at_position_190_71_214" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e264" source="agent:andy:chain-node:latest-session-5dedbee92d14:search_water" target="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e265" source="agent:andy:chain-node:latest-session-5dedbee92d14:search_water" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e266" source="agent:andy:chain-node:latest-session-5dedbee92d14:go_to_coordinates_190_71_214_1" target="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e267" source="agent:andy:chain-node:latest-session-5dedbee92d14:go_to_coordinates_190_71_214_1" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e268" source="agent:andy:chain-node:latest-session-5dedbee92d14:move_away_2" target="agent:andy:chain-node:latest-session-5dedbee92d14:use_on_bucket_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e269" source="agent:andy:chain-node:latest-session-5dedbee92d14:move_away_2" target="agent:andy:chain-node:latest-session-5dedbee92d14:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e270" source="agent:andy:instruction:latest-session-13743c67fe56" target="agent:andy:chain-node:latest-session-13743c67fe56:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e271" source="agent:andy:instruction:latest-session-13743c67fe56" target="agent:andy:chain-node:latest-session-13743c67fe56:stop">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e272" source="agent:andy:chain-node:latest-session-13743c67fe56:stop" target="agent:andy:chain-node:latest-session-13743c67fe56:use_on_bucket_water">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e273" source="agent:andy:chain-node:latest-session-13743c67fe56:stop" target="agent:andy:chain-node:latest-session-13743c67fe56:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e274" source="agent:andy:chain-node:latest-session-13743c67fe56:use_on_bucket_water" target="agent:andy:chain-node:latest-session-13743c67fe56:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e275" source="agent:andy:instruction:latest-session-f3ccdbb37c10" target="agent:andy:chain-node:latest-session-f3ccdbb37c10:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f3ccdbb37c10</data>
+    </edge>
+    <edge id="e276" source="agent:andy:instruction:latest-session-f3ccdbb37c10" target="agent:andy:chain-node:latest-session-f3ccdbb37c10:gotosurface">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">1</data>
+      <data key="edge_chain_ids">latest-session-f3ccdbb37c10</data>
+    </edge>
+    <edge id="e277" source="agent:andy:chain-node:latest-session-f3ccdbb37c10:gotosurface" target="agent:andy:chain-node:latest-session-f3ccdbb37c10:failure">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.45</data>
+      <data key="edge_chain_ids">latest-session-f3ccdbb37c10</data>
+    </edge>
+    <edge id="e278" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">seed-wooden-sword-v1</data>
     </edge>
-    <edge id="e210" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e279" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">seed-wooden-sword-v1</data>
     </edge>
-    <edge id="e211" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e280" source="agent:andy:chain-node:seed-wooden-sword-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">seed-wooden-sword-v1</data>
     </edge>
-    <edge id="e212" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e281" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-1775236557331</data>
     </edge>
-    <edge id="e213" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e282" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-1775236557331</data>
     </edge>
-    <edge id="e214" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e283" source="agent:andy:chain-node:task-1775236557331:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-1775236557331</data>
     </edge>
-    <edge id="e215" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e284" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-iron-sword-v1</data>
     </edge>
-    <edge id="e216" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e285" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-iron-sword-v1</data>
     </edge>
-    <edge id="e217" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e286" source="agent:andy:chain-node:task-iron-sword-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-iron-sword-v1</data>
     </edge>
-    <edge id="e218" source="agent:andy:chain-node:task-water-bucket-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e287" source="agent:andy:chain-node:task-water-bucket-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-water-bucket-v1</data>
     </edge>
-    <edge id="e219" source="agent:andy:chain-node:task-water-bucket-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e288" source="agent:andy:chain-node:task-water-bucket-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-water-bucket-v1</data>
     </edge>
-    <edge id="e220" source="agent:andy:chain-node:task-flint-and-steel-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e289" source="agent:andy:chain-node:task-flint-and-steel-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-flint-and-steel-v1</data>
     </edge>
-    <edge id="e221" source="agent:andy:chain-node:task-flint-and-steel-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e290" source="agent:andy:chain-node:task-flint-and-steel-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-flint-and-steel-v1</data>
     </edge>
-    <edge id="e222" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e291" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
     </edge>
-    <edge id="e223" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e292" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
     </edge>
-    <edge id="e224" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e293" source="agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-build-nether-portal-from-lava-pool</data>
     </edge>
-    <edge id="e225" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e294" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
     </edge>
-    <edge id="e226" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e295" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
     </edge>
-    <edge id="e227" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e296" source="agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-find-portal-lava-anchor-v1</data>
     </edge>
-    <edge id="e228" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e297" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
     </edge>
-    <edge id="e229" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e298" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
     </edge>
-    <edge id="e230" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e299" source="agent:andy:chain-node:goal-construct-nether-portal-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">goal-construct-nether-portal-v1</data>
     </edge>
-    <edge id="e231" source="agent:andy:chain-node:task-stone-shovel-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e300" source="agent:andy:chain-node:task-stone-shovel-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-stone-shovel-v1</data>
     </edge>
-    <edge id="e232" source="agent:andy:chain-node:task-stone-shovel-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e301" source="agent:andy:chain-node:task-stone-shovel-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-stone-shovel-v1</data>
     </edge>
-    <edge id="e233" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+    <edge id="e302" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-crafting-table-v1</data>
     </edge>
-    <edge id="e234" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+    <edge id="e303" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-crafting-table-v1</data>
     </edge>
-    <edge id="e235" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+    <edge id="e304" source="agent:andy:chain-node:task-crafting-table-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
       <data key="edge_type">success</data>
       <data key="edge_weight">0.24</data>
       <data key="edge_chain_ids">task-crafting-table-v1</data>
     </edge>
-    <edge id="e236" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:unit:4dcbba1314e9">
+    <edge id="e305" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e306" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e307" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e308" source="agent:andy:chain-node:latest-session-4780f929b0fe:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-4780f929b0fe</data>
+    </edge>
+    <edge id="e309" source="agent:andy:chain-node:latest-session-4780f929b0fe:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-4780f929b0fe</data>
+    </edge>
+    <edge id="e310" source="agent:andy:chain-node:latest-session-4780f929b0fe:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-4780f929b0fe</data>
+    </edge>
+    <edge id="e311" source="agent:andy:chain-node:latest-session-f529d174aee2:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e312" source="agent:andy:chain-node:latest-session-f529d174aee2:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e313" source="agent:andy:chain-node:latest-session-f529d174aee2:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-f529d174aee2</data>
+    </edge>
+    <edge id="e314" source="agent:andy:chain-node:latest-session-71e1d30d9a3e:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-71e1d30d9a3e</data>
+    </edge>
+    <edge id="e315" source="agent:andy:chain-node:latest-session-71e1d30d9a3e:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-71e1d30d9a3e</data>
+    </edge>
+    <edge id="e316" source="agent:andy:chain-node:latest-session-71e1d30d9a3e:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-71e1d30d9a3e</data>
+    </edge>
+    <edge id="e317" source="agent:andy:chain-node:latest-session-b8e712707bfa:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e318" source="agent:andy:chain-node:latest-session-b8e712707bfa:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e319" source="agent:andy:chain-node:latest-session-b8e712707bfa:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-b8e712707bfa</data>
+    </edge>
+    <edge id="e320" source="agent:andy:chain-node:latest-session-454de0aaf9d8:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e321" source="agent:andy:chain-node:latest-session-454de0aaf9d8:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e322" source="agent:andy:chain-node:latest-session-454de0aaf9d8:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-454de0aaf9d8</data>
+    </edge>
+    <edge id="e323" source="agent:andy:chain-node:latest-session-cb4f2c73f0c0:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </edge>
+    <edge id="e324" source="agent:andy:chain-node:latest-session-cb4f2c73f0c0:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </edge>
+    <edge id="e325" source="agent:andy:chain-node:latest-session-cb4f2c73f0c0:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-cb4f2c73f0c0</data>
+    </edge>
+    <edge id="e326" source="agent:andy:chain-node:latest-session-40823d7852fe:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e327" source="agent:andy:chain-node:latest-session-40823d7852fe:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e328" source="agent:andy:chain-node:latest-session-40823d7852fe:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-40823d7852fe</data>
+    </edge>
+    <edge id="e329" source="agent:andy:chain-node:latest-session-5dedbee92d14:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e330" source="agent:andy:chain-node:latest-session-5dedbee92d14:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e331" source="agent:andy:chain-node:latest-session-5dedbee92d14:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-5dedbee92d14</data>
+    </edge>
+    <edge id="e332" source="agent:andy:chain-node:latest-session-13743c67fe56:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e333" source="agent:andy:chain-node:latest-session-13743c67fe56:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e334" source="agent:andy:chain-node:latest-session-13743c67fe56:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-13743c67fe56</data>
+    </edge>
+    <edge id="e335" source="agent:andy:chain-node:latest-session-f3ccdbb37c10:failure" target="agent:andy:instruction:task-water-bucket-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-f3ccdbb37c10</data>
+    </edge>
+    <edge id="e336" source="agent:andy:chain-node:latest-session-f3ccdbb37c10:failure" target="agent:andy:instruction:task-flint-and-steel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-f3ccdbb37c10</data>
+    </edge>
+    <edge id="e337" source="agent:andy:chain-node:latest-session-f3ccdbb37c10:failure" target="agent:andy:instruction:task-stone-shovel-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.24</data>
+      <data key="edge_chain_ids">latest-session-f3ccdbb37c10</data>
+    </edge>
+    <edge id="e338" source="agent:andy:system:actual-short-term-memory-v1" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.35</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e339" source="agent:andy:system:short-term-memory-usage-v1" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.35</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="e340" source="agent:andy:unit:383caee3c405" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">seed-wooden-sword-v1</data>
+    </edge>
+    <edge id="e341" source="agent:andy:unit:1a710462ac3d" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-1775236557331|task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e342" source="agent:andy:unit:12c311b2c6ae" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-1775236557331</data>
+    </edge>
+    <edge id="e343" source="agent:andy:unit:5fe10ea9e30e" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e344" source="agent:andy:unit:f257366aeba6" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-iron-sword-v1|task-water-bucket-v1</data>
+    </edge>
+    <edge id="e345" source="agent:andy:unit:72abdb0f5534" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-iron-sword-v1</data>
+    </edge>
+    <edge id="e346" source="agent:andy:unit:b67634719906" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-water-bucket-v1</data>
+    </edge>
+    <edge id="e347" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_wooden_pickaxe" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e348" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_stone_pickaxe" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e349" source="agent:andy:chain-node:task-flint-and-steel-v1:craft_furnace" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-flint-and-steel-v1</data>
+    </edge>
+    <edge id="e350" source="agent:andy:chain-node:task-stone-shovel-v1:craft_wooden_pickaxe" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e351" source="agent:andy:chain-node:task-stone-shovel-v1:craft_stone_shovel" target="agent:andy:chain-node:crafting-node-failure-v1">
+      <data key="edge_type">failure</data>
+      <data key="edge_weight">0.8</data>
+      <data key="edge_chain_ids">task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e352" source="agent:andy:chain-node:crafting-node-failure-v1" target="agent:andy:instruction:stm-retrieve-crafting-table-location-v1">
+      <data key="edge_type">success</data>
+      <data key="edge_weight">0.7</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1|seed-wooden-sword-v1|task-1775236557331|task-iron-sword-v1|task-water-bucket-v1|task-flint-and-steel-v1|task-stone-shovel-v1</data>
+    </edge>
+    <edge id="e353" source="agent:andy:unit:48acaa32aa3b" target="agent:andy:unit:4dcbba1314e9">
       <data key="edge_type">success</data>
       <data key="edge_weight">1</data>
       <data key="edge_chain_ids">seed-wooden-sword-v1</data>
     </edge>
-    <edge id="e237" source="agent:andy:instruction:manual-chunk-crafting_table-1f06262c" target="agent:andy:unit:48acaa32aa3b">
+    <edge id="e354" source="agent:andy:instruction:manual-chunk-crafting_table-1f06262c" target="agent:andy:unit:48acaa32aa3b">
       <data key="edge_type">success</data>
       <data key="edge_weight">1</data>
       <data key="edge_chain_ids">manual-chunk-crafting_table-1f06262c</data>

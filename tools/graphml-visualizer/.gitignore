@@ -1,0 +1,3 @@
+node_modules/
+.graphml-visualizer-backups/
+config.local.json

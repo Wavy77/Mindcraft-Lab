@@ -1031,12 +1031,15 @@ export class PlayerActionObserver {
         }
 
         const line = formatStructuredActionLogLine(entry);
-        if (!line || typeof this.agent?.history?.appendRawChatLogLine !== 'function') {
+        if (!line) {
             return;
         }
 
         try {
-            this.agent.history.appendRawChatLogLine(line);
+            this.agent?.learning_mode?.observePlayerActionLine?.(line, {
+                source: 'mineflayer_action_observer',
+                targetName: this.targetName,
+            });
         } catch (error) {
             console.warn(`Failed to append structured player-action log: ${error.message}`);
         }

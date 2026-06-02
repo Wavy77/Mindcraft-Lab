@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import path from 'path';
 import { tmpdir } from 'os';
 
@@ -19,6 +19,7 @@ import {
     TaskMemory,
 } from '../src/agent/task_memory.js';
 import { parseCollectMacroNode, parseMissingRequirements } from '../src/utils/chain_conditions.js';
+import { getInventoryCounts } from '../src/agent/library/world.js';
 
 function applyTestSettings() {
     Object.assign(settings, {
@@ -119,6 +120,49 @@ function makeHistory() {
     };
 }
 
+test('inventory counts ignore crafting grid slots', () => {
+    const slots = Array(46).fill(null);
+    slots[1] = { name: 'oak_planks', count: 4 };
+    slots[36] = { name: 'stick', count: 2 };
+
+    assert.deepEqual(getInventoryCounts({
+        inventory: {
+            slots,
+            items: () => [],
+            inventoryStart: 9,
+            inventoryEnd: 45,
+        },
+    }), {});
+
+    assert.deepEqual(getInventoryCounts({
+        inventory: {
+            slots,
+            inventoryStart: 9,
+            inventoryEnd: 45,
+        },
+    }), { stick: 2 });
+});
+
+test('task memory verification ignores crafting grid slots', (t) => {
+    const tempDir = makeTempDir(t);
+    const slots = Array(46).fill(null);
+    slots[1] = { name: 'oak_planks', count: 4 };
+    slots[36] = { name: 'stick', count: 2 };
+    const agent = makeTaskMemoryAgent(tempDir, null, {
+        bot: {
+            inventory: {
+                slots,
+                items: () => [],
+                inventoryStart: 9,
+                inventoryEnd: 45,
+            },
+        },
+    });
+
+    assert.equal(agent.task_memory.getInventoryCount('oak_planks'), 0);
+    assert.equal(agent.task_memory.getInventoryCount('stick'), 2);
+});
+
 function makeTaskMemoryAgent(baseDir, executor = null, overrides = {}) {
     applyTestSettings();
     const modes = {
@@ -161,6 +205,8 @@ function makeTaskMemoryAgent(baseDir, executor = null, overrides = {}) {
         getBlockTool: overrides.getBlockTool || ((block) => TEST_BLOCK_TOOLS[block] || null),
         itemRequiresCraftingTable: overrides.itemRequiresCraftingTable || ((item) => TEST_TABLE_ITEMS.has(item)),
         getInventoryCounts: overrides.getInventoryCounts || (() => ({ ...(overrides.inventoryCounts || {}) })),
+        graphmlRuntimeImport: overrides.graphmlRuntimeImport,
+        graphmlRuntimePath: overrides.graphmlRuntimePath,
     });
     return agent;
 }
@@ -223,6 +269,15 @@ function waterBucketReplaySteps() {
     ];
 }
 
+function containsLabelSequence(labels, expected) {
+    for (let start = 0; start <= labels.length - expected.length; start += 1) {
+        if (expected.every((label, offset) => labels[start + offset] === label)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function readChainLog(baseDir, pattern) {
     const logDir = path.join(baseDir, 'andy', 'logs');
     const logFile = readdirSync(logDir).find((file) => pattern.test(file));
@@ -241,6 +296,20 @@ function readLatestSleepLog(baseDir) {
         file: logFile,
         path: path.join(logDir, logFile),
         data: JSON.parse(readFileSync(path.join(logDir, logFile), 'utf8')),
+    };
+}
+
+function readLatestSleepSignalLog(baseDir) {
+    const logDir = path.join(baseDir, 'andy', 'logs');
+    const logFile = readdirSync(logDir)
+        .filter((file) => /^signal_sleep_log_.*\.txt$/.test(file))
+        .sort()
+        .at(-1);
+    assert.ok(logFile);
+    return {
+        file: logFile,
+        path: path.join(logDir, logFile),
+        text: readFileSync(path.join(logDir, logFile), 'utf8'),
     };
 }
 
@@ -1167,8 +1236,140 @@ test('sleepMemory dry-run writes JSON log without mutating task memories', async
     const sleepLog = readLatestSleepLog(tempDir).data;
     assert.equal(sleepLog.mode, 'dry-run');
     assert.equal(sleepLog.apply, false);
+    assert.equal(sleepLog.runtime_memory_mutated, false);
     assert.ok(sleepLog.p_storage_cells.length > 0);
+    assert.ok(sleepLog.p_storage_cells.some(cell => cell.sleep_analysis?.p_visited === true));
+    assert.equal(sleepLog.temporary_analysis.p_traversal_completed, true);
+    assert.ok(sleepLog.temporary_analysis.canonical_node_counts.length > 0);
+    assert.ok(sleepLog.temporary_analysis.canonical_edge_strengths.length > 0);
     assert.ok(sleepLog.duplicate_command_groups.some(group => group.canonical_command_key.includes('!craftRecipe')));
+    assert.ok(existsSync(sleepLog.output_files.signal_txt));
+    const signalLog = readLatestSleepSignalLog(tempDir).text;
+    assert.match(signalLog, /\[P_SIGNAL_PATHS\]/);
+    assert.match(signalLog, /\[IMPORTANT_STRONG_PATHS\]/);
+    assert.match(signalLog, /\[G_SIGNAL_PATHS\]/);
+    assert.match(signalLog, /\[D_SIGNAL_PATHS \/ CHUNK_PROPOSALS\]/);
+    assert.match(signalLog, /\[SUMMARY\]/);
+    assert.match(signalLog, /runtime_memory_mutated=false/);
+});
+
+test('sleepMemory dry-run computes temporary strong paths, G traces, and D proposals', async (t) => {
+    const tempDir = makeTempDir(t);
+    let executed = 0;
+    const agent = makeTaskMemoryAgent(tempDir, async () => {
+        executed += 1;
+        throw new Error('sleepMemory must not execute Minecraft commands');
+    });
+
+    await agent.task_memory.init();
+    addRunChainEntry(agent, 'task-water-bucket-v1', 'craft a water bucket', waterBucketReplaySteps());
+    addRunChainEntry(agent, 'task-stone-axe-v1', 'get me a stone axe', [
+        '!searchForBlock("oak_log", 511)',
+        '!collectBlocks("oak_log", 4)',
+        '!craftRecipe("oak_planks", 4)',
+        '!craftRecipe("crafting_table", 1)',
+        '!craftRecipe("stick", 1)',
+        '!craftRecipe("wooden_pickaxe", 1)',
+        '!searchForBlock("stone", 511)',
+        '!collectBlocks("stone", 3)',
+        '!craftRecipe("stone_axe", 1)',
+    ]);
+    addRunChainEntry(agent, 'task-iron-sword-v1', 'craft an iron sword', [
+        '!searchForBlock("oak_log", 511)',
+        '!collectBlocks("oak_log", 4)',
+        '!craftRecipe("oak_planks", 4)',
+        '!craftRecipe("crafting_table", 1)',
+        '!craftRecipe("stick", 1)',
+        '!craftRecipe("wooden_pickaxe", 1)',
+        '!searchForBlock("stone", 511)',
+        '!collectBlocks("stone", 11)',
+        '!craftRecipe("stone_pickaxe", 1)',
+        '!craftRecipe("furnace", 1)',
+        '!searchForBlock("iron_ore", 511)',
+        '!collectBlocks("iron_ore", 2)',
+        '!smeltItem("raw_iron", 2)',
+        '!craftRecipe("iron_sword", 1)',
+    ]);
+    addRunChainEntry(agent, 'loop-repeat-v1', 'repeat stick pickaxe edge in one chain', [
+        '!craftRecipe("stick", 1)',
+        '!craftRecipe("wooden_pickaxe", 1)',
+        '!craftRecipe("stick", 1)',
+        '!craftRecipe("wooden_pickaxe", 1)',
+    ]);
+    const before = readFileSync(path.join(tempDir, 'andy', 'task_memories.json'), 'utf8');
+
+    await executeCommand(agent, '!sleepMemory()');
+
+    assert.equal(executed, 0);
+    const after = readFileSync(path.join(tempDir, 'andy', 'task_memories.json'), 'utf8');
+    assert.equal(after, before);
+    const sleepLog = readLatestSleepLog(tempDir).data;
+    const analysis = sleepLog.temporary_analysis;
+    assert.equal(sleepLog.runtime_memory_mutated, false);
+    assert.equal(sleepLog.applied_chunks.length, 0);
+    assert.ok(analysis.canonical_node_counts.some(node =>
+        node.canonical_command_key === JSON.stringify({ command: '!craftRecipe', args: ['crafting_table', 1] }) &&
+        node.distinct_chain_count >= 3
+    ));
+
+    const important = analysis.important_strong_paths || [];
+    const labelsFor = (pathRecord) => (pathRecord.nodes || []).map(node => node.representative_label);
+    const candidateA = important.find(pathRecord =>
+        pathRecord.status === 'eligible_for_chunk_proposal' &&
+        containsLabelSequence(labelsFor(pathRecord), [
+            'craft crafting table x1',
+            'craft stick x1',
+            'craft wooden pickaxe x1',
+            'search stone',
+        ])
+    );
+    assert.ok(candidateA);
+    assert.ok(candidateA.strength >= 3);
+    assert.ok(important.some(pathRecord =>
+        containsLabelSequence(labelsFor(pathRecord), [
+            'craft wooden pickaxe x1',
+            'search stone',
+        ])
+    ));
+    assert.ok(important.some(pathRecord =>
+        containsLabelSequence(labelsFor(pathRecord), [
+            'craft furnace x1',
+            'search iron ore',
+        ])
+    ));
+    assert.ok(important.some(pathRecord =>
+        containsLabelSequence(labelsFor(pathRecord), [
+            'craft oak planks x4',
+            'craft crafting table x1',
+        ])
+    ));
+    assert.ok(analysis.g_traversal_traces.length > 0);
+    assert.ok(analysis.d_candidates.length > 0);
+    assert.ok(analysis.d_candidates.some(candidate =>
+        containsLabelSequence(candidate.nodes_in_order || [], [
+            'craft crafting table x1',
+            'craft stick x1',
+            'craft wooden pickaxe x1',
+            'search stone',
+        ])
+    ));
+
+    const stickToPickaxe = analysis.canonical_edge_strengths.find(edge =>
+        edge.from === 'craft stick x1' &&
+        edge.to === 'craft wooden pickaxe x1'
+    );
+    assert.ok(stickToPickaxe);
+    assert.equal(
+        stickToPickaxe.used_by.filter(item => item.chain_id === 'loop-repeat-v1').length,
+        1
+    );
+    assert.ok(analysis.rejected_candidates.some(candidate =>
+        /single duplicate node only/.test(candidate.reason)
+    ));
+
+    const signalLog = readLatestSleepSignalLog(tempDir).text;
+    assert.match(signalLog, /craft crafting table x1\(\d+\) -\[\d+\]-> craft stick x1\(\d+\)/);
+    assert.match(signalLog, /chunks_applied=0/);
 });
 
 test('sleepMemory apply converts replay steps and persists p/g command counters', async (t) => {
@@ -1904,6 +2105,81 @@ test('runChain executes mocked command sequence in graph order', async (t) => {
         '!craftRecipe("stone_sword", 1)',
         '!givePlayer("Steve", "stone_sword", 1)',
     ]);
+});
+
+test('runChain imports GraphML STM chain and resolves crafting table location from short-term memory', async (t) => {
+    const tempDir = makeTempDir(t);
+    const graphPath = path.join(tempDir, 'andy.graphml');
+    writeFileSync(graphPath, `<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <graph id="mindcraft-andy" edgedefault="directed">
+    <node id="agent:andy:instruction:stm-retrieve-crafting-table-location-v1">
+      <data key="node_label">retrieve crafting table location</data>
+      <data key="node_type">instruction</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:system:short-term-memory-usage-v1">
+      <data key="node_label">short term memory usage</data>
+      <data key="node_type">system</data>
+      <data key="node_category">short-term-memory-usage</data>
+      <data key="node_executable">0</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="node_label">remember location</data>
+      <data key="node_type">short-term-memory-usage-function</data>
+      <data key="node_category">short-term-memory-usage</data>
+      <data key="node_detail">Find the newest unbroken crafting_table placement.</data>
+      <data key="node_raw_command">short_term_memory_usage.find_placed_block_location("crafting_table")</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">short_term_memory_usage.find_placed_block_location("crafting_table")</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <node id="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:go_to_that_location">
+      <data key="node_label">go to that location</data>
+      <data key="node_type">movement</data>
+      <data key="node_category">movement</data>
+      <data key="node_raw_command">!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)</data>
+      <data key="node_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </node>
+    <edge id="stm-e9" source="agent:andy:instruction:stm-retrieve-crafting-table-location-v1" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location">
+      <data key="edge_type">success</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+    <edge id="stm-e10" source="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location" target="agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:go_to_that_location">
+      <data key="edge_type">success</data>
+      <data key="edge_chain_ids">stm-retrieve-crafting-table-location-v1</data>
+    </edge>
+  </graph>
+</graphml>
+`, 'utf8');
+
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        return 'You have reached the recalled crafting table.';
+    }, {
+        graphmlRuntimeImport: true,
+        graphmlRuntimePath: graphPath,
+    });
+    const stmDir = path.join(tempDir, 'andy', 'short-term-memory');
+    mkdirSync(stmDir, { recursive: true });
+    writeFileSync(path.join(stmDir, 'session.txt'), [
+        'ACTION place_block item=crafting_table previous_block=air result_block=crafting_table result_coord=[1,65,1] clicked_block=[1,64,1] clicked_face=up player_pos=[1,65,2] yaw=0 pitch=0 sneaking=false standing_on=[1,64,2] standing_on_block=dirt hand=main_hand tick=1 timestamp=unknown',
+        'ACTION break_block item=axe previous_block=crafting_table result_block=air result_coord=[1,65,1] clicked_block=[1,65,1] clicked_face=up player_pos=[1,65,2] yaw=0 pitch=0 sneaking=false standing_on=[1,64,2] standing_on_block=dirt hand=main_hand tick=2 timestamp=unknown',
+        'ACTION place_block item=crafting_table previous_block=air result_block=crafting_table result_coord=[4,66,-7] clicked_block=[4,65,-7] clicked_face=up player_pos=[4,66,-6] yaw=0 pitch=0 sneaking=false standing_on=[4,65,-6] standing_on_block=dirt hand=main_hand tick=3 timestamp=unknown',
+    ].join('\n'), 'utf8');
+
+    await agent.task_memory.init();
+    const imported = agent.task_memory.resolveChainEntry('retrieve crafting table location').entry;
+    assert.equal(imported?.graphml_imported, true);
+
+    const output = await executeCommand(agent, '!runChain("retrieve crafting table location")');
+    assert.match(output, /\[RUN_CHAIN\] complete chain=retrieve crafting table location/);
+    assert.deepEqual(agent.chainContext.stm.crafting_table_coord, { x: 4, y: 66, z: -7 });
+    assert.deepEqual(executed, ['!goToCoordinates(4, 66, -7, 1)']);
 });
 
 test('runChain build portal executes replayLog node and then verifies portal', async (t) => {
