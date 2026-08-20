@@ -87,6 +87,8 @@ The native gateway verifies the checksum and imports a file once into `bots/andy
 
 Automated evidence covers Fabric compilation/remapping, Java arbitration and mouse-scaling tests, Node ACTION compilation, legacy command syntax, authenticated fragmented NDJSON, rejection handling, episode checksum/import behavior, jar metadata, and the native-import boundary.
 
+After installing the existing lockfile into this isolated checkout, the legacy command parser passed 3/3. The legacy replay suite passed 32/33; its one failure predates native work and is an absent `bots/andy/functional logs/portal_template_conditional.txt` fixture that is also absent from the frozen checkout. Dependency installation also reports the existing Node 20 versus Mineflayer/`minecraft-protocol` Node 22 engine warning and existing audit findings; native work does not alter those legacy dependencies.
+
 The following require the user-facing Minecraft session and are not claimed from source tests:
 
 - LAN admission of the separate offline identity `andy`
