@@ -7,9 +7,19 @@ import path from 'node:path';
 const body = new BodyClient({ peerRole: 'COGNITION' });
 const router = new NativeCommandRouter(body);
 let reconnectTimer = null;
+let lastTelemetryLogMs = 0;
 
 body.on('state.telemetry', (state) => {
-    process.stdout.write(`[native-body] tick=${state.client_tick} connected=${state.in_world} pos=${JSON.stringify(state.pose ?? null)}\n`);
+    const now = Date.now();
+    if (now - lastTelemetryLogMs < 1000) return;
+    lastTelemetryLogMs = now;
+    const position = state.connected_to_world
+        ? { x: state.x, y: state.y, z: state.z, yaw: state.yaw, pitch: state.pitch }
+        : null;
+    process.stdout.write(
+        `[native-body] tick=${state.client_tick} in_world=${state.connected_to_world} `
+        + `motor=${state.motor_source} pos=${JSON.stringify(position)}\n`,
+    );
 });
 body.on('local.instruction', async ({ instruction }) => {
     try {
