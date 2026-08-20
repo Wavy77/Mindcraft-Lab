@@ -18,7 +18,8 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
@@ -30,7 +31,8 @@ public final class LocalIpcServer implements Closeable {
 
     private final Path socketPath;
     private final String sharedSecret;
-    private final ConcurrentLinkedQueue<InboundCommand> commands = new ConcurrentLinkedQueue<>();
+    private static final int COMMAND_QUEUE_CAPACITY = 4096;
+    private final BlockingQueue<InboundCommand> commands = new ArrayBlockingQueue<>(COMMAND_QUEUE_CAPACITY);
     private final Set<Peer> peers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicLong outboundSequence = new AtomicLong();
@@ -47,7 +49,7 @@ public final class LocalIpcServer implements Closeable {
             return;
         }
         Files.createDirectories(socketPath.getParent());
-        Files.deleteIfExists(socketPath);
+        rejectActiveBodyOrDeleteStaleSocket();
         server = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
         server.bind(UnixDomainSocketAddress.of(socketPath));
         try {
@@ -120,7 +122,14 @@ public final class LocalIpcServer implements Closeable {
                     peer.sendAck(envelope, 0L);
                     continue;
                 }
-                commands.add(new InboundCommand(peer, envelope, System.nanoTime()));
+                if (envelope.sequence() <= peer.lastInboundSequence) {
+                    peer.sendError(envelope.sequence(), "OUT_OF_ORDER_SEQUENCE");
+                    continue;
+                }
+                peer.lastInboundSequence = envelope.sequence();
+                if (!commands.offer(new InboundCommand(peer, envelope, System.nanoTime()))) {
+                    peer.sendError(envelope.sequence(), "COMMAND_QUEUE_FULL");
+                }
             }
         } catch (IOException error) {
             if (running.get()) {
@@ -138,8 +147,19 @@ public final class LocalIpcServer implements Closeable {
             return false;
         }
         peer.role = payload.has("peer_role") ? payload.get("peer_role").getAsString() : "unknown";
+        peer.lastInboundSequence = envelope.sequence();
         peer.authenticated.set(true);
         return true;
+    }
+
+    private void rejectActiveBodyOrDeleteStaleSocket() throws IOException {
+        if (!Files.exists(socketPath)) return;
+        try (SocketChannel probe = SocketChannel.open(StandardProtocolFamily.UNIX)) {
+            probe.connect(UnixDomainSocketAddress.of(socketPath));
+            throw new IOException("Another Andy BODY is already listening at " + socketPath);
+        } catch (java.net.ConnectException staleSocket) {
+            Files.delete(socketPath);
+        }
     }
 
     @Override
@@ -172,6 +192,7 @@ public final class LocalIpcServer implements Closeable {
         private final BufferedWriter writer;
         private final AtomicBoolean authenticated = new AtomicBoolean();
         private String role = "unknown";
+        private long lastInboundSequence;
 
         private Peer(SocketChannel channel) throws IOException {
             this.channel = channel;

@@ -40,6 +40,9 @@ test('BodyClient authenticates, handles fragmented telemetry, and maps rejection
                     const telemetry = `${response(++outbound, 'state.telemetry', { client_tick: 42, in_world: true })}\n`;
                     socket.write(telemetry.slice(0, 17));
                     socket.write(telemetry.slice(17));
+                } else if (request.type === 'ping') {
+                    socket.write(`${response(++outbound, 'pong', { body_nanos: process.hrtime.bigint().toString() })}\n`);
+                    socket.write(`${response(++outbound, 'ack', { ack_sequence: request.sequence, status: 'accepted' })}\n`);
                 } else {
                     socket.write(`${response(++outbound, 'ack', {
                         ack_sequence: request.sequence,
@@ -61,6 +64,9 @@ test('BodyClient authenticates, handles fragmented telemetry, and maps rejection
     await client.connect();
     assert.equal(client.authenticated, true);
     assert.deepEqual(await telemetry, { client_tick: 42, in_world: true });
+    const clock = await client.estimateClockOffset();
+    assert.equal(typeof clock.offsetNanos, 'bigint');
+    assert.ok(clock.roundTripNanos >= 0n);
     await assert.rejects(
         client.request('planner.goto', { goal: { x: 1, y: 2, z: 3 } }),
         (error) => error.code === 'PLANNER_NOT_INSTALLED',

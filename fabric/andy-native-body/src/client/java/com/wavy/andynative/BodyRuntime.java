@@ -30,6 +30,7 @@ public final class BodyRuntime implements Closeable {
     private final PlannerPort planner = new NativeMotorPlanner();
     private final MotorProgramReplay replay = new MotorProgramReplay();
     private long clientTick;
+    private static final long STALE_LIVE_INPUT_NANOS = 1_000_000_000L;
 
     public BodyRuntime(AndyConfig config) throws IOException {
         this.server = new LocalIpcServer(config.socketPath(), config.readOrCreateSharedSecret());
@@ -65,7 +66,7 @@ public final class BodyRuntime implements Closeable {
                 case "ping" -> {
                     JsonObject pong = new JsonObject();
                     pong.addProperty("echo_source_nanos", command.envelope().sourceNanos());
-                    pong.addProperty("body_nanos", System.nanoTime());
+                    pong.addProperty("body_nanos", Long.toString(System.nanoTime()));
                     server.broadcast("pong", pong);
                 }
                 case "teleop.acquire" -> {
@@ -94,11 +95,13 @@ public final class BodyRuntime implements Closeable {
                     broadcastEpisode("episode.completed", path);
                 }
                 case "motor.state" -> {
+                    rejectStaleLiveInput(command);
                     MotorSource source = MotorSource.parse(string(payload, "source", command.peer().role()));
                     JsonObject state = payload.has("state") ? payload.getAsJsonObject("state") : payload;
                     bus.submit(source, MotorSnapshot.fromJson(state), command.receivedNanos());
                 }
                 case "camera.delta" -> {
+                    rejectStaleLiveInput(command);
                     MotorSource source = MotorSource.parse(string(payload, "source", command.peer().role()));
                     bus.addMouseDelta(
                         source,
@@ -165,6 +168,12 @@ public final class BodyRuntime implements Closeable {
 
     private static double decimal(JsonObject object, String key) {
         return object.has(key) ? object.get(key).getAsDouble() : 0.0;
+    }
+
+    private static void rejectStaleLiveInput(InboundCommand command) {
+        if (System.nanoTime() - command.receivedNanos() > STALE_LIVE_INPUT_NANOS) {
+            throw new IllegalStateException("STALE_LIVE_INPUT");
+        }
     }
 
     @Override

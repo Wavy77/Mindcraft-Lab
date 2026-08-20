@@ -84,6 +84,29 @@ export class BodyClient extends EventEmitter {
         return true;
     }
 
+    async estimateClockOffset(timeoutMs = this.requestTimeoutMs) {
+        const sent = process.hrtime.bigint();
+        const pongPromise = new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                this.off('pong', onPong);
+                reject(new Error('clock estimation timed out'));
+            }, timeoutMs);
+            const onPong = (payload) => {
+                clearTimeout(timer);
+                resolve(payload);
+            };
+            this.once('pong', onPong);
+        });
+        await this.request('ping', { cognition_nanos: sent.toString() }, timeoutMs);
+        const pong = await pongPromise;
+        const received = process.hrtime.bigint();
+        const midpoint = sent + (received - sent) / 2n;
+        return {
+            offsetNanos: BigInt(pong.body_nanos) - midpoint,
+            roundTripNanos: received - sent,
+        };
+    }
+
     close() {
         this.closed = true;
         this.authenticated = false;
