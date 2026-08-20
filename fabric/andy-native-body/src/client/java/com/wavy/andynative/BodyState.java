@@ -22,6 +22,11 @@ public final class BodyState {
         state.addProperty("ipc_peer_count", peers);
         state.addProperty("motor_source", executor.lastSource().name());
         state.add("motor", executor.lastSnapshot().toJson());
+        state.addProperty("window_focused", client.isWindowFocused());
+        state.addProperty(
+            "current_screen",
+            client.currentScreen == null ? "none" : client.currentScreen.getClass().getSimpleName()
+        );
         state.addProperty("connected_to_world", client.world != null && client.player != null);
         if (client.player == null) {
             return state;

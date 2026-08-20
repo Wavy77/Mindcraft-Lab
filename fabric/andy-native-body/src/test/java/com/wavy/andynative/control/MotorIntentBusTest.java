@@ -34,6 +34,7 @@ final class MotorIntentBusTest {
         assertEquals(MotorSource.NEUTRAL, resolved.source());
         assertFalse(resolved.snapshot().forward());
         assertFalse(resolved.snapshot().jump());
+        assertFalse(bus.isTeleopActive());
     }
 
     @Test

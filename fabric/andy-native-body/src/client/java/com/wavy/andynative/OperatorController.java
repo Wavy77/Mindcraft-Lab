@@ -6,8 +6,12 @@ import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.ipc.LocalIpcClient;
 import java.io.Closeable;
 import java.io.IOException;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
 
 public final class OperatorController implements Closeable {
     private static final long RECONNECT_INTERVAL_NANOS = 2_000_000_000L;
@@ -20,6 +24,7 @@ public final class OperatorController implements Closeable {
     private long lastStateSent;
     private MotorSnapshot previous = MotorSnapshot.NEUTRAL;
     private int preservedLocalHotbar = -1;
+    private int teleopHotbarSlot = -1;
 
     public OperatorController(AndyConfig config) throws IOException {
         this.client = new LocalIpcClient(config.socketPath(), config.readOrCreateSharedSecret(), "TELEOP");
@@ -65,6 +70,7 @@ public final class OperatorController implements Closeable {
         teleopActive = true;
         recording = false;
         preservedLocalHotbar = minecraft.player == null ? -1 : minecraft.player.getInventory().getSelectedSlot();
+        teleopHotbarSlot = -1;
         previous = MotorSnapshot.NEUTRAL;
         JsonObject payload = new JsonObject();
         payload.addProperty("source", "TELEOP");
@@ -111,21 +117,41 @@ public final class OperatorController implements Closeable {
     }
 
     private MotorSnapshot capture(MinecraftClient minecraft) {
-        int selected = minecraft.player == null ? -1 : minecraft.player.getInventory().getSelectedSlot();
+        for (int slot = 0; slot < minecraft.options.hotbarKeys.length; slot++) {
+            if (isPhysicallyPressed(minecraft, minecraft.options.hotbarKeys[slot])) {
+                teleopHotbarSlot = slot;
+            }
+        }
         return new MotorSnapshot(
-            minecraft.options.forwardKey.isPressed(),
-            minecraft.options.backKey.isPressed(),
-            minecraft.options.leftKey.isPressed(),
-            minecraft.options.rightKey.isPressed(),
-            minecraft.options.jumpKey.isPressed(),
-            minecraft.options.sprintKey.isPressed(),
-            minecraft.options.sneakKey.isPressed(),
-            minecraft.options.attackKey.isPressed(),
-            minecraft.options.useKey.isPressed(),
-            selected,
+            isPhysicallyPressed(minecraft, minecraft.options.forwardKey),
+            isPhysicallyPressed(minecraft, minecraft.options.backKey),
+            isPhysicallyPressed(minecraft, minecraft.options.leftKey),
+            isPhysicallyPressed(minecraft, minecraft.options.rightKey),
+            isPhysicallyPressed(minecraft, minecraft.options.jumpKey),
+            isPhysicallyPressed(minecraft, minecraft.options.sprintKey),
+            isPhysicallyPressed(minecraft, minecraft.options.sneakKey),
+            isPhysicallyPressed(minecraft, minecraft.options.attackKey),
+            isPhysicallyPressed(minecraft, minecraft.options.useKey),
+            teleopHotbarSlot,
             0.0,
             0.0
         );
+    }
+
+    private static boolean isPhysicallyPressed(MinecraftClient minecraft, KeyBinding binding) {
+        InputUtil.Key key = KeyBindingHelper.getBoundKeyOf(binding);
+        if (key.equals(InputUtil.UNKNOWN_KEY)) {
+            return false;
+        }
+        if (key.getCategory() == InputUtil.Type.MOUSE) {
+            return GLFW.glfwGetMouseButton(minecraft.getWindow().getHandle(), key.getCode()) == GLFW.GLFW_PRESS;
+        }
+        if (key.getCategory() == InputUtil.Type.KEYSYM) {
+            return InputUtil.isKeyPressed(minecraft.getWindow(), key.getCode());
+        }
+        // Minecraft normally stores player-configured keys as KEYSYM or MOUSE.
+        // Keep the logical state as a conservative fallback for rare scan-code bindings.
+        return binding.isPressed();
     }
 
     private void sendMotor(MotorSnapshot state) {
@@ -169,6 +195,7 @@ public final class OperatorController implements Closeable {
         recording = false;
         previous = MotorSnapshot.NEUTRAL;
         preservedLocalHotbar = -1;
+        teleopHotbarSlot = -1;
         feedback(minecraft, feedbackKey);
     }
 
@@ -180,6 +207,18 @@ public final class OperatorController implements Closeable {
 
     @Override
     public void close() {
+        if (teleopActive) {
+            if (recording) {
+                client.send("record.stop", new JsonObject());
+            }
+            JsonObject neutralPayload = new JsonObject();
+            neutralPayload.addProperty("source", "TELEOP");
+            neutralPayload.add("state", MotorSnapshot.NEUTRAL.toJson());
+            client.send("motor.state", neutralPayload);
+            client.send("teleop.release", new JsonObject());
+            teleopActive = false;
+            recording = false;
+        }
         client.close();
     }
 }

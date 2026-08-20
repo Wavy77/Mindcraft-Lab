@@ -16,6 +16,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.util.math.Vec3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,7 @@ public final class BodyRuntime implements Closeable {
     private final PlannerPort planner = new NativeMotorPlanner();
     private final MotorProgramReplay replay = new MotorProgramReplay();
     private long clientTick;
+    private boolean backgroundInputConfigured;
     private static final long STALE_LIVE_INPUT_NANOS = 1_000_000_000L;
 
     public BodyRuntime(AndyConfig config) throws IOException {
@@ -38,6 +40,8 @@ public final class BodyRuntime implements Closeable {
     }
 
     public void startTick(MinecraftClient client) {
+        configureBackgroundBody(client);
+        dismissUnfocusedPauseScreen(client);
         clientTick++;
         InboundCommand command;
         while ((command = server.poll()) != null) {
@@ -46,6 +50,26 @@ public final class BodyRuntime implements Closeable {
         planner.tick(client, bus, System.nanoTime());
         replay.tick(client, bus, System.nanoTime());
         executor.tick(client, clientTick);
+    }
+
+    private void configureBackgroundBody(MinecraftClient client) {
+        if (backgroundInputConfigured) {
+            return;
+        }
+        // The BODY is expected to run unfocused while the human uses the OPERATOR
+        // client. A focus-loss pause screen would otherwise neutralize every motor
+        // intent because MotorExecutor intentionally refuses input through GUIs.
+        client.options.pauseOnLostFocus = false;
+        client.options.write();
+        backgroundInputConfigured = true;
+        LOGGER.info("Andy BODY background input enabled; pause-on-lost-focus disabled");
+    }
+
+    private void dismissUnfocusedPauseScreen(MinecraftClient client) {
+        if (!client.isWindowFocused() && client.currentScreen instanceof GameMenuScreen) {
+            client.setScreen(null);
+            LOGGER.info("Dismissed unfocused Andy BODY pause screen");
+        }
     }
 
     public void endTick(MinecraftClient client) {

@@ -70,7 +70,12 @@ public final class MotorIntentBus {
 
     private MotorSource selectSource(long nowNanos) {
         if (teleopActive) {
-            return isFresh(MotorSource.TELEOP, nowNanos) ? MotorSource.TELEOP : MotorSource.NEUTRAL;
+            if (isFresh(MotorSource.TELEOP, nowNanos)) {
+                return MotorSource.TELEOP;
+            }
+            teleopActive = false;
+            intents.remove(MotorSource.TELEOP);
+            return MotorSource.NEUTRAL;
         }
         if (replayActive && intents.containsKey(MotorSource.REPLAY)) {
             return MotorSource.REPLAY;

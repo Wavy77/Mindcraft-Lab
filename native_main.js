@@ -18,7 +18,10 @@ body.on('state.telemetry', (state) => {
         : null;
     process.stdout.write(
         `[native-body] tick=${state.client_tick} in_world=${state.connected_to_world} `
-        + `motor=${state.motor_source} pos=${JSON.stringify(position)}\n`,
+        + `motor=${state.motor_source} forward=${Boolean(state.motor?.forward)} `
+        + `slot=${state.motor?.hotbar_slot ?? -1}/${state.hotbar_slot ?? -1} `
+        + `screen=${state.current_screen ?? 'unknown'} focused=${state.window_focused ?? 'unknown'} `
+        + `pos=${JSON.stringify(position)}\n`,
     );
 });
 body.on('local.instruction', async ({ instruction }) => {
