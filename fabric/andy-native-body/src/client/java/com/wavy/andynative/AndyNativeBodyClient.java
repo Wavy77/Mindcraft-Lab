@@ -2,6 +2,7 @@ package com.wavy.andynative;
 
 import com.wavy.andynative.config.AndyConfig;
 import com.wavy.andynative.config.ClientRole;
+import com.wavy.andynative.hud.BodyMotorHud;
 import java.io.IOException;
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
 import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
@@ -34,6 +35,7 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
                 registerOperatorCommand();
             } else if (role == ClientRole.BODY) {
                 body = new BodyRuntime(config);
+                BodyMotorHud.register(body);
             }
         } catch (IOException error) {
             role = ClientRole.DISABLED;

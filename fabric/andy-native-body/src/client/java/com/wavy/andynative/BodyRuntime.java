@@ -81,6 +81,14 @@ public final class BodyRuntime implements Closeable {
         }
     }
 
+    public MotorSnapshot appliedMotorSnapshot() {
+        return executor.lastSnapshot();
+    }
+
+    public MotorSource appliedMotorSource() {
+        return executor.lastSource();
+    }
+
     private void process(MinecraftClient client, InboundCommand command) {
         String type = command.envelope().type();
         JsonObject payload = command.envelope().payload();

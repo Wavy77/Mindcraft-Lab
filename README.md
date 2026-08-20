@@ -51,6 +51,15 @@ Do not connect this bot to public servers with coding enabled. This project allo
 
 If you encounter issues, check the [FAQ](https://github.com/mindcraft-bots/mindcraft/blob/main/FAQ.md) or find support on [discord](https://discord.gg/mp73p35dzC). We are currently not very responsive to github issues. To run tasks please refer to [Minecollab Instructions](minecollab.md#installation)
 
+### Native Andy body
+
+- Launch the isolated BODY client with `./scripts/launch-andy-body.sh <SERVER_PORT>`.
+- Start the local cognition gateway with `npm run start:native-andy`.
+- Synchronize every keybinding registered in both clients with `npm run sync:andy-keybinds`.
+- The synchronization command backs up both option files before changing Andy's isolated `options.txt`.
+- The BODY client displays its applied WASD, sneak, jump, sprint, attack, use, hotbar, and motor-source state.
+- The HUD reads the shared motor executor, so TELEOP, REPLAY, and AUTONOMOUS inputs use the same display.
+
 
 # Configuration
 ## Model Customization
