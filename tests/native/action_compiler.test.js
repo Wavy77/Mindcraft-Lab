@@ -50,3 +50,19 @@ test('native command router accepts existing parenthesized Mindcraft syntax', as
     assert.deepEqual(requests[1].payload.program.actions[0].fields.result_coord, { x: 3, y: 65, z: 9 });
     assert.equal(requests[2].type, 'replay.start');
 });
+
+test('native command router fails closed for unsupported free-form instructions', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        async request(type, payload) {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await assert.rejects(
+        router.execute('walk over to the tree'),
+        (error) => error.code === 'UNSUPPORTED_NATIVE_COMMAND',
+    );
+    assert.deepEqual(requests, []);
+});

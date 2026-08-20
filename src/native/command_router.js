@@ -54,8 +54,15 @@ export class NativeCommandRouter {
                 return { status: 'cancelled' };
             case '!state':
                 return this.body.request('state.request', {});
-            default:
-                return this.body.request('local.instruction', { instruction: line });
+            default: {
+                // The BODY broadcasts operator instructions to cognition peers. Sending an
+                // unknown instruction back to the BODY here would rebroadcast it to this
+                // gateway indefinitely. Fail closed until the full Mindcraft cognition
+                // adapter owns free-form instructions.
+                const error = new Error(`unsupported native command: ${commandName}`);
+                error.code = 'UNSUPPORTED_NATIVE_COMMAND';
+                throw error;
+            }
         }
     }
 
