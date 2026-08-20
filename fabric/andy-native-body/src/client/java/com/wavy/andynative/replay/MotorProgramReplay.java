@@ -7,6 +7,8 @@ import com.wavy.andynative.control.MouseCountScaler;
 import com.wavy.andynative.control.MotorIntentBus;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
+import com.wavy.andynative.control.NativeLookController;
+import com.wavy.andynative.task.NativeTargeting;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
@@ -17,7 +19,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
 public final class MotorProgramReplay {
-    private static final long ACTION_TIMEOUT_NANOS = 20_000_000_000L;
+    private static final long ACTION_TIMEOUT_NANOS = 45_000_000_000L;
     private static final double MAX_MOUSE_COUNTS = 20.0;
 
     private JsonObject program;
@@ -28,6 +30,9 @@ public final class MotorProgramReplay {
     private String reason = "";
     private String preState = "";
     private String observedState = "";
+    private String phase = "idle";
+    private NativeTargeting.InteractionStance interactionStance;
+    private boolean statusChanged;
 
     public synchronized void load(JsonObject nextProgram) {
         if (!nextProgram.has("schema") || !"motor_program_v1".equals(nextProgram.get("schema").getAsString())) {
@@ -44,6 +49,9 @@ public final class MotorProgramReplay {
         reason = "";
         preState = "";
         observedState = "";
+        setPhase("loaded");
+        interactionStance = null;
+        statusChanged = true;
     }
 
     public synchronized void start(MotorIntentBus bus) {
@@ -55,13 +63,18 @@ public final class MotorProgramReplay {
         bus.setReplayActive(true);
         bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, System.nanoTime());
         state = "running";
+        setPhase("starting");
         actionStartedNanos = 0L;
     }
 
     public synchronized void cancel(MotorIntentBus bus, String why) {
         bus.release(MotorSource.REPLAY);
-        if ("running".equals(state)) state = "interrupted";
-        reason = why;
+        if ("running".equals(state)) {
+            state = "interrupted";
+            reason = why;
+            setPhase("interrupted");
+            statusChanged = true;
+        }
     }
 
     public synchronized void tick(MinecraftClient client, MotorIntentBus bus, long nowNanos) {
@@ -75,6 +88,8 @@ public final class MotorProgramReplay {
             actionStartedNanos = nowNanos;
             BlockPos initialTarget = outcomeTarget(action);
             preState = initialTarget == null ? "" : blockId(client, initialTarget);
+            setPhase("resolving_target");
+            interactionStance = null;
         }
         if (nowNanos - actionStartedNanos > ACTION_TIMEOUT_NANOS) {
             fail(bus, "ACTION_TIMEOUT", observedState);
@@ -136,14 +151,22 @@ public final class MotorProgramReplay {
             return;
         }
 
-        Vec3d center = Vec3d.ofCenter(aimTarget);
-        Vec3d eye = client.player.getEyePos();
-        double distance = eye.distanceTo(center);
-        if (distance > 4.25) {
+        if (interactionStance == null) {
+            interactionStance = NativeTargeting.findInteractionStance(client, aimTarget).orElse(null);
+            if (interactionStance == null) {
+                fail(bus, "NO_REACHABLE_INTERACTION_STANCE", observedState);
+                return;
+            }
+        }
+        Vec3d stanceGoal = Vec3d.ofBottomCenter(interactionStance.feet());
+        double stanceDistance = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ())
+            .distanceTo(stanceGoal);
+        if (stanceDistance > 0.75) {
+            setPhase("navigating_to_interaction_stance");
             bus.submit(MotorSource.REPLAY, movementToward(
                 client,
-                center.x - client.player.getX(),
-                center.z - client.player.getZ(),
+                stanceGoal.x - client.player.getX(),
+                stanceGoal.z - client.player.getZ(),
                 true
             ), now);
             return;
@@ -154,17 +177,18 @@ public final class MotorProgramReplay {
             fail(bus, "ITEM_NOT_IN_HOTBAR", requiredItem(action));
             return;
         }
-        Look look = lookAt(client, center);
+        NativeLookController.Aim look = NativeLookController.aimAt(client, interactionStance.aimPoint());
         boolean raycastMatches = client.crosshairTarget instanceof BlockHitResult hit
             && hit.getBlockPos().equals(aimTarget);
-        boolean aligned = Math.abs(look.yawError) < 3.0 && Math.abs(look.pitchError) < 3.0 && raycastMatches;
+        boolean aligned = look.aligned(3.0) && raycastMatches;
+        setPhase(aligned ? (breaking ? "holding_attack" : "holding_use") : "aligning_raycast");
         bus.submit(MotorSource.REPLAY, new MotorSnapshot(
             false, false, false, false, false, false, false,
             breaking && aligned,
             !breaking && aligned,
             hotbar,
-            look.mouseDx,
-            look.mouseDy
+            look.mouseDx(),
+            look.mouseDy()
         ), now);
     }
 
@@ -179,16 +203,6 @@ public final class MotorProgramReplay {
             aligned && Math.hypot(dx, dz) > 4.0,
             false, false, false, -1, mouseDx, 0.0
         );
-    }
-
-    private Look lookAt(MinecraftClient client, Vec3d point) {
-        Vec3d delta = point.subtract(client.player.getEyePos());
-        double horizontal = Math.hypot(delta.x, delta.z);
-        float desiredYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
-        float desiredPitch = (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
-        float yawError = MathHelper.wrapDegrees(desiredYaw - client.player.getYaw());
-        float pitchError = desiredPitch - client.player.getPitch();
-        return new Look(yawError, pitchError, rawCounts(client, yawError), rawCounts(client, pitchError));
     }
 
     private double rawCounts(MinecraftClient client, double degrees) {
@@ -275,10 +289,13 @@ public final class MotorProgramReplay {
         actionStartedNanos = 0L;
         preState = "";
         observedState = "";
+        setPhase("action_complete");
+        interactionStance = null;
         if (actionIndex >= actions.size()) {
             bus.release(MotorSource.REPLAY);
             state = "succeeded";
             reason = "program_complete";
+            statusChanged = true;
         }
     }
 
@@ -287,6 +304,8 @@ public final class MotorProgramReplay {
         state = "failed";
         reason = why;
         observedState = observed;
+        setPhase("failed");
+        statusChanged = true;
     }
 
     public synchronized JsonObject status() {
@@ -295,6 +314,7 @@ public final class MotorProgramReplay {
         result.addProperty("state", state);
         result.addProperty("action_index", actionIndex);
         result.addProperty("reason", reason);
+        result.addProperty("phase", phase);
         result.addProperty("pre_state", preState);
         result.addProperty("observed_state", observedState);
         if (actionIndex < actions.size()) {
@@ -305,11 +325,22 @@ public final class MotorProgramReplay {
         return result;
     }
 
+    public synchronized boolean consumeStatusChanged() {
+        boolean changed = statusChanged;
+        statusChanged = false;
+        return changed;
+    }
+
+    private void setPhase(String nextPhase) {
+        if (!nextPhase.equals(phase)) {
+            phase = nextPhase;
+            statusChanged = true;
+        }
+    }
+
     private static String stripNamespace(String identifier) {
         int separator = identifier.indexOf(':');
         return separator < 0 ? identifier : identifier.substring(separator + 1);
     }
 
-    private record Look(double yawError, double pitchError, double mouseDx, double mouseDy) {
-    }
 }

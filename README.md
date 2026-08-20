@@ -60,6 +60,8 @@ If you encounter issues, check the [FAQ](https://github.com/mindcraft-bots/mindc
 - Both clients display Andy's applied WASD, sneak, jump, sprint, attack, use, hotbar, and motor-source state at the top-right.
 - The HUD reads BODY telemetry, so TELEOP, REPLAY, and AUTONOMOUS inputs use the same display on both screens.
 - Toggle the HUD with the configurable `Toggle Andy Motor HUD` binding, which defaults to F9 and persists per profile.
+- Run `/andy collect wood` (or `/andy !collectWood(3)`) to search loaded terrain for reachable logs, navigate to a visible interaction stance, aim through Andy's raycast, hold native attack, and verify both block removal and inventory pickup.
+- Native wood search currently scans 16 blocks horizontally and 8 blocks vertically; it fails visibly with `NO_REACHABLE_LOG_IN_SEARCH_RADIUS` instead of falling back to Mineflayer.
 
 
 # Configuration

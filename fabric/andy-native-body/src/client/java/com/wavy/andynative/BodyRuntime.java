@@ -14,6 +14,7 @@ import com.wavy.andynative.record.MotorEpisodeRecorder;
 import com.wavy.andynative.planner.NativeMotorPlanner;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
+import com.wavy.andynative.task.NativeWoodCollector;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -33,6 +34,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     private final MotorExecutor executor = new MotorExecutor(bus, recorder);
     private final PlannerPort planner = new NativeMotorPlanner();
     private final MotorProgramReplay replay = new MotorProgramReplay();
+    private final NativeWoodCollector woodCollector = new NativeWoodCollector();
     private long clientTick;
     private boolean backgroundInputConfigured;
     private volatile boolean motorHudVisible;
@@ -53,8 +55,16 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         while ((command = server.poll()) != null) {
             process(client, command);
         }
-        planner.tick(client, bus, System.nanoTime());
-        replay.tick(client, bus, System.nanoTime());
+        long nowNanos = System.nanoTime();
+        woodCollector.tick(client, planner, bus, nowNanos);
+        planner.tick(client, bus, nowNanos);
+        replay.tick(client, bus, nowNanos);
+        if (woodCollector.consumeStatusChanged()) {
+            server.broadcast("task.status", woodCollector.status());
+        }
+        if (replay.consumeStatusChanged()) {
+            server.broadcast("replay.status", replay.status());
+        }
         executor.tick(client, clientTick);
     }
 
@@ -80,10 +90,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
 
     public void endTick(MinecraftClient client) {
         if (clientTick % 2 == 0) {
-            JsonObject state = BodyState.snapshot(client, executor, clientTick, server.peerCount());
-            state.add("planner", planner.status());
-            state.add("replay", replay.status());
-            server.broadcast("state.telemetry", state);
+            server.broadcast("state.telemetry", fullState(client));
         }
     }
 
@@ -123,6 +130,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     server.broadcast("pong", pong);
                 }
                 case "teleop.acquire" -> {
+                    woodCollector.cancel(planner, bus, "teleoperation_acquired");
                     planner.cancel("teleoperation_acquired");
                     replay.cancel(bus, "teleoperation_acquired");
                     bus.setTeleopActive(true);
@@ -176,11 +184,10 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     );
                     bus.submit(source, selected, command.receivedNanos());
                 }
-                case "state.request" -> server.broadcast(
-                    "state.telemetry",
-                    BodyState.snapshot(client, executor, clientTick, server.peerCount())
-                );
+                case "state.request" -> server.broadcast("state.telemetry", fullState(client));
                 case "planner.goto" -> {
+                    woodCollector.cancel(planner, bus, "direct_planner_goal");
+                    replay.cancel(bus, "direct_planner_goal");
                     JsonObject goal = payload.getAsJsonObject("goal");
                     planner.goTo(new Vec3d(decimal(goal, "x"), decimal(goal, "y"), decimal(goal, "z")));
                 }
@@ -189,10 +196,23 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     bus.release(MotorSource.AUTONOMOUS);
                 }
                 case "planner.status" -> server.broadcast("planner.status", planner.status());
-                case "replay.load" -> replay.load(payload.getAsJsonObject("program"));
-                case "replay.start" -> replay.start(bus);
+                case "replay.load" -> {
+                    woodCollector.cancel(planner, bus, "replay_loaded");
+                    replay.load(payload.getAsJsonObject("program"));
+                }
+                case "replay.start" -> {
+                    woodCollector.cancel(planner, bus, "replay_started");
+                    replay.start(bus);
+                }
                 case "replay.pause", "replay.cancel" -> replay.cancel(bus, type);
                 case "replay.status" -> server.broadcast("replay.status", replay.status());
+                case "task.collect_wood" -> {
+                    replay.cancel(bus, "collect_wood_started");
+                    int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
+                    woodCollector.start(count, planner, bus);
+                }
+                case "task.cancel" -> woodCollector.cancel(planner, bus, "remote_cancel");
+                case "task.status" -> server.broadcast("task.status", woodCollector.status());
                 case "local.instruction" -> server.broadcast("local.instruction", payload);
                 default -> {
                     command.peer().sendError(command.envelope().sequence(), "UNKNOWN_COMMAND");
@@ -213,6 +233,14 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         JsonObject payload = new JsonObject();
         payload.addProperty("path", path.toAbsolutePath().toString());
         server.broadcast(type, payload);
+    }
+
+    private JsonObject fullState(MinecraftClient client) {
+        JsonObject state = BodyState.snapshot(client, executor, clientTick, server.peerCount());
+        state.add("planner", planner.status());
+        state.add("replay", replay.status());
+        state.add("task", woodCollector.status());
+        return state;
     }
 
     private static String string(JsonObject object, String key, String fallback) {

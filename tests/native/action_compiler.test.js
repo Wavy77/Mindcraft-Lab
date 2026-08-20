@@ -51,6 +51,24 @@ test('native command router accepts existing parenthesized Mindcraft syntax', as
     assert.equal(requests[2].type, 'replay.start');
 });
 
+test('native command router maps collect wood to the native body task', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        request: async (type, payload) => {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await router.execute('collect wood');
+    await router.execute('!collectWood(3)');
+
+    assert.deepEqual(requests, [
+        { type: 'task.collect_wood', payload: { count: 1, source: 'AUTONOMOUS' } },
+        { type: 'task.collect_wood', payload: { count: 3, source: 'AUTONOMOUS' } },
+    ]);
+});
+
 test('native command router fails closed for unsupported free-form instructions', async () => {
     const requests = [];
     const router = new NativeCommandRouter({

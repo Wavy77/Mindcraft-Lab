@@ -25,6 +25,14 @@ export class NativeCommandRouter {
     async execute(input) {
         const line = String(input).trim().replace(/^\/andy\s+/, '');
         if (!line) return { status: 'ignored' };
+        const collectWood = line.match(/^(?:!collectWood(?:\(\s*(\d+)\s*\)|\s+(\d+))?|collect\s+wood(?:\s+(\d+))?)$/i);
+        if (collectWood) {
+            const count = Number(collectWood[1] ?? collectWood[2] ?? collectWood[3] ?? 1);
+            if (!Number.isInteger(count) || count < 1 || count > 64) {
+                throw new Error('collect wood count must be between 1 and 64');
+            }
+            return this.body.request('task.collect_wood', { count, source: 'AUTONOMOUS' });
+        }
         const tokens = line.split(/\s+/);
         const commandName = line.match(/^(![A-Za-z]+)(?:\(|\s|$)/)?.[1] ?? tokens[0];
         switch (commandName) {
@@ -50,6 +58,7 @@ export class NativeCommandRouter {
                 await Promise.allSettled([
                     this.body.request('planner.cancel', {}),
                     this.body.request('replay.cancel', {}),
+                    this.body.request('task.cancel', {}),
                 ]);
                 return { status: 'cancelled' };
             case '!state':

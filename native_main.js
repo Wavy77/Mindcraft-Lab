@@ -42,6 +42,19 @@ body.on('episode.completed', async (episode) => {
         console.error(`[native-body] episode import refused: ${error.message}`);
     }
 });
+body.on('task.status', (task) => {
+    process.stdout.write(
+        `[native-task] ${task.task} state=${task.state} phase=${task.phase} `
+        + `collected=${task.collected}/${task.requested} target=${JSON.stringify(task.target ?? null)} `
+        + `reason=${task.reason || 'none'}\n`,
+    );
+});
+body.on('replay.status', (replay) => {
+    process.stdout.write(
+        `[native-replay] state=${replay.state} phase=${replay.phase} index=${replay.action_index} `
+        + `reason=${replay.reason || 'none'} observed=${replay.observed_state || 'none'}\n`,
+    );
+});
 body.on('ipc-error', (error) => console.error(`[native-body] IPC error: ${error.message}`));
 body.on('protocol-error', (error) => console.error(`[native-body] protocol error: ${error.message}`));
 body.on('disconnected', () => scheduleReconnect());
