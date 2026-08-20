@@ -109,9 +109,9 @@ Description: Clear the chat history.
 Syntax: `!clearChat`
 
 ### `!learn(action, explanation)`
-Description: Start, stop, or inspect v1 learning mode for player demonstrations. Also accepts chat-style syntax like `!learn start` and `!learn stop "This is mining a tree."`.
+Description: Start, stop, inspect, or prepare Codex handoff prompts for learning mode player demonstrations. V3 proposal prompts can produce mixed `command`, `action`, `semantic`, and `pin_finder` chain nodes. Also accepts chat-style syntax like `!learn start`, `!learn stop "This is mining a tree."`, and `!learn prompt`.
 Params:
-- `action` (`string`, optional): Learning action: start, stop, or status.
+- `action` (`string`, optional): Learning action: start, stop, status, prompt, proposal, propose, or codex.
 - `explanation` (`string`, optional): Natural-language explanation for the observed player action when stopping.
 
 ### `!saveTaskMemory`
@@ -125,34 +125,44 @@ Params:
 - `source_player` (`string`): The player who requested the task.
 
 ### `!runChain(instruction_name, options)`
-Description: Execute a stored task-memory chain directly as an ordered macro without using the LLM planner. Writes a concise chain log to `bots/<agent>/logs/chain_<safe_instruction_name>_<timestamp>.txt` and mirrors concise chain lines to chat.
+Description: Execute a stored task-memory chain directly as an ordered macro without using the LLM planner. Writes a concise trace to `bots/<agent>/logs/chain_<safe_instruction_name>_<timestamp>.txt`, writes the matching complete diagnostic stream to `bots/<agent>/debug logs/`, and mirrors only concise trace lines to chat.
+
+Logging behavior: one user-issued `!runChain(...)` command creates one matched concise/debug file pair. Nested chains share that pair rather than creating child files. The concise file contains the root `NODE`, aggregated `P` scans, `S_START`, successful/red `SIGNAL` edges, and failure bundles only; successful command/output/state details and subchain wrappers remain exclusively in the debug file. Historical `P_END` logs remain replayable, but new concise traces use `S_START` and never emit `P_END`.
 Params:
 - `instruction_name` (`string`): Instruction, goal, item, or chain id to run.
-- `options` (`string`, optional): Optional flags such as `"verbose=true"` or `"mirrorToChat=false"`.
+- `options` (`string`, optional): Optional flags such as `"verbose=true"` or `"mirrorToChat=false"`. `verbose=true` remains accepted for compatibility; debug files are always complete and concise files remain filtered.
 
 Instruction chain note:
 - Use `!runChain("find portal lava anchor")` to execute the reusable lava-pool anchor instruction chain. It stores `portal_anchor_pin` and `portal_anchor_rot` in chain context for later portal replay generation.
+- Lava anchor selection first tries the normal four-block edge-lava strip. If that fails, Andy tries any four-source-lava strip, chooses the long side with the most existing solid support, fills missing support coordinates with available solid inventory blocks, and reruns anchor selection. If no four-source strip exists, Andy chooses the best 3/2/1 lava run, clears the missing extension coordinates, fills them with donor lava from outside the projected strip, then reruns anchor selection.
 
 ### `!sleepMemory(options)`
-Description: Run a deterministic memory-only Sleep/REM pass over executable task-memory chains. The default mode is a dry run that writes `bots/<agent>/logs/memory_sleep_<timestamp>.json` and `bots/<agent>/logs/signal_sleep_log_<timestamp>.txt` without mutating counters or chains. Dry-run reports temporary P/G/D analysis, strong reused blue-edge paths, and chunk proposals only. Use `"apply=true"` only when you intentionally want to run the older apply path that increments persistent memory signal counters, creates a timestamped `task_memories.json` backup, creates eligible auto-chunk instruction chains, and replaces matching parent circuit regions with `!runChain("<chunk name>")` instruction references.
+Description: Run a deterministic memory-only Sleep/REM pass over executable task-memory chains. The default command mode is a dry run that writes `bots/<agent>/Other Logs/memory_sleep_<timestamp>.json` and `bots/<agent>/Other Logs/signal_sleep_log_<timestamp>.txt` without mutating counters or chains. In the GraphML visualizer, Sleep v2 first reviews ready hippocampal `proposal_<timestamp>.json` files before P-signal scanning; approved proposals are wired into GraphML and marked `wired`, while rejected proposals are marked `rejected`. Use `"apply=true"` only when you intentionally want to run the older apply path that increments persistent memory signal counters, creates a timestamped `task_memories.json` backup, creates eligible auto-chunk instruction chains, and replaces matching parent circuit regions with `!runChain("<chunk name>")` instruction references.
 Params:
 - `options` (`string`, optional): Optional flags. Use `"apply=true"` to apply chunkization. Omit for dry-run preview.
 Output:
 - Reports the JSON log path, TXT signal log path, P storage cell count, duplicate command groups, D candidates, selected candidates, and applied chunks.
 
 ### `!replayLog(filename, options)`
-Description: Replay structured `ACTION` lines from a log in `bots/<agent>/logs/` using the existing deterministic replay executor. Used by portal-building chains after a rotated replay log is generated.
+Description: Replay structured `ACTION` lines from `bots/<agent>/functional logs/` using the existing deterministic replay executor. Used by portal-building chains after a rotated replay log is generated. Relative filenames fall back to the legacy `logs/` location so older replay files remain usable.
 Params:
 - `filename` (`string`): Log filename or full path, e.g. `"tempreplay.txt"`.
 - `options` (`string`, optional): Optional replay flags, e.g. `"failStop=true"`.
 Output:
 - Success when the replay compiles, runs, and completes without failure markers.
 - Failure when the log is missing, contains no replayable actions, cannot be compiled, or replay execution reports failure.
+Notes:
+- To deterministically trace one placement, use `!replayLog("tempreplay.txt", "debugIndex=11,activeDebug=true")`. Normal replay stops at the zero-based index, executes only that action, then records two seconds of target and nearby block transitions plus inventory slot changes in `bots/<agent>/functional logs/replay_block_trace_<timestamp>.txt`. The summary distinguishes an already-satisfied precondition, stable placement, server rollback/overwrite, placement at a different nearby coordinate, or no observed placement.
+- Replay verification is event-driven: it continues immediately when the expected block or held-item update arrives. The two-second deadline and final 100 ms network-event drain apply only before declaring a failed action, so successful actions do not incur a fixed delay.
+- Replay logs accept `IF coord=[x,y,z] is block=<name> ACTION ...`, `IF coord=[x,y,z] isn't block=<name> ACTION ...`, `IF player has item=<name> ACTION ...`, and `IF player doesn't have item=<name> ACTION ...`.
+- Replay actions include the recorded place/break/use actions plus `ACTION move from_coord=... to_coord=...`, `ACTION jump_to line=<n>`, and allowlisted `ACTION run_command command=...` actions.
+- A `jump_to` line jumps once. When traversal reaches the same jump line again, that line is disabled and replay continues forward.
+- Portal lava pickup lines use an immediate conditional `!collectLava1()` fallback when the pickup did not leave a lava bucket in inventory.
 
 ### `!rotatifyPortalLogFromAnchor(relative_template_file, output_log_file)`
-Description: Generate a rotated portal replay log from the stored lava-pool anchor. Internally produces the exact `!rotatifyLog("portal_template.txt","[pin_x,pin_y,pin_z]","rot=<rot>","tempreplay.txt")` command shape.
+Description: Generate a rotated portal replay log from the stored lava-pool anchor. The current portal flow uses `portal_template_conditional.txt` and writes one shared `tempreplay.txt` file.
 Params:
-- `relative_template_file` (`string`, optional): Relative portal template filename. Default `portal_template.txt`.
+- `relative_template_file` (`string`, optional): Relative portal template filename. Default `portal_template_conditional.txt`.
 - `output_log_file` (`string`, optional): Output ACTION log filename. Default `tempreplay.txt`.
 
 ### `!verifyNetherPortalNearAnchor(search_range)`
@@ -160,10 +170,25 @@ Description: Verify that a `nether_portal` block exists near the stored lava-poo
 Params:
 - `search_range` (`int`, optional): Verification radius around the stored anchor. Default `12`.
 
+### `!breakBlockAt(x, y, z)`
+Description: Break the block at an exact coordinate. Used by portal replay air-clearance repair nodes when a rotated portal clearance verifier finds an obstruction.
+Params:
+- `x` (`int`): Block x coordinate.
+- `y` (`int`): Block y coordinate.
+- `z` (`int`): Block z coordinate.
+
+### `!collectLava1(x, y, z, range)`
+Description: Collect one lava bucket from nearby source lava around an optional coordinate, or around Andy when no coordinate is supplied.
+Params:
+- `x` (`int`, optional): Search-origin x coordinate.
+- `y` (`int`, optional): Search-origin y coordinate.
+- `z` (`int`, optional): Search-origin z coordinate.
+- `range` (`int`, optional): Search radius around the failed pickup coordinate. Default `64`.
+
 ### `!buildNetherPortalFromLavaPool(relative_template_file, output_log_file, search_range)`
 Description: Find a lava-pool anchor, generate a rotated portal replay log, replay it, and verify the Nether portal.
 Params:
-- `relative_template_file` (`string`, optional): Relative portal template filename. Default `portal_template.txt`.
+- `relative_template_file` (`string`, optional): Relative portal template filename. Default `portal_template_conditional.txt`.
 - `output_log_file` (`string`, optional): Output ACTION log filename. Default `tempreplay.txt`.
 - `search_range` (`int`, optional): How far to search for a lava pool. Default `511`.
 
@@ -195,6 +220,7 @@ Params:
 
 ### `!searchForBlock(type, search_range)`
 Description: Find and go to the nearest block of a given type in a given range.
+Special search behavior: block names are normalized to Minecraft lowercase identifiers before scanning. For `type="any_log"`, Andy resolves the concept through `minecraft:logs` when registry tags are available, falls back to known logs/stems/hyphae, scans all matching blocks in one bounded 48-block search, then binds `selected_log_type` and `selected_plank_type` for downstream upstream-bound command nodes. For `type="water"`, Andy scans loaded water blocks, separates source from flowing water, groups source water into regions, then selects a source that can be reached from an existing dry bucket stand without swimming or submerging. For `type="lava"`, selected lava must be source lava with air above it and a reachable dry inspection stand; fluid-path movement avoids liquids, sprinting, and parkour, and bucket interaction sneaks near lava. For `type="gravel"`, Andy scans raw gravel blocks first, groups connected gravel patches, and if a patch touches water it only accepts vertical gravel pillars whose top is not directly under water while treating the rest of that wet patch as bad. The flint-and-steel chain does not use a 511-block gravel scan: it goes to surface, searches mineable dry gravel within 48 blocks, moves 24 blocks and retries from surface when none is usable, then fails after 10 local search attempts. These searches emit `[SEARCH_AUDIT]` chain-log lines and write bounded-exploration keyframes to `bots/<agent>/spatial logs/explore_log_<timestamp>.txt`.
 Params:
 - `type` (`BlockName`): The block type to go to.
 - `search_range` (`float`): The range to search for the block. Minimum 32.
@@ -206,7 +232,7 @@ Params:
 - `search_range` (`float`): The range to search for the entity.
 
 ### `!moveAway(distance)`
-Description: Move away from the current location in any direction by a given distance.
+Description: Move away from the current location using bounded novelty-driven exploration. The bot tries to keep dry forward progress, remembers recent search keyframes/corridors, penalizes long movement through already searched territory, and tries alternate headings when the projected route is blocked or loops back.
 Params:
 - `distance` (`float`): The distance to move away.
 
@@ -362,7 +388,7 @@ Params:
 - `distance` (`int`): Distance to dig down.
 
 ### `!goToSurface`
-Description: Moves the bot to the highest block above it (usually the surface).
+Description: Moves the bot to the highest block in the nearest connected 3x3 clear-sky surface region. Several cells in the 3x3 neighborhood must have solid support, two dry passable blocks above, sky visibility, and traversable neighboring height differences.
 Syntax: `!goToSurface`
 
 ### `!useOn(tool_name, target)`

@@ -114,6 +114,86 @@ test('buildStaticMemoryGraph turns replay memories into executable chains withou
     assert.ok(agent.edges.some((edge) => edge.type === 'failure' && edge.target === failureNode.id));
 });
 
+test('buildStaticMemoryGraph preserves v3 mixed node payloads', (t) => {
+    const tempDir = makeTempDir(t);
+    const botsDir = path.join(tempDir, 'bots');
+    const agentDir = path.join(botsDir, 'andy');
+    mkdirSync(agentDir, { recursive: true });
+    writeBotFiles(agentDir, {
+        taskMemories: {
+            version: 3,
+            entries: [{
+                id: 'learned-tree-v3',
+                instruction: 'mine learned tree',
+                origin: 'codex',
+                instruction_embedding: null,
+                source_player: 'hippocampal_proposal',
+                observed_steps: [],
+                replay_steps: [],
+                instruction_chain_nodes: [
+                    {
+                        key: 'find_tree_base',
+                        type: 'pin_finder',
+                        label: 'find tree base',
+                        pin_finder: { kind: 'tree.lowest_log_in_leaf_cluster', search_range: 32 },
+                        pin_output: 'tree_base_log',
+                        natural_language_algorithm: 'Find a nearby log near leaves, then descend to the lowest connected log.',
+                        blue_edge_target: 'mine_base_log',
+                        red_edge_target: 'failure',
+                    },
+                    {
+                        key: 'mine_base_log',
+                        type: 'action',
+                        label: 'mine base log',
+                        action_coordinate_mode: 'relative_to_pin',
+                        pin_source: 'pin.tree_base_log',
+                        action_lines: [
+                            'ACTION break_block item=unknown previous_block=oak_log result_block=air result_coord=[0,0,0] clicked_block=[0,0,0] clicked_face=up player_pos=[0.500000,0.000000,1.500000] yaw=0 pitch=0 sneaking=false standing_on=[0,-1,1] standing_on_block=grass_block hand=main_hand tick=unknown timestamp=unknown',
+                        ],
+                        blue_edge_target: 'log_concept',
+                        red_edge_target: 'failure',
+                    },
+                    {
+                        key: 'log_concept',
+                        type: 'semantic',
+                        label: 'logs useful for planks',
+                        semantic_text: 'Logs are useful for planks.',
+                        blue_edge_target: null,
+                        red_edge_target: 'failure',
+                    },
+                ],
+                created_at: '2026-06-04T10:00:00.000Z',
+                updated_at: '2026-06-04T10:00:00.000Z',
+                replay_count: 0,
+                last_score: null,
+            }],
+        },
+    });
+
+    const snapshot = buildStaticMemoryGraph({ botsDir });
+    const agent = snapshot.agents.find(candidate => candidate.name === 'andy');
+    const actionNode = agent.nodes.find(node => node.type === 'action');
+    const pinNode = agent.nodes.find(node => node.type === 'pin_finder');
+    const semanticNode = agent.nodes.find(node => node.type === 'semantic');
+
+    assert.equal(pinNode.pinOutput, 'tree_base_log');
+    assert.equal(pinNode.origin, 'codex');
+    assert.equal(actionNode.origin, 'codex');
+    assert.equal(pinNode.pinFinder.kind, 'tree.lowest_log_in_leaf_cluster');
+    assert.equal(pinNode.naturalLanguageAlgorithm, 'Find a nearby log near leaves, then descend to the lowest connected log.');
+    assert.equal(actionNode.pinSource, 'pin.tree_base_log');
+    assert.equal(actionNode.actionCoordinateMode, 'relative_to_pin');
+    assert.equal(actionNode.actionLines.length, 1);
+    assert.equal(semanticNode.semanticText, 'Logs are useful for planks.');
+
+    const graphml = serializeAgentGraphToGraphML(agent);
+    assert.match(graphml, /<data key="node_pin_output">tree_base_log<\/data>/);
+    assert.match(graphml, /<data key="node_natural_language_algorithm">Find a nearby log near leaves, then descend to the lowest connected log\.<\/data>/);
+    assert.match(graphml, /<data key="node_origin">codex<\/data>/);
+    assert.match(graphml, /<data key="node_action_coordinate_mode">relative_to_pin<\/data>/);
+    assert.match(graphml, /<data key="node_semantic_text">Logs are useful for planks\.<\/data>/);
+});
+
 test('buildStaticMemoryGraph links short-term memory usage into crafting-table failures', (t) => {
     const botsDir = makeTempDir(t);
     const agentDir = path.join(botsDir, 'andy');
@@ -123,14 +203,23 @@ test('buildStaticMemoryGraph links short-term memory usage into crafting-table f
         memory: { memory: '', turns: [] },
         taskMemories: {
             version: 3,
-            entries: [{
-                id: 'task-water-bucket-v1',
-                instruction: 'craft a water bucket',
-                replay_steps: [
-                    '!craftRecipe("bucket", 1)',
-                    '!useOn("bucket", "water")',
-                ],
-            }],
+            entries: [
+                {
+                    id: 'task-crafting-table-v1',
+                    instruction: 'craft crafting table',
+                    replay_steps: [
+                        '!craftRecipe("crafting_table", 1)',
+                    ],
+                },
+                {
+                    id: 'task-water-bucket-v1',
+                    instruction: 'craft a water bucket',
+                    replay_steps: [
+                        '!craftRecipe("bucket", 1)',
+                        '!useOn("bucket", "water")',
+                    ],
+                },
+            ],
         },
     });
 
@@ -148,12 +237,16 @@ test('buildStaticMemoryGraph links short-term memory usage into crafting-table f
     const craftingFailure = agent.nodes.find((node) =>
         node.id === 'agent:andy:chain-node:crafting-node-failure-v1'
     );
+    const craftTableInstruction = agent.nodes.find((node) =>
+        node.id === 'agent:andy:instruction:task-crafting-table-v1'
+    );
     const bucketCraft = agent.nodes.find((node) => node.rawCommand === '!craftRecipe("bucket", 1)');
 
     assert.ok(stmInstruction);
     assert.ok(usageNode);
     assert.ok(goNode);
     assert.ok(craftingFailure);
+    assert.ok(craftTableInstruction);
     assert.ok(bucketCraft);
     assert.ok(agent.chains.some((chain) => chain.id === 'stm-retrieve-crafting-table-location-v1'));
     assert.ok(agent.edges.some((edge) =>
@@ -164,6 +257,15 @@ test('buildStaticMemoryGraph links short-term memory usage into crafting-table f
     assert.ok(agent.edges.some((edge) =>
         edge.type === 'success' &&
         edge.source === craftingFailure.id &&
+        edge.target === craftTableInstruction.id
+    ));
+    assert.ok(agent.edges.some((edge) =>
+        edge.type === 'failure' &&
+        edge.source === usageNode.id &&
+        edge.target === craftTableInstruction.id
+    ));
+    assert.ok(!agent.edges.some((edge) =>
+        edge.source === craftingFailure.id &&
         edge.target === stmInstruction.id
     ));
     assert.ok(agent.edges.some((edge) =>
@@ -173,14 +275,54 @@ test('buildStaticMemoryGraph links short-term memory usage into crafting-table f
     ));
 });
 
+test('buildStaticMemoryGraph does not emit synthetic latest-session chains', (t) => {
+    const botsDir = makeTempDir(t);
+    const agentDir = path.join(botsDir, 'andy');
+    mkdirSync(agentDir, { recursive: true });
+
+    writeBotFiles(agentDir, {
+        memory: {
+            memory: 'Recent transient session should stay episodic.',
+            turns: [
+                { role: 'user', content: 'pick up water' },
+                { role: 'assistant', content: '!collectBlocks("water", 1)' },
+            ],
+        },
+        taskMemories: {
+            version: 3,
+            entries: [
+                {
+                    id: 'latest-session-deadbeef1234',
+                    instruction: 'pick up water',
+                    replay_steps: ['!collectBlocks("water", 1)'],
+                },
+                {
+                    id: 'task-crafting-table-v1',
+                    instruction: 'craft crafting table',
+                    replay_steps: ['!craftRecipe("crafting_table", 1)'],
+                },
+            ],
+        },
+    });
+
+    const snapshot = buildStaticMemoryGraph({ botsDir });
+    const agent = snapshot.agents[0];
+    const graphml = serializeAgentGraphToGraphML(agent);
+
+    assert.ok(agent.chains.some((chain) => chain.id === 'task-crafting-table-v1'));
+    assert.ok(!agent.chains.some((chain) => /^latest-session-/.test(chain.id)));
+    assert.doesNotMatch(graphml, /latest-session-deadbeef1234/);
+});
+
 test('buildStaticMemoryGraph shows every ordered node for find portal lava anchor and includes failure edges', (t) => {
     const botsDir = makeTempDir(t);
     const agentDir = path.join(botsDir, 'andy');
     mkdirSync(agentDir, { recursive: true });
 
     const chainNodes = [
+        ['go_to_surface', 'go to surface', 'search_lava', 'failure'],
         ['search_lava', 'search lava', 'verify_lava_pool', 'move_search_again'],
-        ['move_search_again', 'move/search again', 'search_lava', 'failure'],
+        ['move_search_again', 'move across surface/search again', 'go_to_surface', 'failure'],
         ['verify_lava_pool', 'verify lava pool', 'go_to_nearest_safe_block', 'search_lava'],
         ['go_to_nearest_safe_block', 'go to nearest safe block', 'locate_the_anchor', 'failure'],
         ['locate_the_anchor', 'locate the anchor', 'find_lava_surface_block', 'search_lava'],
@@ -196,9 +338,17 @@ test('buildStaticMemoryGraph shows every ordered node for find portal lava ancho
     ].map(([key, label, blue, red]) => ({
         key,
         label,
-        type: key === 'locate_the_anchor' ? 'instruction' : 'skill',
-        category: key === 'go_to_nearest_safe_block' ? 'movement' : 'skill',
-        command: key === 'search_lava' ? '!searchForBlock("lava", 511)' : null,
+        type: key === 'store_portal_anchor_output'
+            ? 'information-output'
+            : key === 'locate_the_anchor'
+                ? 'instruction'
+                : 'skill',
+        category: key === 'store_portal_anchor_output'
+            ? 'information'
+            : key === 'go_to_nearest_safe_block'
+                ? 'movement'
+                : 'skill',
+        command: key === 'search_lava' ? '!searchForBlock("lava", 48)' : null,
         internal_skill: key === 'search_lava' ? null : `lava_anchor.${key}`,
         success_condition: `${label} succeeds`,
         failure_condition: `${label} fails`,
@@ -228,8 +378,9 @@ test('buildStaticMemoryGraph shows every ordered node for find portal lava ancho
 
     assert.deepEqual(visibleLabels.filter((label) => label !== 'failure'), [
         'find portal lava anchor',
+        'go to surface',
         'search lava',
-        'move/search again',
+        'move across surface/search again',
         'verify lava pool',
         'go to nearest safe block',
         'locate the anchor',
@@ -245,13 +396,22 @@ test('buildStaticMemoryGraph shows every ordered node for find portal lava ancho
     ]);
 
     const searchNode = agent.nodes.find((node) => node.label === 'search lava');
-    const repairNode = agent.nodes.find((node) => node.label === 'move/search again');
+    const repairNode = agent.nodes.find((node) => node.label === 'move across surface/search again');
+    const surfaceNode = agent.nodes.find((node) => node.label === 'find lava surface block');
     const failureNode = agent.nodes.find((node) => node.label === 'failure');
     assert.ok(searchNode);
     assert.ok(repairNode);
+    assert.equal(surfaceNode.internalSkill, 'lava_anchor.find_lava_surface_block');
+    const storeNode = agent.nodes.find((node) => node.label === 'store portal anchor output');
+    assert.equal(storeNode.type, 'information-output');
+    assert.equal(storeNode.category, 'information');
     assert.ok(failureNode);
     assert.ok(agent.edges.some((edge) => edge.type === 'failure' && edge.source === searchNode.id && edge.target === repairNode.id));
     assert.ok(agent.edges.some((edge) => edge.type === 'failure' && edge.target === failureNode.id));
+
+    const graphml = serializeAgentGraphToGraphML(agent);
+    assert.match(graphml, /<data key="node_internal_skill">lava_anchor\.find_lava_surface_block<\/data>/);
+    assert.match(graphml, /<data key="node_skills">\[\{&quot;command&quot;:&quot;lava_anchor\.find_lava_surface_block&quot;,&quot;args&quot;:\[\]\}\]<\/data>/);
 });
 
 test('buildStaticMemoryGraph renders runChain calls as local instruction references with canonical yellow links', (t) => {
@@ -267,7 +427,29 @@ test('buildStaticMemoryGraph renders runChain calls as local instruction referen
                 {
                     id: 'goal-find-portal-lava-anchor-v1',
                     instruction: 'find portal lava anchor',
-                    replay_steps: ['!searchForBlock("lava", 511)'],
+                    instruction_chain_nodes: [
+                        {
+                            key: 'store_portal_anchor_output',
+                            label: 'store portal anchor output',
+                            type: 'information-output',
+                            category: 'information',
+                            internal_skill: 'lava_anchor.store_portal_anchor_output',
+                            stored_outputs: ['portal_anchor_pin', 'portal_anchor_rot'],
+                            blue_edge_target: null,
+                            red_edge_target: 'failure',
+                        },
+                    ],
+                    information_edges: [
+                        {
+                            source_chain_id: 'goal-find-portal-lava-anchor-v1',
+                            source_node_key: 'store_portal_anchor_output',
+                            target_chain_id: 'goal-portal-template-replay-v1',
+                            target_node_key: 'verify_air_001',
+                            type: 'information-reference',
+                            label: 'portal anchor information',
+                            information_keys: ['portal_anchor_pin', 'portal_anchor_rot'],
+                        },
+                    ],
                 },
                 {
                     id: 'goal-build-nether-portal-from-lava-pool',
@@ -276,7 +458,41 @@ test('buildStaticMemoryGraph renders runChain calls as local instruction referen
                     aliases: ['GOAL build_nether_portal_from_lava_pool'],
                     replay_steps: [
                         '!runChain("find portal lava anchor")',
-                        '!replayLog("tempreplay.txt")',
+                        '!runChain("replay portal template action chain")',
+                    ],
+                },
+                {
+                    id: 'goal-portal-template-replay-v1',
+                    instruction: 'replay portal template action chain',
+                    instruction_chain_nodes: [
+                        {
+                            key: 'verify_air_001',
+                            label: 'verify air [-1,1,0]',
+                            type: 'information-input',
+                            category: 'portal-clearance',
+                            internal_skill: 'portal_replay.verify_air',
+                            binding_key: 'portal_anchor_pin',
+                            relative_coord: [-1, 1, 0],
+                            blue_edge_target: 'action_001',
+                            red_edge_target: 'failure',
+                        },
+                        {
+                            key: 'action_001',
+                            label: 'portal action 01 place block',
+                            type: 'action',
+                            category: 'portal-replay',
+                            action_coordinate_mode: 'portal_generated_line',
+                            portal_replay_line_index: 1,
+                            portal_replay_template_file: 'portal_template.txt',
+                            portal_replay_output_file: 'tempreplay.txt',
+                            portal_replay_source: 'generated_rotated_log',
+                            target_fluid: 'lava',
+                            action_lines: [
+                                'ACTION PIN place_block item=dirt result_coord=[-4,-61,-15] clicked_block=[-4,-62,-15] clicked_face=up player_pos=[-4.490000,-60.000000,-13.660000] yaw=-134.445 pitch=58.385 sneaking=false standing_on=[-5,-61,-14] hand=main_hand',
+                            ],
+                            blue_edge_target: null,
+                            red_edge_target: 'failure',
+                        },
                     ],
                 },
                 {
@@ -321,15 +537,18 @@ test('buildStaticMemoryGraph renders runChain calls as local instruction referen
     const agent = snapshot.agents[0];
     const anchorInstruction = agent.nodes.find((node) => node.id === 'agent:andy:instruction:goal-find-portal-lava-anchor-v1');
     const portalInstruction = agent.nodes.find((node) => node.id === 'agent:andy:instruction:goal-build-nether-portal-from-lava-pool');
+    const replayInstruction = agent.nodes.find((node) => node.id === 'agent:andy:instruction:goal-portal-template-replay-v1');
     const craftWaterInstruction = agent.nodes.find((node) => node.id === 'agent:andy:instruction:craft-water-bucket-v1');
     const constructInstruction = agent.nodes.find((node) => node.id === 'agent:andy:instruction:goal-construct-nether-portal-v1');
 
     assert.ok(anchorInstruction);
     assert.ok(portalInstruction);
+    assert.ok(replayInstruction);
     assert.ok(craftWaterInstruction);
     assert.ok(constructInstruction);
     assert.equal(anchorInstruction.canonicalInstructionStarter, true);
     assert.equal(portalInstruction.canonicalInstructionStarter, true);
+    assert.equal(replayInstruction.canonicalInstructionStarter, true);
     assert.equal(craftWaterInstruction.canonicalInstructionStarter, true);
     assert.equal(constructInstruction.canonicalInstructionStarter, true);
     const anchorReference = agent.nodes.find((node) =>
@@ -344,9 +563,14 @@ test('buildStaticMemoryGraph renders runChain calls as local instruction referen
         node.rawCommand === '!runChain("craft a water bucket")' &&
         node.subchainReference === true,
     );
+    const replayReference = agent.nodes.find((node) =>
+        node.rawCommand === '!runChain("replay portal template action chain")' &&
+        node.subchainReference === true,
+    );
     assert.ok(anchorReference);
     assert.ok(portalReference);
     assert.ok(craftWaterReference);
+    assert.ok(replayReference);
 
     const portalToAnchor = agent.edges.find((edge) =>
         edge.type === 'success' &&
@@ -363,6 +587,47 @@ test('buildStaticMemoryGraph renders runChain calls as local instruction referen
     assert.equal(anchorReferenceLine.command, '!runChain("find portal lava anchor")');
     assert.equal(anchorReferenceLine.callsChain, 'find portal lava anchor');
     assert.equal(anchorReferenceLine.targetInstructionNodeId, anchorInstruction.id);
+
+    const replayReferenceLine = agent.edges.find((edge) =>
+        edge.type === 'instruction-reference' &&
+        edge.source === replayReference.id &&
+        edge.target === replayInstruction.id,
+    );
+    assert.ok(replayReferenceLine);
+    assert.equal(replayReferenceLine.command, '!runChain("replay portal template action chain")');
+    assert.equal(replayReferenceLine.callsChain, 'replay portal template action chain');
+    const anchorOutput = agent.nodes.find((node) =>
+        node.id === 'agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output'
+    );
+    const replayAirVerifier = agent.nodes.find((node) =>
+        node.id === 'agent:andy:chain-node:goal-portal-template-replay-v1:verify_air_001'
+    );
+    assert.ok(anchorOutput);
+    assert.ok(replayAirVerifier);
+    assert.equal(anchorOutput.type, 'information-output');
+    assert.equal(replayAirVerifier.type, 'information-input');
+    const informationReferenceLine = agent.edges.find((edge) =>
+        edge.type === 'information-reference' &&
+        edge.source === anchorOutput.id &&
+        edge.target === replayAirVerifier.id
+    );
+    assert.ok(informationReferenceLine);
+    assert.equal(informationReferenceLine.edgeKind, 'information_reference');
+    const replayActionNode = agent.nodes.find((node) =>
+        node.label === 'portal action 01 place block' &&
+        node.actionLines?.includes('ACTION PIN place_block item=dirt result_coord=[-4,-61,-15] clicked_block=[-4,-62,-15] clicked_face=up player_pos=[-4.490000,-60.000000,-13.660000] yaw=-134.445 pitch=58.385 sneaking=false standing_on=[-5,-61,-14] hand=main_hand')
+    );
+    assert.ok(replayActionNode);
+    assert.equal(replayActionNode.portalReplayLineIndex, 1);
+    assert.equal(replayActionNode.portalReplaySource, 'generated_rotated_log');
+    assert.equal(replayActionNode.targetFluid, 'lava');
+    const graphml = serializeAgentGraphToGraphML(agent);
+    assert.match(graphml, /<data key="node_portal_replay_line_index">1<\/data>/);
+    assert.match(graphml, /<data key="node_portal_replay_source">generated_rotated_log<\/data>/);
+    assert.match(graphml, /<data key="node_target_fluid">lava<\/data>/);
+    assert.match(graphml, /<data key="node_type">information-output<\/data>/);
+    assert.match(graphml, /<data key="node_type">information-input<\/data>/);
+    assert.match(graphml, /<data key="edge_type">information-reference<\/data>/);
 
     const constructToWater = agent.edges.find((edge) =>
         edge.type === 'success' &&
@@ -393,6 +658,72 @@ test('buildStaticMemoryGraph renders runChain calls as local instruction referen
     assert.ok(portalReferenceLine);
     assert.equal(portalReferenceLine.command, '!runChain("GOAL build_nether_portal_from_lava_pool")');
     assert.equal(portalReferenceLine.callsChain, 'GOAL build_nether_portal_from_lava_pool');
+});
+
+test('replayLog display reference renders a red square instruction and orange IF triangle', (t) => {
+    const botsDir = makeTempDir(t);
+    const agentDir = path.join(botsDir, 'andy');
+    mkdirSync(agentDir, { recursive: true });
+    writeBotFiles(agentDir, {
+        memory: { memory: '', turns: [] },
+        taskMemories: {
+            version: 3,
+            entries: [
+                {
+                    id: 'portal-runtime',
+                    instruction: 'build portal runtime',
+                    instruction_chain_nodes: [{
+                        key: 'replay_portal_log',
+                        label: 'replay portal log',
+                        type: 'system',
+                        command: '!replayLog("tempreplay.txt", "failStop=true")',
+                        display_chain_reference: 'portal-display',
+                        blue_edge_target: null,
+                        red_edge_target: 'failure',
+                    }],
+                },
+                {
+                    id: 'portal-display',
+                    instruction: 'portal replay display',
+                    display_only: true,
+                    instruction_chain_nodes: [{
+                        key: 'line_001',
+                        label: 'portal condition 01 break block',
+                        type: 'action-condition',
+                        category: 'portal-replay-condition',
+                        action_lines: ["IF coord=[-1,1,0] isn't block=air ACTION break_block with_tool=pickaxe item=pickaxe result_coord=[-1,1,0]"],
+                        visual_role: 'action-line',
+                        visual_shape: 'backward-triangle',
+                        executable: false,
+                        blue_edge_target: null,
+                        red_edge_target: 'failure',
+                    }],
+                },
+            ],
+        },
+    });
+
+    const agent = buildStaticMemoryGraph({ botsDir }).agents[0];
+    const replayReference = agent.nodes.find(node => node.rawCommand === '!replayLog("tempreplay.txt", "failStop=true")');
+    const displayInstruction = agent.nodes.find(node => node.id === 'agent:andy:instruction:portal-display');
+    const condition = agent.nodes.find(node => node.id === 'agent:andy:chain-node:portal-display:line_001');
+    assert.ok(replayReference);
+    assert.equal(replayReference.displayOnlyReference, true);
+    assert.equal(replayReference.visualRole, 'instruction');
+    assert.equal(replayReference.visualShape, 'square');
+    assert.equal(displayInstruction.visualRole, 'instruction');
+    assert.equal(displayInstruction.visualShape, 'square');
+    assert.equal(condition.visualRole, 'action-line');
+    assert.equal(condition.visualShape, 'backward-triangle');
+    assert.ok(agent.edges.some(edge =>
+        edge.type === 'instruction-reference' &&
+        edge.source === replayReference.id &&
+        edge.target === displayInstruction.id
+    ));
+
+    const graphml = serializeAgentGraphToGraphML(agent);
+    assert.match(graphml, /<data key="node_visual_role">action-line<\/data>/);
+    assert.match(graphml, /<data key="node_visual_shape">backward-triangle<\/data>/);
 });
 
 test('buildStaticMemoryGraph shows flint verifier red loop and node metadata', (t) => {
@@ -741,7 +1072,7 @@ test('memory visualizer UI removes semantic and proximity overlays and keeps blu
     assert.match(script, /Signal Modes/);
     assert.match(html, /id="memoryFailureEdgeToggleBtn"/);
     assert.match(html, />Hide Fail<\/button>/);
-    assert.match(script, /edge\.type === 'success' \|\| edge\.type === 'failure' \|\| edge\.type === 'instruction-reference'/);
+    assert.match(script, /edge\.type === 'success' \|\| edge\.type === 'failure' \|\| edge\.type === 'instruction-reference' \|\| edge\.type === 'information-reference'/);
     assert.match(script, /memoryGraph\/edit|memory-graph\/edit/);
     assert.match(script, /Create instruction chunk from selection/);
     assert.match(script, /canonicalInstructionIds/);
@@ -752,10 +1083,12 @@ test('memory visualizer UI removes semantic and proximity overlays and keeps blu
     assert.match(script, /marker-end', 'url\(#memory-arrow-success\)'/);
     assert.match(script, /marker-end', 'url\(#memory-arrow-failure\)'/);
     assert.match(script, /marker-end', 'url\(#memory-arrow-context\)'/);
+    assert.match(script, /marker-end', 'url\(#memory-arrow-info\)'/);
     assert.match(css, /\.memory-edge\s*\{[^}]*animation:\s*none;/s);
     assert.match(css, /\.memory-edge\.is-success\s*\{[^}]*stroke-dasharray:\s*7 9;[^}]*animation:\s*none;/s);
     assert.match(css, /\.memory-edge\.is-failure\s*\{[^}]*stroke-dasharray:\s*4 8;[^}]*animation:\s*none;/s);
     assert.match(css, /\.memory-edge\.is-instruction-reference\s*\{[^}]*stroke-dasharray:\s*3 12;[^}]*animation:\s*none;/s);
+    assert.match(css, /\.memory-edge\.is-information-reference\s*\{[^}]*stroke-dasharray:\s*2 9;[^}]*animation:\s*none;/s);
 });
 
 test('serializeAgentGraphToGraphML exports only the executable chain network', () => {
@@ -835,5 +1168,5 @@ test('serializeAgentGraphToGraphML exports only the executable chain network', (
     assert.match(graphml, /<data key="edge_type">success<\/data>/);
     assert.match(graphml, /<data key="edge_type">failure<\/data>/);
     assert.doesNotMatch(graphml, /visual-similarity/);
-    assert.doesNotMatch(graphml, /semantic/);
+    assert.doesNotMatch(graphml, /<data key="node_type">semantic-concept<\/data>/);
 });

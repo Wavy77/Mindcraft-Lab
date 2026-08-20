@@ -2,8 +2,15 @@
 // Qwen is also compatible with the OpenAI API format;
 
 import OpenAIApi from 'openai';
+import { promises as fs } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { getKey, hasKey } from '../utils/keys.js';
 import { strictFormat } from '../utils/text.js';
+import { agentLogDirectory } from '../utils/log_paths.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export class VLLM {
     static prefix = 'vllm';
@@ -64,9 +71,9 @@ export class VLLM {
         console.log(task_id)
         let logDir;
         if (this.task_id === null) {
-            logDir = path.join(__dirname, `../../bots/${this.agent.name}/logs`);
+            logDir = agentLogDirectory(path.join(__dirname, '../../bots', this.agent.name), 'other');
         } else {
-            logDir = path.join(__dirname, `../../bots/${this.agent.name}/logs/${task_id}`);
+            logDir = path.join(agentLogDirectory(path.join(__dirname, '../../bots', this.agent.name), 'other'), String(task_id));
         }
 
         await fs.mkdir(logDir, { recursive: true });

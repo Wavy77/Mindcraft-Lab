@@ -666,6 +666,17 @@
     stroke-width: 2.4;
 }
 
+.memory-node.is-information-output-node .memory-node-core,
+.memory-node.is-information-input-node .memory-node-core {
+    stroke: rgba(196, 181, 253, 0.96);
+    stroke-width: 2.4;
+}
+
+.memory-node.is-information-output-node .memory-node-ring,
+.memory-node.is-information-input-node .memory-node-ring {
+    stroke: rgba(167, 139, 250, 0.42);
+}
+
 .memory-node.is-semantic-node .memory-node-core,
 .memory-node.is-semantic-node .memory-semantic-chip {
     stroke-dasharray: 5 4;
@@ -797,6 +808,19 @@
 .memory-edge.is-instruction-reference.is-active {
     stroke: rgba(255, 224, 132, 0.7);
     stroke-width: 2.3;
+}
+
+.memory-edge.is-information-reference {
+    stroke: rgba(167, 139, 250, 0.52);
+    stroke-width: 1.9;
+    stroke-dasharray: 2 9;
+    filter: none;
+    animation: none;
+}
+
+.memory-edge.is-information-reference.is-active {
+    stroke: rgba(196, 181, 253, 0.86);
+    stroke-width: 2.6;
 }
 
 .memory-edge.is-macro-special {

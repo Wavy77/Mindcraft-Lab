@@ -2,6 +2,14 @@ import { WOOD_TYPES } from './mcdata.js';
 
 export const TOOL_FAMILIES = new Set(['sword', 'pickaxe', 'axe', 'shovel', 'hoe', 'firestarter']);
 
+export const BASE_CONCEPT_WEB_IDS = [
+    'concept:surface',
+    'concept:tree',
+    'concept:river',
+    'concept:cave',
+    'concept:water',
+];
+
 const ITEM_FAMILY_OVERRIDES = {
     flint_and_steel: 'firestarter',
 };
@@ -38,6 +46,11 @@ export const SEMANTIC_CONCEPT_META = {
     'concept:gather_gravel': { label: 'gather gravel', group: 'process' },
     'concept:lava_pool': { label: 'lava pool', group: 'process' },
     'concept:nether_portal': { label: 'nether portal', group: 'object' },
+    'concept:surface': { label: 'surface', group: 'place' },
+    'concept:tree': { label: 'tree', group: 'place' },
+    'concept:river': { label: 'river', group: 'place' },
+    'concept:cave': { label: 'cave', group: 'place' },
+    'concept:water': { label: 'water', group: 'material' },
     'concept:wood': { label: 'wood', group: 'material' },
     'concept:stone': { label: 'stone', group: 'material' },
     'concept:iron': { label: 'iron', group: 'material' },
@@ -122,6 +135,9 @@ function addMaterialConcepts(concepts, materialTag) {
     if (!materialTag) {
         return;
     }
+    if (materialTag === 'water') {
+        return;
+    }
 
     addConcept(concepts, `concept:${materialTag}`);
 }
@@ -171,7 +187,8 @@ function addBlockGatherConcepts(concepts, blockName) {
 
 export function parseCraftedItem(command) {
     const match = String(command || '').match(/^!craftRecipe\("([^"]+)"/);
-    return match?.[1] || null;
+    const item = match?.[1] || null;
+    return item && !item.includes('{{') ? item : null;
 }
 
 export function parseGivenItem(command) {

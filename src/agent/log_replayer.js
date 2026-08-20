@@ -7,6 +7,9 @@ const ACTION_TYPES = new Set([
     'use_bucket',
     'break_block',
     'use_item_on_block',
+    'move',
+    'jump_to',
+    'run_command',
 ]);
 
 const ESSENTIAL_FIELDS = [
@@ -19,8 +22,16 @@ const ESSENTIAL_FIELDS = [
     'pitch',
 ];
 
-const FIELD_RE = /([A-Za-z_][A-Za-z0-9_]*)=(\[[^\]]*\]|[^\s]+)/g;
-const TEMPLATE_COORD_FIELDS = ['result_coord', 'clicked_block', 'player_pos', 'standing_on'];
+const FIELD_RE = /([A-Za-z_][A-Za-z0-9_]*)=(\[[^\]]*\]|"[^"]*"|'[^']*'|[^\s]+)/g;
+const TEMPLATE_COORD_FIELDS = [
+    'result_coord',
+    'clicked_block',
+    'player_pos',
+    'standing_on',
+    'from_coord',
+    'to_coord',
+    'condition_coord',
+];
 const TEMPLATE_OUTPUT_FIELDS = [
     'item',
     'result_coord',
@@ -33,6 +44,7 @@ const TEMPLATE_OUTPUT_FIELDS = [
     'standing_on',
     'hand',
 ];
+const OPTIONAL_TEMPLATE_OUTPUT_FIELDS = ['condition', 'target_fluid', 'with_tool', 'verification_mode', 'command', 'line'];
 const ROTATION_VALUES = new Set([0, 90, 180, 270]);
 const HORIZONTAL_FACES = ['north', 'east', 'south', 'west'];
 
@@ -44,13 +56,116 @@ function parseFields(fieldText) {
     return fields;
 }
 
-function parseActionParts(line) {
+function unquoteField(value) {
+    const text = String(value ?? '');
+    if (
+        text.length >= 2 &&
+        ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))
+    ) {
+        return text.slice(1, -1);
+    }
+    return text;
+}
+
+function parseIfCondition(conditionText = '') {
+    const text = String(conditionText || '').trim();
+    const blockMatch = text.match(/^coord=(\[[^\]]+\])\s+(is|isn't|is_not|isnt)\s+block=([^\s]+)$/i);
+    if (blockMatch) {
+        return {
+            type: 'block',
+            coordText: blockMatch[1],
+            negated: blockMatch[2].toLowerCase() !== 'is',
+            value: unquoteField(blockMatch[3]),
+            raw: text,
+        };
+    }
+
+    const itemMatch = text.match(/^player\s+(has|doesn't have|doesnt have|lacks)\s+item=([^\s]+)$/i);
+    if (itemMatch) {
+        return {
+            type: 'item',
+            coordText: null,
+            negated: itemMatch[1].toLowerCase() !== 'has',
+            value: unquoteField(itemMatch[2]),
+            raw: text,
+        };
+    }
+
+    return null;
+}
+
+function splitActionLine(line = '') {
     const trimmed = String(line ?? '').trim();
     if (!trimmed) {
         return null;
     }
 
-    const actionMatch = trimmed.match(/^ACTION\s+(?:(PIN)\s+)?(\S+)(?:\s+(.*))?$/);
+    const metadataPinMatch = trimmed.match(/^PIN(?:\s+(.*))?$/);
+    if (metadataPinMatch) {
+        return {
+            actionText: '',
+            condition: null,
+            conditional: false,
+            metadataPinFields: parseFields(metadataPinMatch[1] || ''),
+        };
+    }
+
+    const ifMatch = trimmed.match(/^IF\s+(.+?)\s+ACTION\s+(.+)$/);
+    if (ifMatch) {
+        const condition = parseIfCondition(ifMatch[1]);
+        if (!condition) {
+            return null;
+        }
+        return {
+            actionText: ifMatch[2],
+            condition,
+            conditional: true,
+            metadataPinFields: null,
+        };
+    }
+
+    const legacyConditionalMatch = trimmed.match(/^CONDITIONAL\s+ACTION\s+(.+)$/);
+    if (legacyConditionalMatch) {
+        return {
+            actionText: legacyConditionalMatch[1],
+            condition: null,
+            conditional: true,
+            metadataPinFields: null,
+        };
+    }
+
+    const actionMatch = trimmed.match(/^ACTION\s+(.+)$/);
+    if (!actionMatch) {
+        return null;
+    }
+    return {
+        actionText: actionMatch[1],
+        condition: null,
+        conditional: false,
+        metadataPinFields: null,
+    };
+}
+
+function parseActionParts(line) {
+    const trimmed = String(line ?? '').trim();
+    const split = splitActionLine(trimmed);
+    if (!split) {
+        return null;
+    }
+
+    if (split.metadataPinFields) {
+        return {
+            conditional: false,
+            conditionSpec: null,
+            isPin: true,
+            metadataOnly: true,
+            type: 'pin',
+            fields: split.metadataPinFields,
+            raw: trimmed,
+        };
+    }
+
+    const actionMatch = split.actionText.match(/^(?:(PIN)\s+)?(\S+)(?:\s+(.*))?$/);
     if (!actionMatch) {
         return null;
     }
@@ -60,10 +175,14 @@ function parseActionParts(line) {
         return null;
     }
 
+    const fields = parseFields(actionMatch[3] || '');
     return {
+        conditional: split.conditional,
+        conditionSpec: split.condition,
         isPin: Boolean(actionMatch[1]),
+        metadataOnly: false,
         type: actionType,
-        fields: parseFields(actionMatch[3] || ''),
+        fields,
         raw: trimmed,
     };
 }
@@ -224,6 +343,17 @@ function parseReplayNumberOption(value, defaultValue) {
     return parsed;
 }
 
+function parseReplayIntegerOption(value, defaultValue = null) {
+    if (value === undefined || value === null || value === '') {
+        return defaultValue;
+    }
+    const parsed = Number.parseInt(extractOptionValue(value), 10);
+    if (!Number.isInteger(parsed)) {
+        throw new Error(`Invalid integer replay option "${value}".`);
+    }
+    return parsed;
+}
+
 function rotateCoordOffset(coord, rotation = 0) {
     if (!coord) {
         return null;
@@ -331,7 +461,15 @@ function getTemplateField(fields, fieldName) {
 }
 
 function formatRelocatableActionLine(record, pinRecord, { pin = false } = {}) {
-    const parts = [pin ? `ACTION PIN ${record.type}` : `ACTION ${record.type}`];
+    const actionPrefix = `${record.conditional ? 'CONDITIONAL ' : ''}ACTION`;
+    const parts = [pin ? `${actionPrefix} PIN ${record.type}` : `${actionPrefix} ${record.type}`];
+
+    for (const fieldName of OPTIONAL_TEMPLATE_OUTPUT_FIELDS) {
+        const value = getTemplateField(record.fields, fieldName);
+        if (value !== 'unknown') {
+            parts.push(`${fieldName}=${value}`);
+        }
+    }
 
     for (const fieldName of TEMPLATE_OUTPUT_FIELDS) {
         if (TEMPLATE_COORD_FIELDS.includes(fieldName)) {
@@ -443,7 +581,167 @@ function inferResultBlock(actionType, item) {
     return null;
 }
 
+export function getReplayVerificationMode(action = {}, preActionBlock = null) {
+    const explicit = String(action.verificationMode || action.verification_mode || '').trim().toLowerCase();
+    if (['block_removed', 'exact_block', 'fluid_effect', 'bucket_pickup', 'effect_observed'].includes(explicit)) {
+        return explicit;
+    }
+
+    if (action.type === 'break_block') {
+        const previous = String(preActionBlock || action.previousBlock || '').trim().toLowerCase();
+        const hasUsablePrevious = previous && !['unknown', 'missing', 'air', 'cave_air', 'void_air'].includes(previous);
+        const recorded = String(action.resultBlock || '').trim().toLowerCase();
+        return hasUsablePrevious || !recorded || recorded === 'unknown' ? 'block_removed' : 'exact_block';
+    }
+    if (action.type === 'place_block') return 'exact_block';
+    if (action.type === 'place_fluid') return 'fluid_effect';
+    if (action.type === 'use_bucket') return 'bucket_pickup';
+    if (action.type === 'use_item_on_block') return 'effect_observed';
+    return 'exact_block';
+}
+
+export function verifyReplayPostcondition({
+    action = {},
+    preActionBlock = null,
+    observedBlock = null,
+    heldBefore = null,
+    heldAfter = null,
+} = {}) {
+    const blockName = (value) => {
+        if (value && typeof value === 'object') return String(value.name || 'missing').toLowerCase();
+        return String(value || 'missing').toLowerCase();
+    };
+    const itemName = (value) => String(value || 'unknown').toLowerCase();
+    const isAir = (value) => ['air', 'cave_air', 'void_air'].includes(value);
+    const recordedResult = blockName(action.resultBlock || 'unknown');
+    const recordedPrevious = blockName(action.previousBlock || 'unknown');
+    const actualPrevious = blockName(preActionBlock || recordedPrevious);
+    const observed = blockName(observedBlock);
+    const beforeItem = itemName(heldBefore);
+    const afterItem = itemName(heldAfter);
+    const mode = getReplayVerificationMode(action, actualPrevious);
+    const exactMatches = recordedResult === 'air'
+        ? isAir(observed)
+        : recordedResult !== 'unknown' && recordedResult !== 'missing' && observed === recordedResult;
+
+    if (mode === 'block_removed') {
+        if (!actualPrevious || ['unknown', 'missing'].includes(actualPrevious) || isAir(actualPrevious)) {
+            const success = exactMatches;
+            return {
+                mode: success ? 'exact_block' : mode,
+                success,
+                previous: actualPrevious,
+                observed,
+                recordedResult,
+                reason: success ? 'legacy_exact_result_matched' : 'target_block_state_unknown',
+            };
+        }
+        const success = observed !== actualPrevious;
+        return {
+            mode,
+            success,
+            previous: actualPrevious,
+            observed,
+            recordedResult,
+            reason: success ? 'target_block_removed' : 'target_block_not_removed',
+        };
+    }
+
+    if (mode === 'fluid_effect') {
+        const intendedFluid = action.targetFluid || (action.item === 'water_bucket' ? 'water' : action.item === 'lava_bucket' ? 'lava' : null);
+        const intendedAppeared = Boolean(intendedFluid && observed === intendedFluid);
+        const itemConsumed = beforeItem !== 'unknown' && afterItem !== 'unknown' && beforeItem !== afterItem;
+        const worldChanged = observed !== actualPrevious;
+        const success = intendedAppeared || exactMatches || (itemConsumed && worldChanged);
+        return {
+            mode,
+            success,
+            previous: actualPrevious,
+            observed,
+            recordedResult,
+            reason: success
+                ? (intendedAppeared || exactMatches ? 'intended_fluid_effect_observed' : 'fluid_item_consumed_and_world_changed')
+                : 'intended_fluid_effect_not_observed',
+        };
+    }
+
+    if (mode === 'bucket_pickup') {
+        const fluid = action.targetFluid || (actualPrevious === 'water' || actualPrevious === 'lava' ? actualPrevious : null);
+        const expectedFilledItem = fluid ? `${fluid}_bucket` : null;
+        const heldKnown = afterItem !== 'unknown' && afterItem !== 'missing';
+        const heldSuccess = expectedFilledItem
+            ? afterItem === expectedFilledItem
+            : heldKnown && afterItem.endsWith('_bucket') && afterItem !== 'bucket';
+        const success = heldSuccess || (!heldKnown && exactMatches);
+        return {
+            mode,
+            success,
+            previous: actualPrevious,
+            observed,
+            recordedResult,
+            reason: success
+                ? (heldSuccess ? 'filled_bucket_observed' : 'legacy_bucket_world_result_matched')
+                : 'bucket_not_filled',
+        };
+    }
+
+    if (mode === 'effect_observed') {
+        const itemChanged = beforeItem !== 'unknown' && afterItem !== 'unknown' && beforeItem !== afterItem;
+        const success = exactMatches || observed !== actualPrevious || itemChanged;
+        return {
+            mode,
+            success,
+            previous: actualPrevious,
+            observed,
+            recordedResult,
+            reason: success ? 'interaction_effect_observed' : 'interaction_effect_not_observed',
+        };
+    }
+
+    return {
+        mode: 'exact_block',
+        success: exactMatches,
+        previous: actualPrevious,
+        observed,
+        recordedResult,
+        reason: exactMatches ? 'exact_block_matched' : 'exact_block_mismatch',
+    };
+}
+
+export function classifyBlockPlacementTrace({
+    expectedBlock,
+    initialTarget,
+    finalTarget,
+    targetTransitions = [],
+    initialNearby = {},
+    finalNearby = {},
+} = {}) {
+    const observed = [initialTarget, ...targetTransitions, finalTarget].filter(Boolean);
+    const expectedWasObserved = observed.includes(expectedBlock);
+    const newlyExpectedNearby = Object.keys(finalNearby)
+        .filter(coord => finalNearby[coord] === expectedBlock && initialNearby[coord] !== expectedBlock)
+        .sort();
+
+    if (initialTarget === expectedBlock) {
+        return { outcome: 'precondition_already_satisfied', expectedWasObserved, newlyExpectedNearby };
+    }
+    if (finalTarget === expectedBlock) {
+        return { outcome: 'stable_success', expectedWasObserved, newlyExpectedNearby };
+    }
+    if (expectedWasObserved) {
+        return { outcome: 'server_rollback_or_overwrite', expectedWasObserved, newlyExpectedNearby };
+    }
+    if (newlyExpectedNearby.length > 0) {
+        return { outcome: 'placed_at_different_coordinate', expectedWasObserved, newlyExpectedNearby };
+    }
+    return { outcome: 'expected_block_never_observed', expectedWasObserved, newlyExpectedNearby };
+}
+
 function absolutizeRecord(record, runtimePin, { isRuntimePin = false, rotation = 0 } = {}) {
+    if (record.metadataOnly) {
+        return null;
+    }
+
     const absoluteFields = {};
     for (const fieldName of TEMPLATE_COORD_FIELDS) {
         const rawValue = getTemplateField(record.fields, fieldName);
@@ -458,8 +756,16 @@ function absolutizeRecord(record, runtimePin, { isRuntimePin = false, rotation =
         }
 
         const relativeCoord = parseTemplateCoord(rawValue, fieldName, { relative: true });
-        absoluteFields[fieldName] = addCoords(runtimePin[fieldName], rotateCoordOffset(relativeCoord, rotation));
+        const baseCoord = runtimePin[fieldName] || runtimePin.result_coord;
+        absoluteFields[fieldName] = addCoords(baseCoord, rotateCoordOffset(relativeCoord, rotation));
     }
+
+    const relativeConditionCoord = record.conditionSpec?.coordText
+        ? parseTemplateCoord(record.conditionSpec.coordText, 'condition_coord', { relative: true })
+        : null;
+    const conditionCoord = relativeConditionCoord
+        ? addCoords(runtimePin.result_coord, rotateCoordOffset(relativeConditionCoord, rotation))
+        : null;
 
     const item = getTemplateField(record.fields, 'item');
     const previousBlock = getTemplateField(record.fields, 'previous_block');
@@ -469,8 +775,31 @@ function absolutizeRecord(record, runtimePin, { isRuntimePin = false, rotation =
         : inferResultBlock(record.type, item);
     const yaw = parseNumber(getTemplateField(record.fields, 'yaw'));
     const action = {
+        conditional: Boolean(record.conditional),
+        condition: getTemplateField(record.fields, 'condition') === 'unknown'
+            ? (record.conditional ? 'if_not_air' : null)
+            : getTemplateField(record.fields, 'condition'),
+        conditionType: record.conditionSpec?.type || null,
+        conditionCoord,
+        conditionValue: record.conditionSpec?.value || null,
+        conditionNegated: Boolean(record.conditionSpec?.negated),
         type: record.type,
         item,
+        withTool: getTemplateField(record.fields, 'with_tool') === 'unknown'
+            ? null
+            : unquoteField(getTemplateField(record.fields, 'with_tool')),
+        command: getTemplateField(record.fields, 'command') === 'unknown'
+            ? null
+            : unquoteField(getTemplateField(record.fields, 'command')),
+        jumpLine: parseInteger(getTemplateField(record.fields, 'line')),
+        fromCoord: absoluteFields.from_coord,
+        toCoord: absoluteFields.to_coord,
+        targetFluid: getTemplateField(record.fields, 'target_fluid') === 'unknown'
+            ? null
+            : getTemplateField(record.fields, 'target_fluid'),
+        verificationMode: getTemplateField(record.fields, 'verification_mode') === 'unknown'
+            ? null
+            : getTemplateField(record.fields, 'verification_mode'),
         previousBlock: previousBlock === 'unknown' ? null : previousBlock,
         resultBlock,
         resultCoord: absoluteFields.result_coord,
@@ -488,13 +817,27 @@ function absolutizeRecord(record, runtimePin, { isRuntimePin = false, rotation =
         raw: record.raw,
     };
 
-    if (
-        !action.resultCoord
-        || !action.clickedBlock
-        || !action.playerPos
-        || action.yaw === null
-        || action.pitch === null
-    ) {
+    const fullSpatialAction = ['place_block', 'place_fluid', 'use_bucket', 'use_item_on_block'].includes(action.type);
+    const completeSpatialFields = Boolean(
+        action.resultCoord
+        && action.clickedBlock
+        && action.playerPos
+        && action.yaw !== null
+        && action.pitch !== null
+    );
+    if (fullSpatialAction && !completeSpatialFields) {
+        return null;
+    }
+    if (action.type === 'break_block' && !action.resultCoord) {
+        return null;
+    }
+    if (action.type === 'move' && !action.toCoord) {
+        return null;
+    }
+    if (action.type === 'jump_to' && (!Number.isInteger(action.jumpLine) || action.jumpLine < 1)) {
+        return null;
+    }
+    if (action.type === 'run_command' && !action.command) {
         return null;
     }
 
@@ -515,25 +858,55 @@ function formatActionNumber(value, digits = 3) {
     return Number(value).toFixed(digits);
 }
 
+function formatIfPrefix(action) {
+    if (!action.conditional || !action.conditionType) {
+        return action.conditional ? 'CONDITIONAL ' : '';
+    }
+    if (action.conditionType === 'block') {
+        return `IF coord=${formatIntCoord(action.conditionCoord)} ${action.conditionNegated ? "isn't" : 'is'} block=${formatActionLogValue(action.conditionValue)} `;
+    }
+    if (action.conditionType === 'item') {
+        return `IF player ${action.conditionNegated ? "doesn't have" : 'has'} item=${formatActionLogValue(action.conditionValue)} `;
+    }
+    return 'CONDITIONAL ';
+}
+
 function formatNormalActionLine(action) {
+    const head = `${formatIfPrefix(action)}ACTION ${action.type}`;
+    if (action.type === 'run_command') {
+        return `${head} command=${formatActionLogValue(action.command)}`;
+    }
+    if (action.type === 'jump_to') {
+        return `${head} line=${formatActionLogValue(action.jumpLine)}`;
+    }
+    if (action.type === 'move') {
+        return [
+            head,
+            action.fromCoord ? `from_coord=${formatIntCoord(action.fromCoord)}` : null,
+            `to_coord=${formatIntCoord(action.toCoord)}`,
+        ].filter(Boolean).join(' ');
+    }
+
     return [
-        `ACTION ${action.type}`,
+        head,
+        action.conditional && !action.conditionType && action.condition
+            ? `condition=${formatActionLogValue(action.condition)}`
+            : null,
+        action.targetFluid ? `target_fluid=${formatActionLogValue(action.targetFluid)}` : null,
+        action.withTool ? `with_tool=${formatActionLogValue(action.withTool)}` : null,
+        action.verificationMode ? `verification_mode=${formatActionLogValue(action.verificationMode)}` : null,
         `item=${formatActionLogValue(action.item)}`,
         `previous_block=${formatActionLogValue(action.previousBlock)}`,
         `result_block=${formatActionLogValue(action.resultBlock)}`,
         `result_coord=${formatIntCoord(action.resultCoord)}`,
-        `clicked_block=${formatIntCoord(action.clickedBlock)}`,
+        `clicked_block=${formatIntCoord(action.clickedBlock || action.resultCoord)}`,
         `clicked_face=${formatActionLogValue(action.clickedFace)}`,
-        `player_pos=${formatFloatCoord(action.playerPos)}`,
-        `yaw=${formatActionNumber(action.yaw, 3)}`,
-        `pitch=${formatActionNumber(action.pitch, 3)}`,
-        `sneaking=${action.sneaking === null || action.sneaking === undefined ? 'unknown' : String(Boolean(action.sneaking))}`,
-        `standing_on=${formatIntCoord(action.standingOn)}`,
-        `standing_on_block=${formatActionLogValue(action.standingOnBlock)}`,
-        `hand=${formatActionLogValue(action.hand)}`,
-        `tick=${formatActionLogValue(action.tick)}`,
-        `timestamp=${formatActionLogValue(action.timestamp)}`,
-    ].join(' ');
+        action.playerPos ? `player_pos=${formatFloatCoord(action.playerPos)}` : null,
+        action.yaw !== null ? `yaw=${formatActionNumber(action.yaw, 3)}` : null,
+        action.pitch !== null ? `pitch=${formatActionNumber(action.pitch, 3)}` : null,
+        action.sneaking === null || action.sneaking === undefined ? null : `sneaking=${String(Boolean(action.sneaking))}`,
+        action.standingOn ? `standing_on=${formatIntCoord(action.standingOn)}` : null,
+    ].filter(Boolean).join(' ');
 }
 
 function formatDebugCoord(coord, fieldName) {
@@ -642,38 +1015,65 @@ export function rotatifyRelativeActionLog(logContent, overrides = {}) {
 
 export function parseStructuredActionLine(line) {
     const trimmed = String(line ?? '').trim();
-    if (!trimmed) {
+    const record = parseActionParts(trimmed);
+    if (!record || record.metadataOnly || !ACTION_TYPES.has(record.type)) {
         return null;
     }
 
-    const actionMatch = trimmed.match(/^ACTION\s+(\S+)(?:\s+(.*))?$/);
-    if (!actionMatch) {
-        return null;
-    }
-
-    const actionType = actionMatch[1];
-    if (!ACTION_TYPES.has(actionType)) {
-        return null;
-    }
-
-    const fields = parseFields(actionMatch[2] || '');
-    if (ESSENTIAL_FIELDS.some((field) => !fields[field])) {
-        return null;
-    }
+    const fields = record.fields;
+    const actionType = record.type;
+    const conditional = Boolean(record.conditional);
 
     const resultCoord = parseCoord(fields.result_coord);
-    const clickedBlock = parseCoord(fields.clicked_block);
+    const clickedBlock = parseCoord(fields.clicked_block) || resultCoord;
     const playerPos = parseCoord(fields.player_pos, { floats: true });
     const yaw = parseNumber(fields.yaw);
     const pitch = parseNumber(fields.pitch);
+    const conditionCoord = record.conditionSpec?.coordText
+        ? parseCoord(record.conditionSpec.coordText)
+        : null;
 
-    if (!resultCoord || !clickedBlock || !playerPos || yaw === null || pitch === null) {
+    if (['place_block', 'place_fluid', 'use_bucket', 'use_item_on_block'].includes(actionType)) {
+        if (ESSENTIAL_FIELDS.some((field) => !fields[field])) {
+            return null;
+        }
+        if (!resultCoord || !clickedBlock || !playerPos || yaw === null || pitch === null) {
+            return null;
+        }
+    }
+    if (actionType === 'break_block' && !resultCoord) {
+        return null;
+    }
+    const fromCoord = parseCoord(fields.from_coord);
+    const toCoord = parseCoord(fields.to_coord);
+    if (actionType === 'move' && !toCoord) {
+        return null;
+    }
+    const jumpLine = parseInteger(fields.line);
+    if (actionType === 'jump_to' && (!Number.isInteger(jumpLine) || jumpLine < 1)) {
+        return null;
+    }
+    const command = fields.command ? unquoteField(fields.command) : null;
+    if (actionType === 'run_command' && !command) {
         return null;
     }
 
     return {
+        conditional,
+        condition: fields.condition || (conditional ? 'if_not_air' : null),
+        conditionType: record.conditionSpec?.type || null,
+        conditionCoord,
+        conditionValue: record.conditionSpec?.value || null,
+        conditionNegated: Boolean(record.conditionSpec?.negated),
         type: actionType,
-        item: fields.item,
+        item: fields.item || null,
+        withTool: fields.with_tool ? unquoteField(fields.with_tool) : null,
+        command,
+        jumpLine,
+        fromCoord,
+        toCoord,
+        targetFluid: fields.target_fluid || null,
+        verificationMode: fields.verification_mode || null,
         previousBlock: fields.previous_block || null,
         resultBlock: fields.result_block || null,
         resultCoord,
@@ -714,8 +1114,21 @@ function fmtString(value) {
 
 function sanitizeActionForCode(action) {
     return {
+        conditional: Boolean(action.conditional),
+        condition: action.condition || null,
+        conditionType: action.conditionType || null,
+        conditionCoord: action.conditionCoord || null,
+        conditionValue: action.conditionValue || null,
+        conditionNegated: Boolean(action.conditionNegated),
         type: action.type,
         item: action.item,
+        withTool: action.withTool || null,
+        command: action.command || null,
+        jumpLine: Number.isInteger(action.jumpLine) ? action.jumpLine : null,
+        fromCoord: action.fromCoord || null,
+        toCoord: action.toCoord || null,
+        targetFluid: action.targetFluid || null,
+        verificationMode: action.verificationMode || null,
         previousBlock: action.previousBlock,
         resultBlock: action.resultBlock,
         resultCoord: action.resultCoord,
@@ -750,7 +1163,12 @@ export function generateReplayCode(actions, label = '', options = {}) {
         debugIndex: Number.isInteger(options.debugIndex) ? options.debugIndex : null,
         activeDebug: parseReplayBooleanOption(options.activeDebug, false),
         failStop: parseReplayBooleanOption(options.failStop ?? options.fail_stop, false),
+        startIndex: Math.max(0, parseReplayIntegerOption(options.startIndex ?? options.start_index, 0)),
+        endIndex: parseReplayIntegerOption(options.endIndex ?? options.end_index, null),
     };
+    if (replayOptions.endIndex !== null) {
+        replayOptions.endIndex = Math.max(replayOptions.startIndex, replayOptions.endIndex);
+    }
     const lines = [];
 
     if (label) {
@@ -787,6 +1205,10 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('};');
     lines.push('');
     lines.push('const AIR_NAMES = new Set(["air", "cave_air", "void_air"]);');
+    lines.push('');
+    lines.push('const LIQUID_NAMES = new Set(["water", "lava"]);');
+    lines.push('');
+    lines.push('const SOURCE_FLUID_NAMES = new Set(["water", "lava"]);');
     lines.push('');
     lines.push('function coordText(coord) {');
     lines.push('    if (!coord) return "unknown";');
@@ -833,6 +1255,30 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    return bot.blockAt(new Vec3(coord.x, coord.y, coord.z));');
     lines.push('}');
     lines.push('');
+    lines.push('function isSolidReplayBlock(block) {');
+    lines.push('    if (!block || AIR_NAMES.has(block.name) || LIQUID_NAMES.has(block.name)) return false;');
+    lines.push('    if (block.boundingBox) return block.boundingBox !== "empty";');
+    lines.push('    return true;');
+    lines.push('}');
+    lines.push('');
+    lines.push('function blockPositionCoord(block) {');
+    lines.push('    if (!block?.position) return null;');
+    lines.push('    return { x: Math.floor(block.position.x), y: Math.floor(block.position.y), z: Math.floor(block.position.z) };');
+    lines.push('}');
+    lines.push('');
+    lines.push('function blockLevel(block) {');
+    lines.push('    const props = typeof block?.getProperties === "function" ? block.getProperties() : null;');
+    lines.push('    if (typeof props?.level === "number") return props.level;');
+    lines.push('    if (typeof block?.metadata === "number") return block.metadata;');
+    lines.push('    return null;');
+    lines.push('}');
+    lines.push('');
+    lines.push('function isSourceFluidBlock(block, fluidName) {');
+    lines.push('    if (!block || block.name !== fluidName || !SOURCE_FLUID_NAMES.has(fluidName)) return false;');
+    lines.push('    const level = blockLevel(block);');
+    lines.push('    return level === null || level === 0;');
+    lines.push('}');
+    lines.push('');
     lines.push('function sameCoord(a, b) {');
     lines.push('    return !!a && !!b && a.x === b.x && a.y === b.y && a.z === b.z;');
     lines.push('}');
@@ -844,6 +1290,11 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('');
     lines.push('function heldItemName() {');
     lines.push('    return bot.heldItem?.name || "none";');
+    lines.push('}');
+    lines.push('');
+    lines.push('function inventoryCount(itemName) {');
+    lines.push('    if (!itemName || !bot.inventory?.items) return 0;');
+    lines.push('    return bot.inventory.items().reduce((count, item) => count + (item?.name === itemName ? (item.count || 0) : 0), 0);');
     lines.push('}');
     lines.push('');
     lines.push('function distanceBetween(a, b) {');
@@ -898,6 +1349,19 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    return `${block.name} at ${coordText(block.position)}${metadata}${level}`;');
     lines.push('}');
     lines.push('');
+    lines.push('function findNearestSourceFluidBlock(fluidName, preferredCoord = null, range = 64) {');
+    lines.push('    const origin = preferredCoord || blockPositionCoord({ position: bot.entity?.position }) || { x: 0, y: 0, z: 0 };');
+    lines.push('    const positions = bot.findBlocks?.({');
+    lines.push('        matching: (block) => isSourceFluidBlock(block, fluidName),');
+    lines.push('        maxDistance: range,');
+    lines.push('        count: 96,');
+    lines.push('    }) || [];');
+    lines.push('    return positions');
+    lines.push('        .map((position) => blockAtCoord(position))');
+    lines.push('        .filter((block) => isSourceFluidBlock(block, fluidName))');
+    lines.push('        .sort((left, right) => distanceBetween(blockPositionCoord(left), origin) - distanceBetween(blockPositionCoord(right), origin))[0] || null;');
+    lines.push('}');
+    lines.push('');
     lines.push('function faceVectorForAction(action) {');
     lines.push('    return FACE_VECTORS[action.clickedFace] || null;');
     lines.push('}');
@@ -937,10 +1401,6 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        `pitch=${floatText(record.pitch, 3)}`,');
     lines.push('        `sneaking=${record.sneaking === null || record.sneaking === undefined ? "unknown" : String(Boolean(record.sneaking))}`,');
     lines.push('        `standing_on=${coordText(record.standingOn)}`,');
-    lines.push('        `standing_on_block=${actionLogValue(record.standingOnBlock)}`,');
-    lines.push('        `hand=${actionLogValue(record.hand)}`,');
-    lines.push('        `tick=${actionLogValue(record.tick)}`,');
-    lines.push('        `timestamp=${actionLogValue(record.timestamp)}`,');
     lines.push('    ].join(" ");');
     lines.push('}');
     lines.push('');
@@ -999,7 +1459,9 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('');
     lines.push('function formatActionForDebug(action) {');
     lines.push('    return [');
-    lines.push('        `ACTION ${action.type}`,');
+    lines.push('        `${action.conditional ? "CONDITIONAL ACTION" : "ACTION"} ${action.type}`,');
+    lines.push('        action.condition ? `condition=${actionLogValue(action.condition)}` : null,');
+    lines.push('        action.targetFluid ? `target_fluid=${actionLogValue(action.targetFluid)}` : null,');
     lines.push('        `item=${actionLogValue(action.item)}`,');
     lines.push('        `result_block=${actionLogValue(action.resultBlock)}`,');
     lines.push('        `result_coord=${coordText(action.resultCoord)}`,');
@@ -1008,14 +1470,104 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        `player_pos=${fixedCoordText(action.playerPos, 6)}`,');
     lines.push('        `yaw=${floatText(action.yaw, 3)}`,');
     lines.push('        `pitch=${floatText(action.pitch, 3)}`,');
-    lines.push('    ].join(" ");');
+    lines.push('    ].filter(Boolean).join(" ");');
     lines.push('}');
     lines.push('');
     lines.push('function expectedKnown(action) {');
     lines.push('    return Boolean(action.resultBlock && action.resultBlock !== "unknown");');
     lines.push('}');
     lines.push('');
+    lines.push(getReplayVerificationMode.toString());
+    lines.push('');
+    lines.push(verifyReplayPostcondition.toString());
+    lines.push('');
+    lines.push(classifyBlockPlacementTrace.toString());
+    lines.push('');
+    lines.push('function logReplayVerification(action, index, verification) {');
+    lines.push('    const fields = [');
+    lines.push('        "[REPLAY_VERIFY]",');
+    lines.push('        `index=${index}`,');
+    lines.push('        `action=${action.type}`,');
+    lines.push('        `mode=${verification.mode}`,');
+    lines.push('        `coord=${coordText(action.resultCoord)}`,');
+    lines.push('        `previous=${verification.previous}`,');
+    lines.push('        `recorded_result=${verification.recordedResult}`,');
+    lines.push('        `observed=${verification.observed}`,');
+    lines.push('        `resolution_source=${verification.resolutionSource || "unknown"}`,');
+    lines.push('        `latency_ms=${Number.isFinite(verification.verificationLatencyMs) ? verification.verificationLatencyMs : "unknown"}`,');
+    lines.push('        `result=${verification.success ? "success" : "failure"}`,');
+    lines.push('        verification.success ? null : `reason=${verification.reason}`,');
+    lines.push('    ].filter(Boolean);');
+    lines.push('    log(bot, fields.join(" "));');
+    lines.push('}');
+    lines.push('');
+    lines.push('function removeReplayListener(eventName, listener) {');
+    lines.push('    if (typeof bot.off === "function") bot.off(eventName, listener);');
+    lines.push('    else if (typeof bot.removeListener === "function") bot.removeListener(eventName, listener);');
+    lines.push('}');
+    lines.push('');
+    lines.push('async function waitForReplayVerification(action, index, { preActionBlock, heldBefore = null, timeoutMs = 2000 } = {}) {');
+    lines.push('    const verificationStartedAt = Date.now();');
+    lines.push('    const snapshot = () => verifyReplayPostcondition({');
+    lines.push('        action,');
+    lines.push('        preActionBlock,');
+    lines.push('        observedBlock: blockAtCoord(action.resultCoord)?.name || "missing",');
+    lines.push('        heldBefore,');
+    lines.push('        heldAfter: heldItemName(),');
+    lines.push('    });');
+    lines.push('    const resolved = (verification, resolutionSource) => ({');
+    lines.push('        ...verification,');
+    lines.push('        resolutionSource,');
+    lines.push('        verificationLatencyMs: Date.now() - verificationStartedAt,');
+    lines.push('    });');
+    lines.push('    const immediate = snapshot();');
+    lines.push('    if (immediate.success) return resolved(immediate, "immediate");');
+    lines.push('    if (typeof bot.on !== "function" || timeoutMs <= 0) return resolved(immediate, "immediate_no_wait");');
+    lines.push('    let resolveUpdate = null;');
+    lines.push('    const updatePromise = new Promise((resolve) => { resolveUpdate = resolve; });');
+    lines.push('    const resolveIfVerified = (resolutionSource) => {');
+    lines.push('        const verification = snapshot();');
+    lines.push('        if (verification.success) resolveUpdate(resolved(verification, resolutionSource));');
+    lines.push('    };');
+    lines.push('    const onBlockUpdate = (oldBlock, newBlock) => {');
+    lines.push('        const changedCoord = newBlock?.position || oldBlock?.position || null;');
+    lines.push('        if (!sameCoord(changedCoord, action.resultCoord)) return;');
+    lines.push('        resolveIfVerified("blockUpdate");');
+    lines.push('    };');
+    lines.push('    const inventoryEvent = "heldItemChanged";');
+    lines.push('    const onInventoryUpdate = () => resolveIfVerified("heldItemChanged");');
+    lines.push('    const cleanup = () => {');
+    lines.push('        removeReplayListener("blockUpdate", onBlockUpdate);');
+    lines.push('        removeReplayListener(inventoryEvent, onInventoryUpdate);');
+    lines.push('    };');
+    lines.push('    bot.on("blockUpdate", onBlockUpdate);');
+    lines.push('    bot.on(inventoryEvent, onInventoryUpdate);');
+    lines.push('    const afterSubscribe = snapshot();');
+    lines.push('    if (afterSubscribe.success) {');
+    lines.push('        cleanup();');
+    lines.push('        return resolved(afterSubscribe, "after_subscribe");');
+    lines.push('    }');
+    lines.push('    log(bot, `[REPLAY_VERIFY] index=${index} awaiting matching block/inventory update; failure deadline=${timeoutMs}ms`);');
+    lines.push('    try {');
+    lines.push('        const outcome = await Promise.race([');
+    lines.push('            updatePromise.then((verification) => ({ matched: true, verification })),');
+    lines.push('            skills.wait(bot, timeoutMs).then(() => ({ matched: false, verification: null })),');
+    lines.push('        ]);');
+    lines.push('        if (outcome.matched) return outcome.verification;');
+    lines.push('        log(bot, `[REPLAY_VERIFY] index=${index} deadline reached; yielding 100ms for queued network events before final failure check`);');
+    lines.push('        return await Promise.race([');
+    lines.push('            updatePromise,');
+    lines.push('            skills.wait(bot, 100).then(() => resolved(snapshot(), "deadline_final")),');
+    lines.push('        ]);');
+    lines.push('    } finally {');
+    lines.push('        cleanup();');
+    lines.push('    }');
+    lines.push('}');
+    lines.push('');
     lines.push('function actionFailureReason(action, fallback = "action reported failure") {');
+    lines.push('    if (action.replayVerification && !action.replayVerification.success) {');
+    lines.push('        return action.replayVerification.reason || fallback;');
+    lines.push('    }');
     lines.push('    const actual = blockAtCoord(action.resultCoord)?.name || "missing";');
     lines.push('    if (expectedKnown(action) && actual !== action.resultBlock) {');
     lines.push('        return `expected ${action.resultBlock}, got ${actual}`;');
@@ -1033,7 +1585,10 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('');
     lines.push('function appendReplayAbortLine(result) {');
     lines.push('    const reason = String(result?.reason || "unknown").replace(/\\s+/g, "_");');
-    lines.push('    const line = `REPLAY_ABORT index=${result?.index ?? "unknown"} reason=${reason}`;');
+    lines.push('    const replayLine = Number.isInteger(result?.index) ? result.index + 1 : "unknown";');
+    lines.push('    const action = result?.action || {};');
+    lines.push('    const verification = action.replayVerification || {};');
+    lines.push('    const line = [`REPLAY_ABORT index=${result?.index ?? "unknown"}`, `line=${replayLine}`, `action=${action.type || "unknown"}`, `verification=${verification.mode || "unknown"}`, `previous=${verification.previous || action.previousBlock || "unknown"}`, `observed=${verification.observed || blockAtCoord(action.resultCoord)?.name || "missing"}`, `reason=${reason}`].join(" ");');
     lines.push('    skills.appendReplayActionLog(bot, REPLAY_COMPARE_LOG_PATH, line);');
     lines.push('}');
     lines.push('');
@@ -1041,7 +1596,9 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    const action = result.action || {};');
     lines.push('    const actual = blockAtCoord(action.resultCoord)?.name || "missing";');
     lines.push('    log(bot, `[REPLAY_ABORT] index=${result.index}`);');
+    lines.push('    log(bot, `[REPLAY_ABORT] line=${Number.isInteger(result.index) ? result.index + 1 : "unknown"}`);');
     lines.push('    log(bot, `[REPLAY_ABORT] type=${action.type || "unknown"}`);');
+    lines.push('    log(bot, `[REPLAY_ABORT] verification=${action.replayVerification?.mode || "unknown"}`);');
     lines.push('    log(bot, `[REPLAY_ABORT] item=${action.item || "unknown"}`);');
     lines.push('    log(bot, `[REPLAY_ABORT] result_coord=${coordText(action.resultCoord)}`);');
     lines.push('    log(bot, `[REPLAY_ABORT] clicked_block=${coordText(action.clickedBlock)}`);');
@@ -1057,7 +1614,9 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('function appendPlayerIntentLine(action, index) {');
     lines.push('    const line = [');
     lines.push('        `PLAYER index=${index}`,');
-    lines.push('        `ACTION ${action.type}`,');
+    lines.push('        `${action.conditional ? "CONDITIONAL ACTION" : "ACTION"} ${action.type}`,');
+    lines.push('        action.condition ? `condition=${actionLogValue(action.condition)}` : null,');
+    lines.push('        action.targetFluid ? `target_fluid=${actionLogValue(action.targetFluid)}` : null,');
     lines.push('        `item=${actionLogValue(action.item)}`,');
     lines.push('        `previous_block=${actionLogValue(action.previousBlock)}`,');
     lines.push('        `result_block=${actionLogValue(action.resultBlock)}`,');
@@ -1069,12 +1628,43 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        `pitch=${floatText(action.pitch, 3)}`,');
     lines.push('        `sneaking=${action.sneaking === null || action.sneaking === undefined ? "unknown" : String(Boolean(action.sneaking))}`,');
     lines.push('        `standing_on=${coordText(action.standingOn)}`,');
-    lines.push('        `standing_on_block=${actionLogValue(action.standingOnBlock)}`,');
-    lines.push('        `hand=${actionLogValue(action.hand)}`,');
-    lines.push('        `tick=${actionLogValue(action.tick)}`,');
-    lines.push('        `timestamp=${actionLogValue(action.timestamp)}`,');
-    lines.push('    ].join(" ");');
+    lines.push('    ].filter(Boolean).join(" ");');
     lines.push('    skills.appendReplayActionLog(bot, REPLAY_COMPARE_LOG_PATH, line);');
+    lines.push('}');
+    lines.push('');
+    lines.push('function evaluateConditionalAction(action, index) {');
+    lines.push('    if (!action.conditional) return { skip: false, reason: "unconditional" };');
+    lines.push('    if (action.conditionType === "block") {');
+    lines.push('        const actual = blockAtCoord(action.conditionCoord)?.name || "missing";');
+    lines.push('        const equals = action.conditionValue === "air" ? AIR_NAMES.has(actual) : actual === action.conditionValue;');
+    lines.push('        const met = action.conditionNegated ? !equals : equals;');
+    lines.push('        const reason = `IF coord=${coordText(action.conditionCoord)} ${action.conditionNegated ? "is not" : "is"} block=${action.conditionValue}; actual=${actual}`;');
+    lines.push('        log(bot, `[CONDITIONAL] index=${index} ${reason}; ${met ? "executing" : "skipping"} ${action.type}`);');
+    lines.push('        return { skip: !met, reason: `${reason}; condition ${met ? "met" : "not met"}` };');
+    lines.push('    }');
+    lines.push('    if (action.conditionType === "item") {');
+    lines.push('        const count = inventoryCount(action.conditionValue);');
+    lines.push('        const hasItem = count > 0;');
+    lines.push('        const met = action.conditionNegated ? !hasItem : hasItem;');
+    lines.push('        const reason = `IF player ${action.conditionNegated ? "does not have" : "has"} item=${action.conditionValue}; count=${count}`;');
+    lines.push('        log(bot, `[CONDITIONAL] index=${index} ${reason}; ${met ? "executing" : "skipping"} ${action.type}`);');
+    lines.push('        return { skip: !met, reason: `${reason}; condition ${met ? "met" : "not met"}` };');
+    lines.push('    }');
+    lines.push('    const condition = action.condition || "if_not_air";');
+    lines.push('    const targetCoord = action.resultCoord || action.clickedBlock;');
+    lines.push('    const targetBlock = blockAtCoord(targetCoord);');
+    lines.push('    const actual = targetBlock?.name || "missing";');
+    lines.push('    if (condition === "if_not_air" || condition === "not_air" || condition === "unless_air") {');
+    lines.push('        if (AIR_NAMES.has(actual)) {');
+    lines.push('            const reason = `conditional skip: ${coordText(targetCoord)} already ${actual}`;');
+    lines.push('            log(bot, `[CONDITIONAL] index=${index} ${reason}`);');
+    lines.push('            return { skip: true, reason };');
+    lines.push('        }');
+    lines.push('        log(bot, `[CONDITIONAL] index=${index} condition=${condition} target=${coordText(targetCoord)} actual=${actual}; executing ${action.type}`);');
+    lines.push('        return { skip: false, reason: `condition met: actual=${actual}` };');
+    lines.push('    }');
+    lines.push('    log(bot, `[CONDITIONAL] index=${index} unknown condition=${condition}; executing action for safety`);');
+    lines.push('    return { skip: false, reason: `unknown condition ${condition}` };');
     lines.push('}');
     lines.push('');
     lines.push('async function pause(ms) {');
@@ -1281,6 +1871,48 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    return await skills.equip(bot, action.item);');
     lines.push('}');
     lines.push('');
+    lines.push('async function useLavaOneBucketFallback(action, index, observedBlockName) {');
+    lines.push('    log(bot, `[BUCKET][Lava 1] recorded lava pickup at ${coordText(action.resultCoord)} saw ${observedBlockName}; searching nearby source lava backup`);');
+    lines.push('    const fallbackBlock = findNearestSourceFluidBlock("lava", action.resultCoord, 64);');
+    lines.push('    if (!fallbackBlock) {');
+    lines.push('        const reason = "Lava 1 fallback failed: no nearby source lava found";');
+    lines.push('        log(bot, `[BUCKET][Lava 1] ${reason}`);');
+    lines.push('        action.replayFailureReason = reason;');
+    lines.push('        return false;');
+    lines.push('    }');
+    lines.push('    const fallbackCoord = blockPositionCoord(fallbackBlock);');
+    lines.push('    log(bot, `[BUCKET][Lava 1] trying source lava at ${coordText(fallbackCoord)} from dry bucket routine`);');
+    lines.push('    const beforeHeld = heldItemName();');
+    lines.push('    let used = false;');
+    lines.push('    try {');
+    lines.push('        used = await skills.useToolOnBlock(bot, "bucket", fallbackBlock, { recordAction: false });');
+    lines.push('    } catch (error) {');
+    lines.push('        const reason = `Lava 1 fallback threw: ${error.message}`;');
+    lines.push('        log(bot, `[BUCKET][Lava 1] ${reason}`);');
+    lines.push('        action.replayFailureReason = reason;');
+    lines.push('        return false;');
+    lines.push('    }');
+    lines.push('    await pause(350);');
+    lines.push('    const heldAfter = heldItemName();');
+    lines.push('    const actualAfter = blockAtCoord(fallbackCoord)?.name || "missing";');
+    lines.push('    const success = Boolean(used && (heldAfter === "lava_bucket" || actualAfter !== "lava"));');
+    lines.push('    const reason = success');
+    lines.push('        ? `Lava 1 fallback collected lava at ${coordText(fallbackCoord)}; held ${beforeHeld}->${heldAfter}`');
+    lines.push('        : `Lava 1 fallback did not collect lava; used=${used} held=${heldAfter} block=${actualAfter}`;');
+    lines.push('    const record = captureAndyActionRecord(action, {');
+    lines.push('        clickedBlock: fallbackCoord,');
+    lines.push('        clickedFace: "up",');
+    lines.push('        previousBlock: "lava",');
+    lines.push('        resultBlock: actualAfter,');
+    lines.push('    });');
+    lines.push('    record.resultCoord = fallbackCoord;');
+    lines.push('    appendAndyActionRecord(record);');
+    lines.push('    appendCompareLine(action, record, index, success, reason);');
+    lines.push('    log(bot, `[BUCKET][Lava 1] final action result ${success ? "success" : "failure"} reason: ${reason}`);');
+    lines.push('    if (!success) action.replayFailureReason = reason;');
+    lines.push('    return success;');
+    lines.push('}');
+    lines.push('');
     lines.push('async function clickRecordedBlockFace(action, index) {');
     lines.push('    log(bot, `Clicked block: ${coordText(action.clickedBlock)}`);');
     lines.push('    log(bot, `Clicked face: ${action.clickedFace}`);');
@@ -1296,6 +1928,7 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    }');
     lines.push('    logReplayDiagnostics(action, "before place_block");');
     lines.push('    const previousBlock = blockAtCoord(action.resultCoord)?.name || "unknown";');
+    lines.push('    const heldBefore = heldItemName();');
     lines.push('    const record = captureAndyActionRecord(action, {');
     lines.push('        clickedBlock: block.position,');
     lines.push('        clickedFace: action.clickedFace,');
@@ -1314,12 +1947,14 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        } else {');
     lines.push('            await bot.activateBlock(block, faceVector);');
     lines.push('        }');
-    lines.push('        await pause(550);');
-    lines.push('        const actual = blockAtCoord(action.resultCoord)?.name || "missing";');
+    lines.push('        const verification = await waitForReplayVerification(action, index, { preActionBlock: previousBlock, heldBefore });');
+    lines.push('        action.replayVerification = verification;');
+    lines.push('        const actual = verification.observed;');
     lines.push('        record.resultBlock = actual;');
     lines.push('        appendAndyActionRecord(record);');
-    lines.push('        const success = expectedKnown(action) ? actual === action.resultBlock : true;');
-    lines.push('        appendCompareLine(action, record, index, success, success ? "success" : `expected ${action.resultBlock}, got ${actual}`);');
+    lines.push('        const success = verification.success;');
+    lines.push('        logReplayVerification(action, index, verification);');
+    lines.push('        appendCompareLine(action, record, index, success, verification.reason);');
     lines.push('        logReplayDiagnostics(action, "after place_block");');
     lines.push('        return success;');
     lines.push('    } catch (error) {');
@@ -1356,10 +1991,25 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    const beforeBlock = blockAtCoord(action.resultCoord);');
     lines.push('    const previousBlockName = beforeBlock?.name || "missing";');
     lines.push('    log(bot, `[BUCKET] previous block at result_coord: ${previousBlockName}`);');
+    lines.push('    const requestedFluid = action.targetFluid || null;');
     lines.push('    const recordedPreviousBlock = action.previousBlock || previousBlockName;');
-    lines.push('    const expectedFilledItem = recordedPreviousBlock === "water" || previousBlockName === "water"');
-    lines.push('        ? "water_bucket"');
-    lines.push('        : recordedPreviousBlock === "lava" || previousBlockName === "lava" ? "lava_bucket" : null;');
+    lines.push('    const expectedFilledItem = requestedFluid === "water" || requestedFluid === "lava"');
+    lines.push('        ? `${requestedFluid}_bucket`');
+    lines.push('        : recordedPreviousBlock === "water" || previousBlockName === "water"');
+    lines.push('            ? "water_bucket"');
+    lines.push('            : recordedPreviousBlock === "lava" || previousBlockName === "lava" ? "lava_bucket" : null;');
+    lines.push('    if (requestedFluid === "lava" && previousBlockName !== "lava") {');
+    lines.push('        const success = await useLavaOneBucketFallback(action, index, previousBlockName);');
+    lines.push('        log(bot, success ? "Replay success/failure: success" : `Replay success/failure: failure: ${action.replayFailureReason || "Lava 1 fallback failed"}`);');
+    lines.push('        return success;');
+    lines.push('    }');
+    lines.push('    if (requestedFluid === "water" && previousBlockName !== "water") {');
+    lines.push('        const reason = `expected water at result_coord before bucket pickup, got ${previousBlockName}`;');
+    lines.push('        log(bot, `[BUCKET] success/failure reason: ${reason}`);');
+    lines.push('        log(bot, `Replay success/failure: failure: ${reason}`);');
+    lines.push('        action.replayFailureReason = reason;');
+    lines.push('        return false;');
+    lines.push('    }');
     lines.push('    if (previousBlockName !== "water" && previousBlockName !== "lava") {');
     lines.push('        const reason = `expected water/lava at result_coord before bucket pickup, got ${previousBlockName}`;');
     lines.push('        log(bot, `[BUCKET] success/failure reason: ${reason}`);');
@@ -1408,6 +2058,7 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        clickedFace: action.clickedFace,');
     lines.push('        previousBlock: previousBlockName,');
     lines.push('    });');
+    lines.push('    const heldBeforeActivation = heldItemName();');
     lines.push('    try {');
     lines.push('        if (typeof bot.activateItem !== "function") throw new Error("bot.activateItem is unavailable");');
     lines.push('        log(bot, `[BUCKET] index=${index} trying Option A activateItem`);');
@@ -1426,21 +2077,18 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        return false;');
     lines.push('    }');
     lines.push('');
-    lines.push('    await pause(650);');
+    lines.push('    const verification = await waitForReplayVerification(action, index, { preActionBlock: previousBlockName, heldBefore: heldBeforeActivation });');
+    lines.push('    action.replayVerification = verification;');
     lines.push('    const heldAfterActivation = heldItemName();');
-    lines.push('    const afterBlock = blockAtCoord(action.resultCoord);');
-    lines.push('    const actual = afterBlock?.name || "missing";');
+    lines.push('    const actual = verification.observed;');
     lines.push('    log(bot, `[BUCKET] held item after activateItem: ${heldAfterActivation}`);');
     lines.push('    log(bot, `[BUCKET] result_coord after activateItem: ${actual}`);');
     lines.push('    record.resultBlock = actual;');
     lines.push('    appendAndyActionRecord(record);');
     lines.push('');
-    lines.push('    const heldSuccess = expectedFilledItem ? heldAfterActivation === expectedFilledItem : false;');
-    lines.push('    const resultSuccess = action.resultBlock ? actual === action.resultBlock : false;');
-    lines.push('    const success = heldSuccess || resultSuccess;');
-    lines.push('    const reason = success');
-    lines.push('        ? (heldSuccess ? `held item changed to ${heldAfterActivation}` : `result_coord became ${actual}`)');
-    lines.push('        : `expected held item ${expectedFilledItem || "filled_bucket"} or ${action.resultBlock} at result_coord, got held ${heldAfterActivation} and block ${actual}`;');
+    lines.push('    const success = verification.success;');
+    lines.push('    const reason = verification.reason;');
+    lines.push('    logReplayVerification(action, index, verification);');
     lines.push('    appendCompareLine(action, record, index, success, reason);');
     lines.push('    if (!success) action.replayFailureReason = reason;');
     lines.push('    log(bot, `[BUCKET] Option A result ${success ? "success" : "failure"} reason: ${reason}`);');
@@ -1596,29 +2244,22 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('            continue;');
     lines.push('        }');
     lines.push('');
-    lines.push('        await pause(650);');
-    lines.push('        const afterBlock = blockAtCoord(action.resultCoord);');
-    lines.push('        const actual = afterBlock?.name || "missing";');
+    lines.push('        const verification = await waitForReplayVerification(action, index, { preActionBlock: previousBlockName, heldBefore: action.item });');
+    lines.push('        action.replayVerification = verification;');
+    lines.push('        const actual = verification.observed;');
     lines.push('        const heldAfterActivation = heldItemName();');
     lines.push('        log(bot, `[UTILITY] result block after ${method.name}: ${actual}`);');
     lines.push('        log(bot, `[UTILITY] held item after ${method.name}: ${heldAfterActivation}`);');
     lines.push('        record.resultBlock = actual;');
     lines.push('        finalRecord = record;');
-    lines.push('        const hasExactExpected = expected && expected !== "unknown";');
-    lines.push('        const exactSuccess = hasExactExpected && actual === expected;');
-    lines.push('        const resultChanged = actual !== "missing" && previousBlockName !== "unknown" && actual !== previousBlockName;');
-    lines.push('        const consumedItem = heldAfterActivation !== action.item;');
-    lines.push('        const transformedFluidSuccess = hasExactExpected && action.type === "place_fluid" && consumedItem && resultChanged;');
-    lines.push('        const utilityEffectSuccess = !hasExactExpected && resultChanged;');
-    lines.push('        if (exactSuccess || transformedFluidSuccess || utilityEffectSuccess) {');
-    lines.push('            const reason = exactSuccess');
-    lines.push('                ? `${expected} appeared at recorded result_coord using ${method.name}`');
-    lines.push('                : `${method.name} changed result_coord from ${previousBlockName} to ${actual}${consumedItem ? ` and consumed ${action.item}` : ""}`;');
+    lines.push('        if (verification.success) {');
+    lines.push('            const reason = `${verification.reason} using ${method.name}`;');
     lines.push('            log(bot, `[UTILITY] ${method.name} result success reason: ${reason}`);');
     lines.push('            log(bot, `[UTILITY] final action result success reason: ${reason}`);');
     lines.push('            log(bot, `[UTILITY] final success/failure reason: ${reason}`);');
     lines.push('            log(bot, "Replay success/failure: success");');
     lines.push('            appendAndyActionRecord(record);');
+    lines.push('            logReplayVerification(action, index, verification);');
     lines.push('            appendCompareLine(action, record, index, true, reason);');
     lines.push('            logReplayDiagnostics(action, `after ${method.name}`);');
     lines.push('            return true;');
@@ -1628,7 +2269,7 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('                heldItemChangedWithoutResult = `held item changed from ${action.item} to ${heldAfterActivation}, but ${expected} did not appear at ${coordText(action.resultCoord)}`;');
     lines.push('            }');
     lines.push('        }');
-    lines.push('        failureReason = `server accepted ${method.name} but result remained ${actual}`;');
+    lines.push('        failureReason = `${verification.reason} after ${method.name}`;');
     lines.push('        log(bot, `[UTILITY] ${method.name} result failure reason: ${failureReason}`);');
     lines.push('    }');
     lines.push('');
@@ -1643,6 +2284,9 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        });');
     lines.push('    }');
     lines.push('    appendAndyActionRecord(finalRecord);');
+    lines.push('    const finalVerification = action.replayVerification || verifyReplayPostcondition({ action, preActionBlock: beforeBlock?.name || "unknown", observedBlock: finalRecord.resultBlock, heldBefore: action.item, heldAfter: heldItemName() });');
+    lines.push('    action.replayVerification = finalVerification;');
+    lines.push('    logReplayVerification(action, index, finalVerification);');
     lines.push('    appendCompareLine(action, finalRecord, index, false, finalReason);');
     lines.push('    logReplayDiagnostics(action, "after utility action");');
     lines.push('    log(bot, `[UTILITY] final action result failure reason: ${finalReason}`);');
@@ -1661,20 +2305,27 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('        return false;');
     lines.push('    }');
     lines.push('    logReplayDiagnostics(action, "before break_block");');
-    lines.push('    const previousBlock = blockAtCoord(action.resultCoord)?.name || "unknown";');
+    lines.push('    const previousBlock = blockAtCoord(action.resultCoord)?.name || block.name || "unknown";');
+    lines.push('    const heldBefore = heldItemName();');
     lines.push('    const record = captureAndyActionRecord(action, {');
     lines.push('        clickedBlock: block.position,');
     lines.push('        clickedFace: action.clickedFace,');
     lines.push('        previousBlock,');
     lines.push('    });');
     lines.push('    try {');
+    lines.push('        if (action.conditional && bot.game?.gameMode !== "creative" && bot.tool?.equipForBlock) {');
+    lines.push('            await bot.tool.equipForBlock(block);');
+    lines.push('            log(bot, `[CONDITIONAL] clearance tool equipped for ${block.name}; held=${heldItemName()}`);');
+    lines.push('        }');
     lines.push('        await bot.dig(block, true);');
-    lines.push('        await pause(550);');
-    lines.push('        const actual = blockAtCoord(action.resultCoord)?.name || "missing";');
+    lines.push('        const verification = await waitForReplayVerification(action, index, { preActionBlock: previousBlock, heldBefore });');
+    lines.push('        action.replayVerification = verification;');
+    lines.push('        const actual = verification.observed;');
     lines.push('        record.resultBlock = actual;');
     lines.push('        appendAndyActionRecord(record);');
-    lines.push('        const success = expectedKnown(action) ? actual === action.resultBlock : true;');
-    lines.push('        appendCompareLine(action, record, index, success, success ? "success" : `expected ${action.resultBlock}, got ${actual}`);');
+    lines.push('        const success = verification.success;');
+    lines.push('        logReplayVerification(action, index, verification);');
+    lines.push('        appendCompareLine(action, record, index, success, verification.reason);');
     lines.push('        logReplayDiagnostics(action, "after break_block");');
     lines.push('        return success;');
     lines.push('    } catch (error) {');
@@ -1713,6 +2364,88 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    if (lookTarget) await bot.lookAt(lookTarget, true);');
     lines.push('    const cursorBlock = typeof bot.blockAtCursor === "function" ? bot.blockAtCursor(5) : null;');
     lines.push('    log(bot, `[DEBUG_INDEX] blockAtCursor after look ${cursorBlock ? `${cursorBlock.name} at ${coordText(cursorBlock.position)}` : "none"}`);');
+    lines.push('    if (action.type === "place_block" && REPLAY_OPTIONS.activeDebug) {');
+    lines.push('        const tracePath = skills.createReplayActionLog(bot, "replay_block_trace");');
+    lines.push('        const traceStarted = Date.now();');
+    lines.push('        let traceSequence = 0;');
+    lines.push('        const targetTransitions = [];');
+    lines.push('        const nearbySnapshot = (radius = 2) => {');
+    lines.push('            const snapshot = {};');
+    lines.push('            if (!action.resultCoord) return snapshot;');
+    lines.push('            for (let y = -radius; y <= radius; y++) {');
+    lines.push('                for (let x = -radius; x <= radius; x++) {');
+    lines.push('                    for (let z = -radius; z <= radius; z++) {');
+    lines.push('                        const coord = { x: action.resultCoord.x + x, y: action.resultCoord.y + y, z: action.resultCoord.z + z };');
+    lines.push('                        snapshot[coordText(coord)] = blockAtCoord(coord)?.name || "missing";');
+    lines.push('                    }');
+    lines.push('                }');
+    lines.push('            }');
+    lines.push('            return snapshot;');
+    lines.push('        };');
+    lines.push('        const trace = (event, details = {}) => {');
+    lines.push('            const record = { seq: traceSequence++, elapsed_ms: Date.now() - traceStarted, event, ...details };');
+    lines.push('            skills.appendReplayActionLog(bot, tracePath, `TRACE ${JSON.stringify(record)}`);');
+    lines.push('            log(bot, `[BLOCK_TRACE] ${JSON.stringify(record)}`);');
+    lines.push('        };');
+    lines.push('        const initialNearby = nearbySnapshot();');
+    lines.push('        const initialTarget = blockAtCoord(action.resultCoord)?.name || "missing";');
+    lines.push('        let lastPolledTarget = initialTarget;');
+    lines.push('        let lastInventoryCount = inventoryCount(action.item);');
+    lines.push('        const inventoryEvent = `setSlot:${bot.inventory?.id ?? 0}`;');
+    lines.push('        const onBlockUpdate = (oldBlock, newBlock) => {');
+    lines.push('            const coord = newBlock?.position || oldBlock?.position || null;');
+    lines.push('            if (!coord || distanceBetween(coord, action.resultCoord) > 3.5) return;');
+    lines.push('            const oldName = oldBlock?.name || "missing";');
+    lines.push('            const newName = newBlock?.name || blockAtCoord(coord)?.name || "missing";');
+    lines.push('            if (sameCoord(coord, action.resultCoord)) targetTransitions.push(newName);');
+    lines.push('            trace("blockUpdate", { coord: coordText(coord), old: oldName, new: newName, target: sameCoord(coord, action.resultCoord) });');
+    lines.push('        };');
+    lines.push('        const onSetSlot = (oldItem, newItem) => {');
+    lines.push('            trace("setSlot", { old_item: oldItem?.name || "empty", old_count: oldItem?.count || 0, new_item: newItem?.name || "empty", new_count: newItem?.count || 0, tracked_item_count: inventoryCount(action.item), held: heldItemName() });');
+    lines.push('        };');
+    lines.push('        bot.on("blockUpdate", onBlockUpdate);');
+    lines.push('        bot.on(inventoryEvent, onSetSlot);');
+    lines.push('        trace("before_place", { target: initialTarget, reference: blockAtCoord(action.clickedBlock)?.name || "missing", expected: action.resultBlock, held: heldItemName(), item_count: lastInventoryCount, cursor: cursorBlock ? `${cursorBlock.name}@${coordText(cursorBlock.position)}` : "none", nearby: initialNearby });');
+    lines.push('        let placeError = null;');
+    lines.push('        try {');
+    lines.push('            const referenceBlock = blockAtCoord(action.clickedBlock);');
+    lines.push('            if (!referenceBlock) throw new Error(`clicked block unavailable at ${coordText(action.clickedBlock)}`);');
+    lines.push('            trace("placement_call_start", { method: typeof bot._genericPlace === "function" ? "_genericPlace" : "placeBlock" });');
+    lines.push('            if (typeof bot._genericPlace === "function") {');
+    lines.push('                await bot._genericPlace(referenceBlock, faceVector, { swingArm: action.hand === "off_hand" ? "left" : "right", showHand: true, offhand: action.hand === "off_hand", forceLook: "ignore" });');
+    lines.push('            } else if (typeof bot.placeBlock === "function") {');
+    lines.push('                await bot.placeBlock(referenceBlock, faceVector);');
+    lines.push('            } else {');
+    lines.push('                throw new Error("no block placement method is available");');
+    lines.push('            }');
+    lines.push('            trace("placement_call_return", { target: blockAtCoord(action.resultCoord)?.name || "missing", held: heldItemName(), item_count: inventoryCount(action.item) });');
+    lines.push('        } catch (error) {');
+    lines.push('            placeError = error.message;');
+    lines.push('            trace("placement_call_throw", { error: placeError });');
+    lines.push('        }');
+    lines.push('        for (let sample = 1; sample <= 40; sample++) {');
+    lines.push('            await pause(50);');
+    lines.push('            const target = blockAtCoord(action.resultCoord)?.name || "missing";');
+    lines.push('            const itemCount = inventoryCount(action.item);');
+    lines.push('            if (target !== lastPolledTarget || itemCount !== lastInventoryCount || sample === 1 || sample % 5 === 0) {');
+    lines.push('                trace("poll", { sample, target, held: heldItemName(), item_count: itemCount });');
+    lines.push('            }');
+    lines.push('            if (target !== lastPolledTarget) targetTransitions.push(target);');
+    lines.push('            lastPolledTarget = target;');
+    lines.push('            lastInventoryCount = itemCount;');
+    lines.push('        }');
+    lines.push('        removeReplayListener("blockUpdate", onBlockUpdate);');
+    lines.push('        if (typeof bot.off === "function") bot.off(inventoryEvent, onSetSlot);');
+    lines.push('        else if (typeof bot.removeListener === "function") bot.removeListener(inventoryEvent, onSetSlot);');
+    lines.push('        const finalTarget = blockAtCoord(action.resultCoord)?.name || "missing";');
+    lines.push('        const finalNearby = nearbySnapshot();');
+    lines.push('        const classification = classifyBlockPlacementTrace({ expectedBlock: action.resultBlock, initialTarget, finalTarget, targetTransitions, initialNearby, finalNearby });');
+    lines.push('        trace("summary", { place_error: placeError, initial_target: initialTarget, final_target: finalTarget, target_transitions: targetTransitions, final_item_count: inventoryCount(action.item), classification });');
+    lines.push('        log(bot, `[BLOCK_TRACE] file=${tracePath}`);');
+    lines.push('        log(bot, `[BLOCK_TRACE] outcome=${classification.outcome} expected_was_observed=${classification.expectedWasObserved} newly_expected_nearby=${classification.newlyExpectedNearby.join(",") || "none"}`);');
+    lines.push('        log(bot, `[DEBUG_INDEX] debug stop complete; traced placement at index ${index}`);');
+    lines.push('        return;');
+    lines.push('    }');
     lines.push('    if (action.type === "use_bucket" || action.type === "place_fluid" || action.type === "use_item_on_block") {');
     lines.push('        if (!REPLAY_OPTIONS.activeDebug) {');
     lines.push('            log(bot, "[DEBUG_INDEX] passiveDebug=true; skipping diagnostic activateItem so world/inventory are unchanged");');
@@ -1739,6 +2472,10 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('}');
     lines.push('');
     lines.push('function verifyExpectedResult(action) {');
+    lines.push('    if (action.replayVerification) {');
+    lines.push('        log(bot, `Replay success/failure: ${action.replayVerification.success ? "success" : `failure: ${action.replayVerification.reason}`}`);');
+    lines.push('        return action.replayVerification.success;');
+    lines.push('    }');
     lines.push('    const expected = action.resultBlock;');
     lines.push('    log(bot, `Expected result: ${expected || "unknown"} at ${coordText(action.resultCoord)}`);');
     lines.push('    if (!expectedKnown(action)) {');
@@ -1753,9 +2490,70 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    return success;');
     lines.push('}');
     lines.push('');
+    lines.push('async function executeReplayCommandAction(action, index) {');
+    lines.push('    const command = String(action.command || "").trim();');
+    lines.push('    log(bot, `[RUN_COMMAND] index=${index} command=${command}`);');
+    lines.push('    if (/^!collectLava1\\(\\s*\\)$/.test(command)) {');
+    lines.push('        const collected = await skills.collectLava1(bot);');
+    lines.push('        return replayResult(action, index, Boolean(collected), collected ? "collectLava1 completed" : "collectLava1 found no collectible source lava");');
+    lines.push('    }');
+    lines.push('    const breakMatch = command.match(/^!breakBlockAt\\(\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*,\\s*(-?\\d+)\\s*\\)$/);');
+    lines.push('    if (breakMatch) {');
+    lines.push('        const broken = await skills.breakBlockAt(bot, Number(breakMatch[1]), Number(breakMatch[2]), Number(breakMatch[3]));');
+    lines.push('        return replayResult(action, index, Boolean(broken), broken ? "breakBlockAt completed" : "breakBlockAt failed");');
+    lines.push('    }');
+    lines.push('    return replayResult(action, index, false, `run_command is not replay-allowlisted: ${command}`);');
+    lines.push('}');
+    lines.push('');
+    lines.push('async function executeMoveAction(action, index) {');
+    lines.push('    if (action.fromCoord) {');
+    lines.push('        const atStart = await skills.goToPosition(bot, action.fromCoord.x, action.fromCoord.y, action.fromCoord.z, 1);');
+    lines.push('        if (!atStart) return replayResult(action, index, false, `could not reach move start ${coordText(action.fromCoord)}`);');
+    lines.push('    }');
+    lines.push('    const moved = await skills.goToPosition(bot, action.toCoord.x, action.toCoord.y, action.toCoord.z, 1);');
+    lines.push('    return replayResult(action, index, Boolean(moved), moved ? `moved to ${coordText(action.toCoord)}` : `could not reach ${coordText(action.toCoord)}`);');
+    lines.push('}');
+    lines.push('');
     lines.push('async function replayAction(action, index) {');
     lines.push('    log(bot, `Parsed ACTION line: ${action.type}`);');
+    lines.push('    const conditional = evaluateConditionalAction(action, index);');
+    lines.push('    if (conditional.skip) {');
+    lines.push('        return replayResult(action, index, true, conditional.reason);');
+    lines.push('    }');
     lines.push('    appendPlayerIntentLine(action, index);');
+    lines.push('    if (action.type === "run_command") {');
+    lines.push('        return executeReplayCommandAction(action, index);');
+    lines.push('    }');
+    lines.push('    if (action.type === "move") {');
+    lines.push('        return executeMoveAction(action, index);');
+    lines.push('    }');
+    lines.push('    if (action.type === "jump_to") {');
+    lines.push('        if (!Number.isInteger(action.jumpLine) || action.jumpLine < 1 || action.jumpLine > ACTIONS.length) {');
+    lines.push('            return replayResult(action, index, false, `jump_to line ${action.jumpLine} is outside replay range`);');
+    lines.push('        }');
+    lines.push('        return { ...replayResult(action, index, true, `jumping to line ${action.jumpLine}`), jumpToLine: action.jumpLine };');
+    lines.push('    }');
+    lines.push('    if (action.type === "break_block" && action.withTool) {');
+    lines.push('        const target = blockAtCoord(action.resultCoord);');
+    lines.push('        if (!target || AIR_NAMES.has(target.name)) {');
+    lines.push('            return replayResult(action, index, true, `target ${coordText(action.resultCoord)} already air`);');
+    lines.push('        }');
+    lines.push('        const heldBefore = heldItemName();');
+    lines.push('        const broken = await skills.breakBlockAt(bot, action.resultCoord.x, action.resultCoord.y, action.resultCoord.z);');
+    lines.push('        const verification = await waitForReplayVerification(action, index, { preActionBlock: target.name, heldBefore });');
+    lines.push('        action.replayVerification = verification;');
+    lines.push('        logReplayVerification(action, index, verification);');
+    lines.push('        const success = Boolean(broken && verification.success);');
+    lines.push('        return replayResult(action, index, success, success ? verification.reason : (broken ? verification.reason : `failed to break ${target.name} with ${action.withTool}`));');
+    lines.push('    }');
+    lines.push('    if (action.type === "place_block" && action.item === "dirt") {');
+    lines.push('        const existing = blockAtCoord(action.resultCoord);');
+    lines.push('        if (isSolidReplayBlock(existing)) {');
+    lines.push('            const reason = `existing solid ${existing.name} at ${coordText(action.resultCoord)} satisfies dirt scaffold placement`;');
+    lines.push('            log(bot, `[REPLAY] ${reason}`);');
+    lines.push('            return replayResult(action, index, true, reason);');
+    lines.push('        }');
+    lines.push('    }');
     lines.push('    let attempted = false;');
     lines.push('    if (action.type === "use_bucket") {');
     lines.push('        const success = await useBucketRecorded(action, index);');
@@ -1795,14 +2593,25 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('}');
     lines.push('');
     lines.push('let replayAborted = false;');
-    lines.push('for (let index = 0; index < ACTIONS.length; index++) {');
+    lines.push('let replayAbortReason = null;');
+    lines.push('const consumedJumpLines = new Set();');
+    lines.push('const replayStartIndex = Math.min(Math.max(0, Number(REPLAY_OPTIONS.startIndex) || 0), ACTIONS.length);');
+    lines.push('const replayEndExclusive = REPLAY_OPTIONS.endIndex === null || REPLAY_OPTIONS.endIndex === undefined');
+    lines.push('    ? ACTIONS.length');
+    lines.push('    : Math.min(ACTIONS.length, Math.max(replayStartIndex, Number(REPLAY_OPTIONS.endIndex) + 1));');
+    lines.push('log(bot, `[REPLAY] action range start_line=${replayStartIndex + 1} end_line=${replayEndExclusive}`);');
+    lines.push('for (let index = replayStartIndex; index < replayEndExclusive; index++) {');
     lines.push('    if (REPLAY_OPTIONS.debugIndex === index) {');
     lines.push('        await debugReplayIndex(ACTIONS[index], index);');
     lines.push('        break;');
     lines.push('    }');
     lines.push('    let result;');
     lines.push('    try {');
-    lines.push('        result = await replayAction(ACTIONS[index], index);');
+    lines.push('        if (ACTIONS[index]?.type === "jump_to" && consumedJumpLines.has(index)) {');
+    lines.push('            result = replayResult(ACTIONS[index], index, true, "jump_to already consumed; continuing forward");');
+    lines.push('        } else {');
+    lines.push('            result = await replayAction(ACTIONS[index], index);');
+    lines.push('        }');
     lines.push('    } catch (error) {');
     lines.push('        if (error instanceof ReplayAbortError) {');
     lines.push('            result = { success: false, reason: error.message, index, action: ACTIONS[index] };');
@@ -1812,14 +2621,31 @@ export function generateReplayCode(actions, label = '', options = {}) {
     lines.push('    }');
     lines.push('    if (!result || !result.success) {');
     lines.push('        const failedResult = result || { success: false, reason: "replayAction returned no result", index, action: ACTIONS[index] };');
+    lines.push('        const nextAction = ACTIONS[index + 1] || null;');
+    lines.push('        const immediateLavaFallback = ACTIONS[index]?.type === "use_bucket"');
+    lines.push('            && ACTIONS[index]?.targetFluid === "lava"');
+    lines.push('            && nextAction?.conditional');
+    lines.push('            && nextAction?.conditionType === "item"');
+    lines.push('            && nextAction?.conditionNegated');
+    lines.push('            && nextAction?.conditionValue === "lava_bucket"');
+    lines.push('            && nextAction?.type === "run_command"');
+    lines.push('            && /^!collectLava1\\(\\s*\\)$/.test(String(nextAction?.command || ""));');
+    lines.push('        if (immediateLavaFallback) {');
+    lines.push('            log(bot, `[REPLAY_RECOVERY] line=${index + 1} lava pickup failed; continuing to conditional collectLava1 fallback on line ${index + 2}`);');
+    lines.push('            continue;');
+    lines.push('        }');
     lines.push('        if (REPLAY_OPTIONS.failStop) {');
-    lines.push('            log(bot, `[REPLAY_ABORT] index=${index} final action failed after all attempts; stopping before next action`);');
+    lines.push('            log(bot, `[REPLAY_ABORT] index=${index} line=${index + 1} final action failed after all attempts; stopping before next action`);');
     lines.push('            logReplayAbort(failedResult);');
     lines.push('            replayAborted = true;');
+    lines.push('            replayAbortReason = `REPLAY_ABORT index=${index} line=${index + 1} reason=${failedResult.reason || "unknown"}`;');
     lines.push('            break;');
     lines.push('        } else {');
     lines.push('            log(bot, `[REPLAY] action index ${index} failed after all attempts; continuing because failStop=false`);');
     lines.push('        }');
+    lines.push('    } else if (Number.isInteger(result.jumpToLine)) {');
+    lines.push('        consumedJumpLines.add(index);');
+    lines.push('        index = result.jumpToLine - 2;');
     lines.push('    }');
     lines.push('}');
     lines.push('if (typeof bot.setControlState === "function") {');
@@ -1829,6 +2655,9 @@ export function generateReplayCode(actions, label = '', options = {}) {
         lines.push(`bot.chat(replayAborted ? "${label.replace(/"/g, '\\"')} replay aborted." : "${label.replace(/"/g, '\\"')} replay complete.");`);
     }
     lines.push('log(bot, replayAborted ? "Replay aborted." : "Replay complete.");');
+    lines.push('if (replayAborted && REPLAY_OPTIONS.failStop) {');
+    lines.push('    throw new ReplayAbortError(replayAbortReason || "Replay aborted.");');
+    lines.push('}');
 
     return lines.join('\n');
 }
@@ -1836,28 +2665,39 @@ export function generateReplayCode(actions, label = '', options = {}) {
 export function buildReplayFromLog(logFilePath, outputDir, overrides = {}) {
     const logContent = readFileSync(logFilePath, 'utf8');
     const actions = parseObservationLog(logContent);
+    const debugIndex = parseDebugIndexOption(overrides.debugIndex ?? overrides.debug_index ?? overrides.debug ?? null);
+    const activeDebug = parseReplayBooleanOption(overrides.activeDebug ?? overrides.active_debug, false);
     const failStop = parseReplayBooleanOption(overrides.failStop ?? overrides.fail_stop, false);
+    const startLine = Math.max(1, parseReplayIntegerOption(overrides.startLine ?? overrides.start_line ?? overrides.fromLine ?? overrides.from_line, 1));
+    const endLine = parseReplayIntegerOption(overrides.endLine ?? overrides.end_line ?? overrides.toLine ?? overrides.to_line, null);
+    const startIndex = startLine - 1;
+    const endIndex = endLine === null ? null : Math.max(startIndex, endLine - 1);
 
     if (actions.length === 0) {
+        return { outputPath: null, code: '', actionCount: 0 };
+    }
+    if (startIndex >= actions.length) {
         return { outputPath: null, code: '', actionCount: 0 };
     }
 
     const logBaseName = path.basename(logFilePath, '.txt');
     const label = logBaseName;
-    const code = generateReplayCode(actions, label, { failStop });
+    const code = generateReplayCode(actions, label, { debugIndex, activeDebug, failStop, startIndex, endIndex });
+    const effectiveEndIndex = endIndex === null ? actions.length - 1 : Math.min(endIndex, actions.length - 1);
+    const actionCount = Math.max(0, effectiveEndIndex - startIndex + 1);
 
     mkdirSync(outputDir, { recursive: true });
     const outputPath = path.join(outputDir, `replay_${logBaseName}.js`);
     writeFileSync(outputPath, code, 'utf8');
 
-    return { outputPath, code, actionCount: actions.length };
+    return { outputPath, code, actionCount };
 }
 
 export function buildRelativeTemplateFromLog(logFilePath, outputPath) {
     const logContent = readFileSync(logFilePath, 'utf8');
     const template = relatifyActionLog(logContent);
     const actionCount = template
-        ? template.split('\n').filter((line) => line.trim().startsWith('ACTION')).length
+        ? template.split('\n').filter((line) => /^(?:CONDITIONAL\s+)?ACTION\b/.test(line.trim())).length
         : 0;
 
     if (actionCount === 0) {
@@ -1889,6 +2729,10 @@ export function buildReplayFromRelativeLog(logFilePath, outputDir, overrides = {
     const strictUtilityMovement = parseReplayBooleanOption(overrides.strictUtilityMovement ?? overrides.strict_utility_movement, false);
     const activeDebug = parseReplayBooleanOption(overrides.activeDebug ?? overrides.active_debug, false);
     const failStop = parseReplayBooleanOption(overrides.failStop ?? overrides.fail_stop, false);
+    const startLine = Math.max(1, parseReplayIntegerOption(overrides.startLine ?? overrides.start_line ?? overrides.fromLine ?? overrides.from_line, 1));
+    const endLine = parseReplayIntegerOption(overrides.endLine ?? overrides.end_line ?? overrides.toLine ?? overrides.to_line, null);
+    const startIndex = startLine - 1;
+    const endIndex = endLine === null ? null : Math.max(startIndex, endLine - 1);
     const utilityMovementAbortThreshold = parseReplayNumberOption(
         overrides.utilityMovementAbortThreshold ?? overrides.maxUtilityPosError ?? overrides.utility_abort_threshold,
         0.45,
@@ -1898,7 +2742,7 @@ export function buildReplayFromRelativeLog(logFilePath, outputDir, overrides = {
         0.45,
     );
 
-    if (actions.length === 0) {
+    if (actions.length === 0 || startIndex >= actions.length) {
         return { outputPath: null, code: '', actionCount: 0 };
     }
 
@@ -1913,11 +2757,15 @@ export function buildReplayFromRelativeLog(logFilePath, outputDir, overrides = {
         debugIndex,
         activeDebug,
         failStop,
+        startIndex,
+        endIndex,
     });
+    const effectiveEndIndex = endIndex === null ? actions.length - 1 : Math.min(endIndex, actions.length - 1);
+    const actionCount = Math.max(0, effectiveEndIndex - startIndex + 1);
 
     mkdirSync(outputDir, { recursive: true });
     const outputPath = path.join(outputDir, `replay_${label}.js`);
     writeFileSync(outputPath, code, 'utf8');
 
-    return { outputPath, code, actionCount: actions.length };
+    return { outputPath, code, actionCount };
 }

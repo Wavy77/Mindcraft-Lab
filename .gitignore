@@ -15,13 +15,23 @@ bots/andy/*
 !bots/andy/short-term-memory/
 bots/andy/short-term-memory/*
 !bots/andy/short-term-memory/README.md
+!bots/andy/hippocampal-proposals/
+bots/andy/hippocampal-proposals/*
+!bots/andy/hippocampal-proposals/README.md
 !bots/andy/logs/
 bots/andy/logs/*
-!bots/andy/logs/portal_template.txt
-!bots/andy/logs/portal_rot0.txt
-!bots/andy/logs/portal_rot90.txt
-!bots/andy/logs/portal_rot180.txt
-!bots/andy/logs/portal_rot270.txt
+!bots/andy/Other Logs/
+bots/andy/Other Logs/*
+!bots/andy/functional logs/
+bots/andy/functional logs/*
+!bots/andy/functional logs/portal_template.txt
+!bots/andy/functional logs/portal_template_conditional.txt
+!bots/andy/functional logs/portal_rot0.txt
+!bots/andy/functional logs/portal_rot90.txt
+!bots/andy/functional logs/portal_rot180.txt
+!bots/andy/functional logs/portal_rot270.txt
+!bots/andy/spatial logs/
+bots/andy/spatial logs/*
 services/viaproxy/jars/**
 services/viaproxy/logs/**
 services/viaproxy/plugins/**

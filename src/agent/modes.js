@@ -118,7 +118,7 @@ const modes_list = [
         name: 'unstuck',
         description: 'Attempt to get unstuck when in the same place for a while. Interrupts some actions.',
         interrupts: ['all'],
-        on: true,
+        on: false,
         active: false,
         prev_location: null,
         distance: 2,
@@ -351,6 +351,11 @@ async function execute(mode, agent, func, timeout=-1) {
         } else {
             logReplaySuppression(agent, mode.name, `[REPLAY] mode ${mode.name} suppressed during replay`);
         }
+        return;
+    }
+    if (mode.name === 'unstuck' && agent.actions.currentActionLabel === 'action:moveAway') {
+        resetUnstuckTracking(mode);
+        logReplaySuppression(agent, mode.name, '[MOVE_AWAY] stuck recovery suppressed during explicit moveAway relocation');
         return;
     }
     if (agent.self_prompter.isActive())

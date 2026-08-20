@@ -1,5 +1,31 @@
 import { cosineSimilarity } from './math.js';
 import { stringifyTurns, wordOverlapScore } from './text.js';
+import settings from '../agent/settings.js';
+
+const DEFAULT_EMBEDDING_TIMEOUT_MS = 8000;
+
+function embeddingTimeoutMs() {
+    const configured = Number(settings.task_memory_embedding_timeout_ms);
+    if (Number.isFinite(configured) && configured > 0) {
+        return configured;
+    }
+    return DEFAULT_EMBEDDING_TIMEOUT_MS;
+}
+
+async function embedWithTimeout(model, text) {
+    const timeout_ms = embeddingTimeoutMs();
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Embedding timed out after ${timeout_ms}ms`)), timeout_ms);
+    });
+    try {
+        return await Promise.race([model.embed(text), timeout]);
+    } finally {
+        if (timer) {
+            clearTimeout(timer);
+        }
+    }
+}
 
 export class Examples {
     constructor(model, select_num=2) {
@@ -29,7 +55,7 @@ export class Examples {
             // Create array of promises first
             const embeddingPromises = examples.map(example => {
                 const turn_text = this.turnsToText(example);
-                return this.model.embed(turn_text)
+                return embedWithTimeout(this.model, turn_text)
                     .then(embedding => {
                         this.embeddings[turn_text] = embedding;
                     });
@@ -49,18 +75,25 @@ export class Examples {
 
         let turn_text = this.turnsToText(turns);
         if (this.model !== null) {
-            let embedding = await this.model.embed(turn_text);
-            this.examples.sort((a, b) => 
-                cosineSimilarity(embedding, this.embeddings[this.turnsToText(b)]) -
-                cosineSimilarity(embedding, this.embeddings[this.turnsToText(a)])
-            );
+            try {
+                let embedding = await embedWithTimeout(this.model, turn_text);
+                this.examples.sort((a, b) =>
+                    cosineSimilarity(embedding, this.embeddings[this.turnsToText(b)]) -
+                    cosineSimilarity(embedding, this.embeddings[this.turnsToText(a)])
+                );
+            } catch {
+                console.warn('Error with embedding model, using word-overlap instead.');
+                this.model = null;
+            }
         }
-        else {
-            this.examples.sort((a, b) => 
+
+        if (this.model === null) {
+            this.examples.sort((a, b) =>
                 wordOverlapScore(turn_text, this.turnsToText(b)) -
                 wordOverlapScore(turn_text, this.turnsToText(a))
             );
         }
+
         let selected = this.examples.slice(0, this.select_num);
         return JSON.parse(JSON.stringify(selected)); // deep copy
     }

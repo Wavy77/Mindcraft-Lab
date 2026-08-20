@@ -55,24 +55,33 @@ You can also copy `config.example.json` to `config.local.json` in this directory
 ## Controls
 
 - `Open GraphML File` loads any local `.graphml` file in the browser.
+- `Load Log` replays `CHAIN_SIGNAL`/`CHAIN_SIGNAL_IN` activity without moving the camera. P is a purple glowing segment and S is blue; each segment follows the rendered edge curve, then crosses the upper half of the destination node's perimeter. Non-signal log lines update the replay summary without adding one-second pauses.
 - `Refresh Latest Export` fetches the newest configured server-side export.
 - `Export directory` plus `Watch` changes the watched folder without restarting the server.
 - Layout modes include `Layered by depth`, `Chain-oriented`, `Force / Organic`, and `Breadthfirst`.
+- The `Graph` and `Concept Web` tabs switch between the executable GraphML chain view and a passive placeholder concept web. The current seed concepts are `surface`, `tree`, `river`, `cave`, and `water`; they are shown for inspection only and are not linked into planning logic yet.
 - `Fit`, `Relayout`, and `Reset` adjust the camera and layout.
+- Failure edges and placeholder failure leaves are hidden by default on page load. Use `Failure edges` to inspect red routes, and `Placeholder failure leaves` to show plain final-failure nodes. Named functional failure nodes, such as crafting-table repair/lackage nodes, stay visible.
 - `Sleep State` sends P across every visible chain, fills temporary storage cells with each node's exact `executable_commands` value and graph location, and highlights duplicate executable-command nodes in green.
+- Sleep also highlights contentless non-instruction, non-chain-start nodes in pink-red. A node is contentless when it has neither an executable/raw command nor explicit ACTION code.
+- Before `Sleep State` starts P-signal scanning, Sleep v2 checks `bots/andy/hippocampal-proposals/` for ready `proposal_<timestamp>.json` files. Approving a proposal installs it into `bots/andy/task_memories.json`, regenerates Andy's GraphML export, verifies the chain appears, and marks it `wired`; rejecting marks it `rejected`.
+- Double-click a node to rename it. Mappable instruction and chain-node names are auto-saved to `bots/andy/task_memories.json`; visual-only nodes are saved to the persistent graph edit overlay.
+- Select an instruction node and press `Delete` or `Backspace` to remove its full chain from `bots/andy/task_memories.json` and regenerate the GraphML export. A confirmation prompt appears before mutation.
+- Select an ordinary node and press `Delete` or `Backspace` to remove it. Mappable chain nodes are removed from task memory and their incoming success/failure paths are rewired around the deleted node; visual-only nodes are hidden through the persistent graph edit overlay.
 - `REM` uses the P counters to mark nodes with `p_signal_counter > 3` as prepare-for-chunkizing nodes, then sends G backward and forward only when that direction has more than one channel. G stops at another prepared node. Prepared nodes receiving more than 3 G arrivals emit D forward through G-touched nodes until the next prepared node.
 - After REM completes, purple nodes are prepared nodes, green edges are G traces, and bright yellow sub-chains are D duplication proposals.
-- `Implement` applies the current preview to the active server-side GraphML file. Sleep implementations merge duplicate nodes with the same exact `executable_commands` value. REM implementations create an empty-name instructional template node on the left, duplicate the D-surviving circuit under it, and replace the original circuit region with a single call node connected back to the template by a yellow `instruction-reference` edge. It is available only when the graph was loaded through `--file`, `--watch-dir`, or `Refresh Latest Export`; browser-only manual file loads cannot be written back by the local server.
-- `Undo` or `Ctrl+Z` restores the previous GraphML text for the last visualizer implementation. Each save also writes a timestamped backup beside the active export in `.graphml-visualizer-backups/`.
+- `Implement` applies the current preview to the active server-side GraphML file. Sleep implementations preserve every duplicate node and connect nodes with the same exact `executable_commands` value using gray dotted `duplicate-reference` links. Each duplicate group uses a representative-to-peer star instead of an all-to-all web. REM implementations create an empty-name instructional template node on the left, duplicate the D-surviving circuit under it, and replace the original circuit region with a single call node connected back to the template by a yellow `instruction-reference` edge. It is available only when the graph was loaded through `--file`, `--watch-dir`, or `Refresh Latest Export`; browser-only manual file loads cannot be written back by the local server.
+- `Undo` or `Ctrl+Z` restores the previous GraphML text for visualizer implementations. Core-memory renames and deletions are intentionally permanent and are backed up server-side before mutation.
 - `Clear` removes signal pulses and temporary counters.
 - Search highlights matching node labels, details, or full IDs; press Enter to center the first match.
-- Edge toggles hide or show `success`, `failure`, and `instruction-reference` edges. The failure toggle also hides failure nodes and every edge connected to them.
+- Edge toggles hide or show `success`, `failure`, reference/info, and gray dotted duplicate links independently. The separate placeholder-failure toggle hides only plain `failure` leaves and their incident edges.
 - Type, category, and depth filters narrow visible nodes.
 - Selecting a node or edge fades unrelated elements and fills the details panel with GraphML attributes.
+- Node commands and ACTION payloads appear as numbered lines in the Selection panel's Code section.
 
 ## Visual Encoding
 
-- Nodes use a blue base to match the Graphia-style Andy reference, with subtle border accents by type/category.
+- Nodes use a blue base for command-style nodes, with v3 type colors for instruction red, action orange, semantic purple, and pin-finder green.
 - Node size scales mildly with `activation_count` and `shared_across_chains`, capped so shared nodes do not dominate the canvas.
 - Directed edges always use arrowheads.
 - `failure` edges are red.
@@ -81,6 +90,7 @@ You can also copy `config.example.json` to `config.local.json` in this directory
 - Unknown edge types are gray.
 - Edge width scales mildly with GraphML `weight`.
 - Sleep/REM overlays use purple for prepared nodes, green for G traces/duplicate nodes, and yellow for D chunk proposals or instruction-reference replacement links.
+- Signal traces use purple for P chain scans, blue for S execution/resume, green for G chunk preparation, and amber for D duplication. A single device-pixel-aware canvas redraws all active traces from Cytoscape's rendered coordinates every animation frame, so pan and zoom remain usable without signal drift.
 
 ## Notes
 

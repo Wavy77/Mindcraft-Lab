@@ -4,152 +4,303 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Andy GraphML Visualizer</title>
-    <link rel="stylesheet" href="./styles.css?v=20260528-6">
+    <link rel="stylesheet" href="./styles.css?v=20260819-1">
   </head>
   <body>
     <main class="app-shell">
-      <aside class="panel panel-left" aria-label="Graph controls">
-        <section class="panel-section compact-title">
-          <div>
-            <p class="eyebrow">Mindcraft</p>
-            <h1>GraphML Visualizer</h1>
-          </div>
-          <span id="serverState" class="status-pill">starting</span>
-        </section>
+      <aside id="leftSidebar" class="panel panel-left" aria-label="Graph controls">
+        <div id="leftDefaultContent" class="left-mode active">
+          <section class="panel-section compact-title">
+            <div>
+              <p class="eyebrow">Mindcraft</p>
+              <h1>GraphML Visualizer</h1>
+            </div>
+            <span id="serverState" class="status-pill">starting</span>
+          </section>
 
-        <section class="panel-section">
-          <h2>Load</h2>
-          <label class="file-control">
-            <input id="fileInput" type="file" accept=".graphml,application/xml,text/xml">
-            <span>Open GraphML File</span>
-          </label>
-          <button id="refreshLatestBtn" type="button">Refresh Latest Export</button>
-          <label class="field-label" for="watchDirInput">Export directory</label>
-          <div class="inline-control">
-            <input id="watchDirInput" type="text" spellcheck="false" placeholder="/path/to/memory-exports">
-            <button id="setWatchDirBtn" type="button">Watch</button>
-          </div>
-          <p id="loadStatus" class="status-text">Waiting for a GraphML source.</p>
-        </section>
+          <section class="panel-section snapshot-section">
+            <p class="eyebrow">Snapshot</p>
+            <div id="snapshotSummary" class="snapshot-card">
+              <p class="empty-state">Load a graph to inspect snapshot metadata.</p>
+            </div>
+            <details class="compact-disclosure metadata-disclosure">
+              <summary>Details</summary>
+              <dl id="metadataList" class="metadata-list"></dl>
+            </details>
+          </section>
 
-        <section class="panel-section">
-          <h2>View</h2>
-          <label class="field-label" for="layoutMode">Layout</label>
-          <select id="layoutMode">
-            <option value="chain">Chain-oriented</option>
-            <option value="depth">Layered by depth</option>
-            <option value="force">Force / Organic</option>
-            <option value="breadthfirst">Breadthfirst</option>
-          </select>
-          <div class="button-grid">
-            <button id="fitBtn" type="button">Fit</button>
-            <button id="relayoutBtn" type="button">Relayout</button>
-            <button id="resetViewBtn" type="button">Reset</button>
-          </div>
-          <label class="toggle-row">
-            <input id="neighborhoodOnlyInput" type="checkbox">
-            <span>Selected neighborhood only</span>
-          </label>
-        </section>
-
-        <section class="panel-section">
-          <h2>Signals</h2>
-          <div class="button-grid">
-            <button id="sleepStateBtn" type="button">Sleep State</button>
-            <button id="remStateBtn" type="button">REM</button>
-            <button id="clearSignalsBtn" type="button">Clear</button>
-          </div>
-          <div class="button-grid signal-edit-grid">
-            <button id="implementSignalsBtn" type="button" disabled>Implement</button>
-            <button id="undoGraphBtn" type="button" disabled>Undo</button>
-          </div>
-          <p id="signalStatus" class="status-text">Signal overlay is idle.</p>
-        </section>
-
-        <section class="panel-section">
-          <h2>Search</h2>
-          <div class="inline-control">
-            <input id="searchInput" type="search" spellcheck="false" placeholder="Label or node ID">
-            <button id="clearSearchBtn" type="button">Clear</button>
-          </div>
-          <p id="searchStatus" class="status-text">No active search.</p>
-        </section>
-
-        <section class="panel-section">
-          <h2>Filters</h2>
-          <label class="toggle-row edge-success">
-            <input id="showSuccessInput" type="checkbox" checked>
-            <span>Success edges</span>
-          </label>
-          <label class="toggle-row edge-failure">
-            <input id="showFailureInput" type="checkbox" checked>
-            <span>Failure nodes/edges</span>
-          </label>
-          <label class="toggle-row edge-reference">
-            <input id="showReferenceInput" type="checkbox" checked>
-            <span>Instruction-reference edges</span>
-          </label>
-          <label class="field-label" for="typeFilter">Type</label>
-          <select id="typeFilter"></select>
-          <label class="field-label" for="categoryFilter">Category</label>
-          <select id="categoryFilter"></select>
-          <div class="depth-row">
-            <label>
-              <span>Min depth</span>
-              <input id="minDepthInput" type="number" step="1">
+          <section class="panel-section">
+            <h2>File</h2>
+            <label class="file-control">
+              <input id="fileInput" type="file" accept=".graphml,application/xml,text/xml">
+              <span>Open GraphML File</span>
             </label>
-            <label>
-              <span>Max depth</span>
-              <input id="maxDepthInput" type="number" step="1">
+            <label class="file-control">
+              <input id="logInput" type="file" accept=".txt,text/plain">
+              <span>Load Log</span>
             </label>
-          </div>
-        </section>
+            <button id="refreshLatestBtn" type="button">Refresh Latest Export</button>
+            <label class="field-label" for="watchDirInput">Export directory</label>
+            <div class="inline-control">
+              <input id="watchDirInput" type="text" spellcheck="false" placeholder="/path/to/memory-exports">
+              <button id="setWatchDirBtn" type="button">Watch</button>
+            </div>
+            <p id="loadStatus" class="status-text">Waiting for a GraphML source.</p>
+            <div id="logReplayPanel" class="log-replay-panel" aria-live="polite"></div>
+          </section>
 
-        <section class="panel-section legend">
-          <h2>Edges</h2>
-          <div><span class="legend-line success-line"></span>Success</div>
-          <div><span class="legend-line failure-line"></span>Failure</div>
-          <div><span class="legend-line reference-line"></span>Instruction reference</div>
-          <div><span class="legend-line unknown-line"></span>Unknown</div>
-        </section>
+          <section class="panel-section">
+            <h2>View</h2>
+            <div class="view-tabs" role="tablist" aria-label="Visualizer view">
+              <button id="graphViewTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="cy">Graph</button>
+              <button id="conceptViewTab" type="button" role="tab" aria-selected="false" aria-controls="conceptWebView">Concept Web</button>
+            </div>
+            <label class="field-label" for="layoutMode">Layout</label>
+            <select id="layoutMode">
+              <option value="chain">Chain-oriented</option>
+              <option value="depth">Layered by depth</option>
+              <option value="force">Force / Organic</option>
+              <option value="breadthfirst">Breadthfirst</option>
+            </select>
+            <div class="button-grid">
+              <button id="fitBtn" type="button">Fit</button>
+              <button id="relayoutBtn" type="button">Relayout</button>
+              <button id="resetViewBtn" type="button">Reset</button>
+            </div>
+            <div class="range-stack" aria-label="Graph spacing controls">
+              <label class="range-control" for="chainSpacingInput">
+                <span>Chain vertical spacing</span>
+                <input id="chainSpacingInput" type="range" min="72" max="180" step="6" value="84">
+              </label>
+              <label class="range-control" for="nodeDistanceInput">
+                <span>Inter-node distance</span>
+                <input id="nodeDistanceInput" type="range" min="78" max="210" step="6" value="78">
+              </label>
+            </div>
+            <label class="toggle-row">
+              <input id="neighborhoodOnlyInput" type="checkbox">
+              <span>Selected neighborhood only</span>
+            </label>
+            <details class="compact-disclosure">
+              <summary>Filters and legend</summary>
+              <div class="disclosure-body">
+                <label class="toggle-row edge-success">
+                  <input id="showSuccessInput" type="checkbox" checked>
+                  <span>Success edges</span>
+                </label>
+                <label class="toggle-row edge-failure">
+                  <input id="showFailureInput" type="checkbox">
+                  <span>Failure edges</span>
+                </label>
+                <label class="toggle-row edge-failure-placeholder">
+                  <input id="showPlaceholderFailuresInput" type="checkbox">
+                  <span>Placeholder failure leaves</span>
+                </label>
+                <label class="toggle-row edge-reference">
+                  <input id="showReferenceInput" type="checkbox" checked>
+                  <span>Reference / info edges</span>
+                </label>
+                <label class="toggle-row edge-duplicate-reference">
+                  <input id="showDuplicateReferenceInput" type="checkbox" checked>
+                  <span>Duplicate links</span>
+                </label>
+                <div class="node-kind-filters" aria-label="Node type filters">
+                  <h3>Nodes</h3>
+                  <label class="toggle-row node-kind-toggle node-kind-direct-command">
+                    <input type="checkbox" data-node-kind-filter="direct-command" checked>
+                    <span>Direct command bound</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-upstream-template">
+                    <input type="checkbox" data-node-kind-filter="upstream-template" checked>
+                    <span>Upstream command-template bound</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-action-line">
+                    <input type="checkbox" data-node-kind-filter="action-line" checked>
+                    <span>Action-line bound</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-internal-skill">
+                    <input type="checkbox" data-node-kind-filter="internal-skill" checked>
+                    <span>Internal-skill algorithm bound</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-pin-finder">
+                    <input type="checkbox" data-node-kind-filter="pin-finder" checked>
+                    <span>Pin-finder algorithm bound</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-information-output">
+                    <input type="checkbox" data-node-kind-filter="information-output" checked>
+                    <span>Information output</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-information-input">
+                    <input type="checkbox" data-node-kind-filter="information-input" checked>
+                    <span>Information input</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-instruction-chain">
+                    <input type="checkbox" data-node-kind-filter="instruction-chain" checked>
+                    <span>Instruction / chain entry</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-failure-router">
+                    <input type="checkbox" data-node-kind-filter="failure-router" checked>
+                    <span>Failure / repair router</span>
+                  </label>
+                  <label class="toggle-row node-kind-toggle node-kind-system-runtime">
+                    <input type="checkbox" data-node-kind-filter="system-runtime" checked>
+                    <span>System / memory runtime</span>
+                  </label>
+                </div>
+                <label class="field-label" for="typeFilter">Type</label>
+                <select id="typeFilter"></select>
+                <label class="field-label" for="categoryFilter">Category</label>
+                <select id="categoryFilter"></select>
+                <div class="depth-row">
+                  <label>
+                    <span>Min depth</span>
+                    <input id="minDepthInput" type="number" step="1">
+                  </label>
+                  <label>
+                    <span>Max depth</span>
+                    <input id="maxDepthInput" type="number" step="1">
+                  </label>
+                </div>
+                <div class="legend">
+                  <h3>Edges</h3>
+                  <div><span class="legend-line success-line"></span>Success</div>
+                  <div><span class="legend-line failure-line"></span>Failure</div>
+                  <div><span class="legend-line reference-line"></span>Instruction reference</div>
+                  <div><span class="legend-line information-line"></span>Information reference</div>
+                  <div><span class="legend-line duplicate-reference-line"></span>Exact-command duplicate</div>
+                  <div><span class="legend-line unknown-line"></span>Unknown</div>
+                </div>
+                <div class="legend signal-legend">
+                  <h3>Signals</h3>
+                  <div><span class="signal-key p-signal-key"></span><span><strong>P</strong> scans and verifies a memory chain</span></div>
+                  <div><span class="signal-key s-signal-key"></span><span><strong>S</strong> executes or resumes the chain</span></div>
+                  <div><span class="signal-key g-signal-key"></span><span><strong>G</strong> marks chunk-preparation paths</span></div>
+                  <div><span class="signal-key d-signal-key"></span><span><strong>D</strong> traces a chunk duplication</span></div>
+                </div>
+              </div>
+            </details>
+            <details class="compact-disclosure node-style-key">
+              <summary>Node style key</summary>
+              <div class="node-style-key-list">
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-circle swatch-blue"></span>
+                  <span>Direct command</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-triangle-left swatch-blue"></span>
+                  <span>Upstream command template</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-hex swatch-orange"></span>
+                  <span>Action log line</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-hex swatch-green"></span>
+                  <span>Internal skill algorithm</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-tag swatch-green"></span>
+                  <span>Pin finder algorithm</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-triangle-right swatch-blue"></span>
+                  <span>Information output</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-triangle-left swatch-blue-purple"></span>
+                  <span>Information input</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-square swatch-red"></span>
+                  <span>Instruction / chain entry</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-circle swatch-red"></span>
+                  <span>Failure / repair router</span>
+                </div>
+                <div class="node-style-key-row">
+                  <span class="node-style-swatch swatch-triangle-left swatch-blue swatch-memory"></span>
+                  <span>System / short-term memory</span>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <section class="panel-section">
+            <h2>Signals</h2>
+            <div class="button-grid">
+              <button id="sleepStateBtn" type="button">Sleep State</button>
+              <button id="remStateBtn" type="button">REM</button>
+              <button id="clearSignalsBtn" type="button">Clear</button>
+            </div>
+            <div class="button-grid signal-edit-grid">
+              <button id="implementSignalsBtn" type="button" disabled>Implement</button>
+              <button id="undoGraphBtn" type="button" disabled>Undo</button>
+            </div>
+            <p id="signalStatus" class="status-text">Signal overlay is idle.</p>
+            <details class="compact-disclosure">
+              <summary>Signal details</summary>
+              <div class="disclosure-body">
+                <div id="hippocampalProposalPanel" class="selection-panel">
+                  <p class="empty-state">Sleep will check for ready hippocampal proposals before P-signal scanning.</p>
+                </div>
+                <div id="signalSummaryPanel" class="selection-panel">
+                  <p class="empty-state">Run Sleep State or REM to visualize transient P/G/D signal traces.</p>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <section class="panel-section">
+            <h2>Search</h2>
+            <div class="inline-control">
+              <input id="searchInput" type="search" spellcheck="false" placeholder="Label or node ID">
+              <button id="clearSearchBtn" type="button">Clear</button>
+            </div>
+            <p id="searchStatus" class="status-text">No active search.</p>
+          </section>
+        </div>
+
+        <div id="leftSelectionContent" class="left-mode selection-mode" hidden>
+          <section class="panel-section selection-section">
+            <div class="selection-mode-header">
+              <p class="eyebrow">Selection</p>
+              <button id="closeSelectionBtn" type="button">Clear</button>
+            </div>
+            <div id="selectionPanel" class="selection-panel">
+              <p class="empty-state">Select a node or edge to inspect its attributes.</p>
+            </div>
+          </section>
+        </div>
+
+        <div id="leftResizeHandle" class="sidebar-resize-handle" role="separator" aria-label="Resize controls sidebar" aria-orientation="vertical" tabindex="0"></div>
       </aside>
 
       <section class="graph-stage" aria-label="Graph canvas">
+        <header class="graph-toolbar" aria-label="Graph summary and canvas controls">
+          <button id="toggleLeftSidebarBtn" class="icon-button sidebar-toggle" type="button" aria-label="Toggle controls sidebar" aria-controls="leftSidebar" aria-expanded="true">
+            <span aria-hidden="true"></span>
+          </button>
+          <div class="graph-toolbar-main">
+            <strong id="graphTitle">No graph loaded</strong>
+            <div class="graph-toolbar-meta">
+              <span id="graphSubtitle">Open a file or load the latest export.</span>
+              <span id="graphWatchStatus" class="watch-status"><span class="watch-dot" aria-hidden="true"></span>Idle</span>
+              <span id="graphStats">0 nodes / 0 edges</span>
+              <span id="graphLayoutStatus">Chain-oriented</span>
+            </div>
+          </div>
+        </header>
         <div id="cy"></div>
+        <div id="conceptWebView" class="concept-web-view" hidden></div>
         <div id="signalLayer" class="signal-layer" aria-hidden="true"></div>
-        <div class="graph-overlay top-left">
-          <strong id="graphTitle">No graph loaded</strong>
-          <span id="graphSubtitle">Open a file or load the latest export.</span>
-        </div>
-        <div class="graph-overlay bottom-left" id="graphStats">0 nodes / 0 edges</div>
       </section>
-
-      <aside class="panel panel-right" aria-label="Graph details">
-        <section class="panel-section">
-          <h2>Snapshot</h2>
-          <dl id="metadataList" class="metadata-list"></dl>
-        </section>
-
-        <section class="panel-section details-section">
-          <h2>Selection</h2>
-          <div id="selectionPanel" class="selection-panel">
-            <p class="empty-state">Select a node or edge to inspect its attributes.</p>
-          </div>
-        </section>
-
-        <section class="panel-section details-section">
-          <h2>Sleep / REM</h2>
-          <div id="signalSummaryPanel" class="selection-panel">
-            <p class="empty-state">Run Sleep State or REM to visualize transient P/G/D signal traces.</p>
-          </div>
-        </section>
-      </aside>
     </main>
 
     <script src="/vendor/layout-base.js"></script>
     <script src="/vendor/cose-base.js"></script>
     <script src="/vendor/cytoscape.min.js"></script>
     <script src="/vendor/cytoscape-fcose.js"></script>
-    <script src="./app.js?v=20260528-6"></script>
+    <script src="./app.js?v=20260819-1"></script>
   </body>
 </html>

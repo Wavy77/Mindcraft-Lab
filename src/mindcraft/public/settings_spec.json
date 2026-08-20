@@ -167,5 +167,16 @@
         "type": "number",
         "description": "Number of seconds allowed for the bot to spawn before throwing an error. Increase when spawning takes a while.",
         "default": 30
+    },
+    "fast_mining": {
+        "type": "object",
+        "description": "Optional server-side fast mining knowledge. Set mode to 300ms, 500ms, or default. The default mode uses Mineflayer's vanilla dig timing.",
+        "default": {
+            "mode": "300ms",
+            "enabled": true,
+            "max_dig_time_ms": 300,
+            "require_harvest": true,
+            "debug": true
+        }
     }
 }

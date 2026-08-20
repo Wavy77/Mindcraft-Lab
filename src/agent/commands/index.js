@@ -5,6 +5,15 @@ import { parseLearnCommandArguments } from '../learning_mode.js';
 
 let suppressNoDomainWarning = true;
 
+const SEMANTIC_BLOCK_QUERIES = new Set([
+    'any_log',
+    'any_logs',
+    'log',
+    'logs',
+    '#minecraft:logs',
+    'minecraft:logs',
+]);
+
 const commandList = queryList.concat(actionsList);
 const commandMap = {};
 for (let command of commandList) {
@@ -174,7 +183,7 @@ export function parseCommandMessage(message) {
                 suppressNoDomainWarning = true; //Don't spam console. Only give the warning once.
             }
         } else if(param.type === 'BlockName') { //Check that there is a block with this name
-            if(getBlockId(arg) == null) return  `Invalid block type: ${arg}.`
+            if(getBlockId(arg) == null && !SEMANTIC_BLOCK_QUERIES.has(String(arg || '').toLowerCase())) return  `Invalid block type: ${arg}.`
         } else if(param.type === 'ItemName') { //Check that there is an item with this name
             if(getItemId(arg) == null) return `Invalid item type: ${arg}.`
         } else if(param.type === 'BlockOrItemName') {

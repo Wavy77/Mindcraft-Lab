@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import path from 'path';
 import { tmpdir } from 'os';
+import { Vec3 } from 'vec3';
 
 import settings from '../src/agent/settings.js';
 import { executeCommand } from '../src/agent/commands/index.js';
@@ -12,7 +13,9 @@ import {
     CRAFTING_TABLE_MEMORY_ID,
     CURRENT_SENDER_PLACEHOLDER,
     FLINT_AND_STEEL_MEMORY_ID,
+    FIND_LAVA_MEMORY_ID,
     FIND_PORTAL_ANCHOR_MEMORY_ID,
+    PORTAL_REPLAY_MEMORY_ID,
     PORTAL_SEED_MEMORY_ID,
     SEED_MEMORY_ID,
     STONE_SHOVEL_MEMORY_ID,
@@ -24,6 +27,7 @@ import { getInventoryCounts } from '../src/agent/library/world.js';
 function applyTestSettings() {
     Object.assign(settings, {
         enable_task_memory: true,
+        task_memory_embedding_timeout_ms: 8000,
         task_memory_similarity_threshold: 0.82,
         task_memory_word_overlap_threshold: 0.35,
         language: 'en',
@@ -143,6 +147,20 @@ test('inventory counts ignore crafting grid slots', () => {
     }), { stick: 2 });
 });
 
+test('task memory init falls back when embedding generation hangs', async (t) => {
+    const tempDir = makeTempDir(t);
+    const agent = makeTaskMemoryAgent(tempDir);
+    settings.task_memory_embedding_timeout_ms = 25;
+    agent.prompter.embedding_model.embed = async () => new Promise(() => {});
+
+    const started = Date.now();
+    await agent.task_memory.init();
+
+    assert.ok(Date.now() - started < 1000);
+    assert.equal(agent.task_memory.embeddings_disabled, true);
+    assert.ok(agent.task_memory.entries.length > 0);
+});
+
 test('task memory verification ignores crafting grid slots', (t) => {
     const tempDir = makeTempDir(t);
     const slots = Array(46).fill(null);
@@ -205,6 +223,7 @@ function makeTaskMemoryAgent(baseDir, executor = null, overrides = {}) {
         getBlockTool: overrides.getBlockTool || ((block) => TEST_BLOCK_TOOLS[block] || null),
         itemRequiresCraftingTable: overrides.itemRequiresCraftingTable || ((item) => TEST_TABLE_ITEMS.has(item)),
         getInventoryCounts: overrides.getInventoryCounts || (() => ({ ...(overrides.inventoryCounts || {}) })),
+        breakBlockAt: overrides.breakBlockAt,
         graphmlRuntimeImport: overrides.graphmlRuntimeImport,
         graphmlRuntimePath: overrides.graphmlRuntimePath,
     });
@@ -248,9 +267,9 @@ function addStructuredChainEntry(agent, id, instruction, instruction_chain_nodes
 
 function waterBucketReplaySteps() {
     return [
-        '!searchForBlock("oak_log", 511)',
-        '!collectBlocks("oak_log", 4)',
-        '!craftRecipe("oak_planks", 4)',
+        '!searchForBlock("any_log", 48)',
+        '!collectBlocks("{{selected_log_type}}", 4)',
+        '!craftRecipe("{{selected_plank_type}}", 4)',
         '!craftRecipe("crafting_table", 1)',
         '!craftRecipe("stick", 1)',
         '!craftRecipe("wooden_pickaxe", 1)',
@@ -264,9 +283,50 @@ function waterBucketReplaySteps() {
         '!placeHere("furnace")',
         '!smeltItem("raw_iron", 3)',
         '!craftRecipe("bucket", 1)',
-        '!searchForBlock("water", 511)',
+        '!goToSurface()',
+        '!searchForBlock("water", 48)',
         '!useOn("bucket", "water")',
     ];
+}
+
+function makeSurfacePatchTestBot(position = new Vec3(0.5, 66, 0.5)) {
+    const blocks = [];
+    for (let dx = -2; dx <= 2; dx += 1) {
+        for (let dz = -2; dz <= 2; dz += 1) {
+            const y = Math.abs(dx) <= 1 && Math.abs(dz) <= 1 ? 65 : 64;
+            blocks.push({
+                name: 'dirt',
+                position: new Vec3(dx, y, dz),
+                boundingBox: 'block',
+                metadata: 0,
+                getProperties: () => ({}),
+            });
+        }
+    }
+    const byPosition = new Map(blocks.map(entry => [`${entry.position.x},${entry.position.y},${entry.position.z}`, entry]));
+    return {
+        output: '',
+        entity: {
+            position,
+            eyeHeight: 1.62,
+        },
+        game: {
+            minY: 60,
+            maxY: 72,
+        },
+        blockAt(pos) {
+            const x = Math.floor(pos.x);
+            const y = Math.floor(pos.y);
+            const z = Math.floor(pos.z);
+            return byPosition.get(`${x},${y},${z}`) || {
+                name: 'air',
+                position: new Vec3(x, y, z),
+                boundingBox: 'empty',
+                metadata: 0,
+                getProperties: () => ({}),
+            };
+        },
+    };
 }
 
 function containsLabelSequence(labels, expected) {
@@ -278,15 +338,23 @@ function containsLabelSequence(labels, expected) {
     return false;
 }
 
-function readChainLog(baseDir, pattern) {
-    const logDir = path.join(baseDir, 'andy', 'logs');
+function readChainLogFromFolder(baseDir, folder, pattern) {
+    const logDir = path.join(baseDir, 'andy', folder);
     const logFile = readdirSync(logDir).find((file) => pattern.test(file));
     assert.ok(logFile);
     return readFileSync(path.join(logDir, logFile), 'utf8');
 }
 
+function readChainLog(baseDir, pattern) {
+    return readChainLogFromFolder(baseDir, 'debug logs', pattern);
+}
+
+function readConciseChainLog(baseDir, pattern) {
+    return readChainLogFromFolder(baseDir, 'logs', pattern);
+}
+
 function readLatestSleepLog(baseDir) {
-    const logDir = path.join(baseDir, 'andy', 'logs');
+    const logDir = path.join(baseDir, 'andy', 'Other Logs');
     const logFile = readdirSync(logDir)
         .filter((file) => /^memory_sleep_.*\.json$/.test(file))
         .sort()
@@ -300,7 +368,7 @@ function readLatestSleepLog(baseDir) {
 }
 
 function readLatestSleepSignalLog(baseDir) {
-    const logDir = path.join(baseDir, 'andy', 'logs');
+    const logDir = path.join(baseDir, 'andy', 'Other Logs');
     const logFile = readdirSync(logDir)
         .filter((file) => /^signal_sleep_log_.*\.txt$/.test(file))
         .sort()
@@ -311,6 +379,22 @@ function readLatestSleepSignalLog(baseDir) {
         path: path.join(logDir, logFile),
         text: readFileSync(path.join(logDir, logFile), 'utf8'),
     };
+}
+
+function portalTemplateTestLines() {
+    return readFileSync(path.resolve('bots/andy/functional logs/portal_template.txt'), 'utf8')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line.startsWith('ACTION '))
+        .map(line => line.replace(/\+/g, ''));
+}
+
+function writeGeneratedPortalReplayLog(baseDir, transform = line => line) {
+    const logsDir = path.join(baseDir, 'andy', 'functional logs');
+    mkdirSync(logsDir, { recursive: true });
+    const lines = portalTemplateTestLines().map(transform);
+    writeFileSync(path.join(logsDir, 'tempreplay.txt'), `${lines.join('\n')}\n`, 'utf8');
+    return lines;
 }
 
 function block(name, x, y, z, metadata = 0) {
@@ -358,34 +442,13 @@ function makeLavaAnchorBot(blocks, origin = { x: 1, y: 65, z: -4 }) {
 }
 
 function assertDefaultChainLogTags(logText) {
-    const allowedTags = new Set([
-        'CHAIN_NODE',
-        'CHAIN_COMMAND',
-        'CHAIN_OUTPUT',
-        'CHAIN_NODE_STATE',
-        'CHAIN_SIGNAL',
-        'CHAIN_SIGNAL_IN',
-        'CHAIN_CRAFT_REPAIR',
-        'CRAFT_VERIFY',
-        'CHAIN_VERIFY_BY_P_SIGNAL',
-        'CHAIN_P_SCAN_START',
-        'CHAIN_P_SCAN',
-        'CHAIN_P_SCAN_END',
-        'CHAIN_CONTEXT_RESET',
-        'CHAIN_BACKWARD_P',
-        'CHAIN_TOOL',
-        'FAILURE_NODE',
-    ]);
     const lines = logText.trim().split(/\n/).filter(Boolean);
     assert.ok(lines.length > 0);
     for (const line of lines) {
-        const tag = line.match(/^\[([^\]]+)\]/)?.[1];
-        assert.ok(allowedTags.has(tag), `unexpected default chain log line: ${line}`);
+        const tag = line.trimStart().match(/^\[([^\]]+)\]/)?.[1];
+        assert.ok(tag, `malformed chain log line: ${line}`);
+        assert.doesNotMatch(tag, /^CHAIN_/);
     }
-    assert.doesNotMatch(logText, /\[CHAIN_RESULT\]/);
-    assert.doesNotMatch(logText, /\[CHAIN_RUN_START\]/);
-    assert.doesNotMatch(logText, /\[CHAIN_RUN_END\]/);
-    assert.doesNotMatch(logText, /\[CHAIN_COLLECT_/);
 }
 
 function flintLoopNodes(maxAttempts = 40) {
@@ -545,13 +608,49 @@ test('seed memories include wooden sword, stone shovel, lava-pool portal, and co
     assert.ok(woodMatch);
     assert.equal(woodMatch.entry.id, SEED_MEMORY_ID);
     assert.equal(agent.task_memory.isStrongEnoughMatch(woodMatch), true);
-    assert.equal(woodMatch.entry.replay_steps[1], '!collectBlocks("oak_log", 3)');
+    assert.equal(woodMatch.entry.replay_steps[0], '!searchForBlock("any_log", 48)');
+    assert.equal(woodMatch.entry.replay_steps[1], '!collectBlocks("{{selected_log_type}}", 3)');
 
     const anchorMatch = await agent.task_memory.getBestMatch('find portal lava anchor');
     assert.ok(anchorMatch);
     assert.equal(anchorMatch.entry.id, FIND_PORTAL_ANCHOR_MEMORY_ID);
-    assert.equal(anchorMatch.entry.instruction_chain_nodes[0].label, 'search lava');
+    assert.equal(anchorMatch.entry.instruction_chain_nodes[0].label, 'go to surface');
+    assert.ok(anchorMatch.entry.instruction_chain_nodes.some(node => node.label === 'search lava'));
     assert.ok(anchorMatch.entry.instruction_chain_nodes.some(node => node.label === 'locate the anchor'));
+    assert.ok(anchorMatch.entry.replay_steps.includes('!goToSurface()'));
+    assert.ok(anchorMatch.entry.replay_steps.includes('!searchForBlock("lava", 48)'));
+    assert.ok(anchorMatch.entry.replay_steps.includes('!moveAway(32)'));
+    assert.equal(anchorMatch.entry.replay_steps.includes('!searchForBlock("lava", 511)'), false);
+    const lavaSearchNode = anchorMatch.entry.instruction_chain_nodes.find(node => node.label === 'search lava');
+    const lavaRetryNode = anchorMatch.entry.instruction_chain_nodes.find(node => node.label === 'move across surface/search again');
+    assert.equal(lavaSearchNode.max_attempts, null);
+    assert.equal(lavaSearchNode.red_edge_target, 'move_search_again');
+    assert.equal(lavaRetryNode.blue_edge_target, 'go_to_surface');
+    const anchorOutputNode = anchorMatch.entry.instruction_chain_nodes.find(node => node.key === 'store_portal_anchor_output');
+    assert.equal(anchorOutputNode.type, 'information-output');
+    assert.equal(anchorOutputNode.category, 'information');
+    assert.deepEqual(anchorMatch.entry.information_edges, [{
+        source_chain_id: FIND_PORTAL_ANCHOR_MEMORY_ID,
+        source_node_key: 'store_portal_anchor_output',
+        target_chain_id: PORTAL_REPLAY_MEMORY_ID,
+        target_node_key: 'line_001',
+        type: 'information-reference',
+        label: 'portal anchor information',
+        information_keys: ['portal_anchor_pin', 'portal_anchor_rot'],
+    }]);
+
+    const findLavaMatch = await agent.task_memory.getBestMatch('FindLava');
+    assert.ok(findLavaMatch);
+    assert.equal(findLavaMatch.entry.id, FIND_LAVA_MEMORY_ID);
+    assert.deepEqual(
+        findLavaMatch.entry.instruction_chain_nodes.map(node => node.key),
+        ['search_lava', 'move_search_again'],
+    );
+    assert.equal(findLavaMatch.entry.instruction_chain_nodes[0].internal_skill, 'lava_anchor.search_lava');
+    assert.equal(findLavaMatch.entry.instruction_chain_nodes[0].max_attempts, null);
+    assert.equal(findLavaMatch.entry.instruction_chain_nodes[0].blue_edge_target, null);
+    assert.equal(findLavaMatch.entry.instruction_chain_nodes[0].red_edge_target, 'move_search_again');
+    assert.equal(findLavaMatch.entry.instruction_chain_nodes[1].blue_edge_target, 'search_lava');
 
     const portalMatch = await agent.task_memory.getBestMatch('build nether portal from lava pool');
     assert.ok(portalMatch);
@@ -559,17 +658,34 @@ test('seed memories include wooden sword, stone shovel, lava-pool portal, and co
     assert.equal(agent.task_memory.isStrongEnoughMatch(portalMatch), true);
     assert.deepEqual(portalMatch.entry.replay_steps, [
         '!runChain("find portal lava anchor")',
-        '!rotatifyPortalLogFromAnchor("portal_template.txt", "tempreplay.txt")',
-        '!replayLog("tempreplay.txt")',
+        '!rotatifyPortalLogFromAnchor("portal_template_conditional.txt", "tempreplay.txt")',
+        '!replayLog("tempreplay.txt", "failStop=true,endLine=14")',
+        '!replayLog("tempreplay.txt", "failStop=true,startLine=15")',
         '!verifyNetherPortalNearAnchor()',
     ]);
     const portalNodes = agent.task_memory.buildEntryChainNodes(portalMatch.entry);
-    const replayNode = portalNodes.find(node => node.label === 'replay portal log');
+    const replayNode = portalNodes.find(node => node.label === 'replay portal Actions 1-3');
     assert.ok(replayNode);
     assert.equal(replayNode.executable, true);
-    assert.deepEqual(replayNode.executable_commands, ['!replayLog("tempreplay.txt")']);
+    assert.deepEqual(replayNode.executable_commands, ['!replayLog("tempreplay.txt", "failStop=true,endLine=14")']);
+    assert.equal(replayNode.display_chain_reference, PORTAL_REPLAY_MEMORY_ID);
+    const waterVerifier = portalNodes.find(node => node.label === 'verify water flowed after portal Action 3');
+    assert.equal(waterVerifier.internal_skill, 'portal_replay.verify_water_flow');
+    assert.equal(waterVerifier.failure_edge_target.endsWith(':break_action_003_cobblestone'), true);
     assert.ok(portalMatch.entry.connections.includes('workflow:nether_portal_casting'));
     assert.ok(portalMatch.entry.connections.includes('concept:nether_portal'));
+
+    const replayChainMatch = agent.task_memory.resolveChainEntry('replay portal template action chain');
+    assert.ok(replayChainMatch.entry);
+    assert.equal(replayChainMatch.entry.id, PORTAL_REPLAY_MEMORY_ID);
+    assert.equal(replayChainMatch.entry.display_only, true);
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes.length, 53);
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes.filter(node => node.type === 'action-condition').length, 20);
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes.filter(node => node.type === 'action').length, 33);
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes.filter(node => /command=!collectLava1\(\)/.test(node.action_lines[0])).length, 8);
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes[0].visual_role, 'action-line');
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes[0].visual_shape, 'backward-triangle');
+    assert.equal(replayChainMatch.entry.instruction_chain_nodes.find(node => /block=cobblestone/.test(node.action_lines[0])).type, 'action-condition');
 
     const shovelMatch = agent.task_memory.resolveChainEntry('craft a stone shovel');
     assert.ok(shovelMatch.entry);
@@ -581,13 +697,15 @@ test('seed memories include wooden sword, stone shovel, lava-pool portal, and co
     assert.ok(craftingTableMatch.entry);
     assert.equal(craftingTableMatch.entry.id, CRAFTING_TABLE_MEMORY_ID);
     assert.deepEqual(craftingTableMatch.entry.instruction_chain_nodes.map(node => node.label), [
-        'collect oak log x1',
-        'craft oak planks x4',
+        'search any usable log',
+        'collect logs x1',
+        'craft planks x4',
         'craft crafting table x1',
     ]);
     assert.deepEqual(craftingTableMatch.entry.replay_steps, [
-        '!collectBlocks("oak_log", 1)',
-        '!craftRecipe("oak_planks", 4)',
+        '!searchForBlock("any_log", 48)',
+        '!collectBlocks("{{selected_log_type}}", 1)',
+        '!craftRecipe("{{selected_plank_type}}", 4)',
         '!craftRecipe("crafting_table", 1)',
     ]);
     assert.equal(agent.task_memory.resolveChainEntry('make crafting table').entry.id, CRAFTING_TABLE_MEMORY_ID);
@@ -611,11 +729,24 @@ test('seed memories include wooden sword, stone shovel, lava-pool portal, and co
     assert.equal(flintMatch.entry.id, FLINT_AND_STEEL_MEMORY_ID);
     assert.equal(flintMatch.entry.replay_steps.includes('!collectBlocks("gravel", 40)'), false);
     assert.ok(flintMatch.entry.replay_steps.includes('!runChain("craft a stone shovel")'));
+    assert.ok(flintMatch.entry.replay_steps.includes('!goToSurface()'));
+    assert.ok(flintMatch.entry.replay_steps.includes('!searchForBlock("gravel", 48)'));
+    assert.ok(flintMatch.entry.replay_steps.includes('!moveAway(24)'));
+    assert.equal(flintMatch.entry.replay_steps.includes('!searchForBlock("gravel", 511)'), false);
     const shovelNode = flintMatch.entry.instruction_chain_nodes.find(node => node.label === 'craft a stone shovel');
+    const surfaceNode = flintMatch.entry.instruction_chain_nodes.find(node => node.label === 'go to surface for gravel');
     const searchGravelNode = flintMatch.entry.instruction_chain_nodes.find(node => node.label === 'search gravel');
     assert.ok(shovelNode);
+    assert.ok(surfaceNode);
     assert.ok(searchGravelNode);
-    assert.ok(flintMatch.entry.instruction_chain_nodes.indexOf(shovelNode) < flintMatch.entry.instruction_chain_nodes.indexOf(searchGravelNode));
+    assert.ok(flintMatch.entry.instruction_chain_nodes.indexOf(shovelNode) < flintMatch.entry.instruction_chain_nodes.indexOf(surfaceNode));
+    assert.ok(flintMatch.entry.instruction_chain_nodes.indexOf(surfaceNode) < flintMatch.entry.instruction_chain_nodes.indexOf(searchGravelNode));
+    assert.equal(searchGravelNode.command, '!searchForBlock("gravel", 48)');
+    assert.equal(searchGravelNode.max_attempts, 10);
+    assert.equal(searchGravelNode.red_edge_target, 'move_search_gravel_again');
+    const retryNode = flintMatch.entry.instruction_chain_nodes.find(node => node.label === 'move/search gravel again');
+    assert.equal(retryNode.command, '!moveAway(24)');
+    assert.equal(retryNode.blue_edge_target, 'go_to_surface_for_gravel');
     assert.ok(flintMatch.entry.instruction_chain_nodes.some(node => node.label === 'collect gravel x1'));
     const verifier = flintMatch.entry.instruction_chain_nodes.find(node => node.label === 'flint appeared?');
     assert.ok(verifier);
@@ -681,9 +812,9 @@ test('iron sword memories contribute a smelting motif without requiring delivery
         source_player: CURRENT_SENDER_PLACEHOLDER,
         observed_steps: [],
         replay_steps: [
-            '!searchForBlock("oak_log", 511)',
-            '!collectBlocks("oak_log", 5)',
-            '!craftRecipe("oak_planks", 3)',
+            '!searchForBlock("any_log", 48)',
+            '!collectBlocks("{{selected_log_type}}", 5)',
+            '!craftRecipe("{{selected_plank_type}}", 3)',
             '!craftRecipe("crafting_table", 1)',
             '!craftRecipe("stick", 2)',
             '!craftRecipe("wooden_pickaxe", 1)',
@@ -735,9 +866,9 @@ test('water bucket memories resolve the filled bucket item and connect liquid co
         source_player: CURRENT_SENDER_PLACEHOLDER,
         observed_steps: [],
         replay_steps: [
-            '!searchForBlock("oak_log", 511)',
-            '!collectBlocks("oak_log", 4)',
-            '!craftRecipe("oak_planks", 4)',
+            '!searchForBlock("any_log", 48)',
+            '!collectBlocks("{{selected_log_type}}", 4)',
+            '!craftRecipe("{{selected_plank_type}}", 4)',
             '!craftRecipe("crafting_table", 1)',
             '!craftRecipe("stick", 1)',
             '!craftRecipe("wooden_pickaxe", 1)',
@@ -751,7 +882,8 @@ test('water bucket memories resolve the filled bucket item and connect liquid co
             '!placeHere("furnace")',
             '!smeltItem("raw_iron", 3)',
             '!craftRecipe("bucket", 1)',
-            '!searchForBlock("water", 511)',
+            '!goToSurface()',
+            '!searchForBlock("water", 48)',
             '!useOn("bucket", "water")',
         ],
         created_at: new Date().toISOString(),
@@ -759,10 +891,23 @@ test('water bucket memories resolve the filled bucket item and connect liquid co
         replay_count: 0,
         last_score: null,
     });
+    agent.task_memory.ensureWaterBucketSurfaceStep();
     agent.task_memory.save();
 
     const waterEntry = agent.task_memory.entries.find(entry => entry.id === 'water-bucket-test');
     assert.equal(waterEntry.target_item, 'water_bucket');
+    assert.ok(waterEntry.replay_steps.includes('!searchForBlock("water", 48)'));
+    assert.equal(waterEntry.replay_steps.includes('!searchForBlock("water", 511)'), false);
+    assert.ok(waterEntry.replay_steps.includes('!moveAway(32)'));
+    const waterSearchNode = waterEntry.instruction_chain_nodes.find(node => node.label === 'search water');
+    const waterRetryNode = waterEntry.instruction_chain_nodes.find(node => node.label === 'move across surface/search water again');
+    assert.ok(waterSearchNode);
+    assert.equal(waterSearchNode.command, '!searchForBlock("water", 48)');
+    assert.equal(waterSearchNode.max_attempts, 10);
+    assert.equal(waterSearchNode.red_edge_target, 'move_search_water_again');
+    assert.ok(waterRetryNode);
+    assert.equal(waterRetryNode.command, '!moveAway(32)');
+    assert.equal(waterRetryNode.blue_edge_target, 'go_to_surface');
     assert.ok(waterEntry.connections.includes('motif:smelting'));
     assert.ok(waterEntry.connections.includes('motif:liquid_collection'));
     assert.equal(waterEntry.connections.includes('motif:handoff_requester'), false);
@@ -783,6 +928,9 @@ test('replay executes the stored chain in order and substitutes the current send
         if (command.includes('givePlayer')) {
             return 'Steve received wooden_sword.';
         }
+        if (command === '!searchForBlock("any_log", 48)') {
+            return 'Selected log type oak_log at [1,2,3] from minecraft:logs; binding selected_log_type=oak_log selected_plank_type=oak_planks selected_cluster_id=oak_log@[1,2,3]. Found non-destructive path.';
+        }
         return 'Found non-destructive path. You have reached at 1, 2, 3.';
     });
 
@@ -793,7 +941,7 @@ test('replay executes the stored chain in order and substitutes the current send
     assert.equal(result.completed, true);
     assert.equal(agent.bot.modes.isOn('unstuck'), true);
     assert.deepEqual(executed, [
-        '!searchForBlock("oak_log", 511)',
+        '!searchForBlock("any_log", 48)',
         '!collectBlocks("oak_log", 3)',
         '!craftRecipe("oak_planks", 2)',
         '!craftRecipe("crafting_table", 1)',
@@ -808,6 +956,9 @@ test('connected replay derives a stone sword from the wooden-sword family instea
     const executed = [];
     const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
         executed.push(command);
+        if (command === '!searchForBlock("any_log", 48)') {
+            return 'Selected log type oak_log at [1,2,3] from minecraft:logs; binding selected_log_type=oak_log selected_plank_type=oak_planks selected_cluster_id=oak_log@[1,2,3]. Found non-destructive path.';
+        }
         if (command.startsWith('!searchForBlock')) {
             return 'Found non-destructive path. You have reached at 1, 2, 3.';
         }
@@ -843,6 +994,9 @@ test('family-linked neurons can unlock connected replay even when embedding simi
     const executed = [];
     const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
         executed.push(command);
+        if (command === '!searchForBlock("any_log", 48)') {
+            return 'Selected log type oak_log at [1,2,3] from minecraft:logs; binding selected_log_type=oak_log selected_plank_type=oak_planks selected_cluster_id=oak_log@[1,2,3]. Found non-destructive path.';
+        }
         if (command.startsWith('!searchForBlock')) {
             return 'Found non-destructive path. You have reached at 1, 2, 3.';
         }
@@ -901,8 +1055,11 @@ test('replay aborts on the first failing step', async (t) => {
     const executed = [];
     const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
         executed.push(command);
-        if (executed.length === 2) {
-            return 'Could not find any oak_log in 511 blocks.';
+        if (command === '!searchForBlock("any_log", 48)') {
+            return 'Selected log type oak_log at [1,2,3] from minecraft:logs; binding selected_log_type=oak_log selected_plank_type=oak_planks selected_cluster_id=oak_log@[1,2,3]. Found non-destructive path.';
+        }
+        if (command === '!collectBlocks("oak_log", 3)') {
+            return 'Could not collect oak_log.';
         }
         return 'Found non-destructive path. You have reached at 1, 2, 3.';
     });
@@ -914,7 +1071,7 @@ test('replay aborts on the first failing step', async (t) => {
     assert.equal(result.completed, false);
     assert.equal(agent.bot.modes.isOn('unstuck'), true);
     assert.deepEqual(executed, [
-        '!searchForBlock("oak_log", 511)',
+        '!searchForBlock("any_log", 48)',
         '!collectBlocks("oak_log", 3)',
     ]);
 });
@@ -1116,15 +1273,18 @@ test('inspectChain shows reusable craft crafting table chain order', async (t) =
 
     assert.match(output, /\[CHAIN\] instruction: craft crafting table/);
     assert.match(output, /craft crafting table type=instruction/);
-    assert.match(output, /collect oak log x1 type=collect/);
-    assert.match(output, /commands=!collectBlocks\("oak_log", 1\)/);
-    assert.match(output, /block_to_break=oak_log verify_item=oak_log target_count=1/);
-    assert.match(output, /craft oak planks x4 type=craft/);
-    assert.match(output, /commands=!craftRecipe\("oak_planks", 4\)/);
+    assert.match(output, /search any usable log type=search/);
+    assert.match(output, /commands=!searchForBlock\("any_log", 48\)/);
+    assert.match(output, /collect logs x1 type=upstream-bound-command/);
+    assert.match(output, /commands=!collectBlocks\("\{\{selected_log_type\}\}", 1\)/);
+    assert.match(output, /block_to_break=log verify_item=log target_count=1/);
+    assert.match(output, /craft planks x4 type=upstream-bound-command/);
+    assert.match(output, /commands=!craftRecipe\("\{\{selected_plank_type\}\}", 4\)/);
     assert.match(output, /craft crafting table x1 type=craft/);
     assert.match(output, /commands=!craftRecipe\("crafting_table", 1\)/);
-    assert.ok(output.indexOf('collect oak log x1 type=collect') < output.indexOf('craft oak planks x4 type=craft'));
-    assert.ok(output.indexOf('craft oak planks x4 type=craft') < output.indexOf('craft crafting table x1 type=craft'));
+    assert.ok(output.indexOf('search any usable log type=search') < output.indexOf('collect logs x1 type=upstream-bound-command'));
+    assert.ok(output.indexOf('collect logs x1 type=upstream-bound-command') < output.indexOf('craft planks x4 type=upstream-bound-command'));
+    assert.ok(output.indexOf('craft planks x4 type=upstream-bound-command') < output.indexOf('craft crafting table x1 type=craft'));
 });
 
 test('craft crafting table chain P-signal skips when table already exists', async (t) => {
@@ -1144,12 +1304,12 @@ test('craft crafting table chain P-signal skips when table already exists', asyn
     assert.match(output, /\[RUN_CHAIN\] complete chain=craft crafting table/);
     assert.deepEqual(executed, []);
     const logText = readChainLog(tempDir, /^chain_craft_crafting_table_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft crafting table" to="collect oak log x1"/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft crafting table" signal=P/);
-    assert.match(logText, /\[CHAIN_P_SCAN_START\] chain="craft crafting table" target="crafting_table"/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft crafting table x1" type=craft output=crafting_table target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft crafting table x1" start_s_signal_at="none"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS p_scan inventory already satisfies crafting_table"/);
+    const conciseText = readConciseChainLog(tempDir, /^chain_craft_crafting_table_.*\.txt$/);
+    assert.match(logText, /\[P\].*"craft crafting table x1" ✔/);
+    assert.match(logText, /\[P_END\] complete ✔/);
+    assert.doesNotMatch(conciseText, /\[(?:P_END|S_START)\]/);
+    assert.doesNotMatch(logText, /\[SIGNAL\] "craft crafting table"/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_scan inventory already satisfies crafting_table"/);
 });
 
 test('craft crafting table chain P-signal starts at table craft when planks already exist', async (t) => {
@@ -1172,10 +1332,10 @@ test('craft crafting table chain P-signal starts at table craft when planks alre
     assert.match(output, /\[RUN_CHAIN\] complete chain=craft crafting table/);
     assert.deepEqual(executed, ['!craftRecipe("crafting_table", 1)']);
     const logText = readChainLog(tempDir, /^chain_craft_crafting_table_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft oak planks x4" type=craft output=oak_planks target=4 inventory=4 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft oak planks x4" start_s_signal_at="craft crafting table x1"/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft crafting table x1" signal=S/);
-    assert.doesNotMatch(logText, /\[CHAIN_NODE\] "collect oak log x1"/);
+    assert.match(logText, /\[P\].*"craft planks x4" ✔.*"craft crafting table x1" ✘/);
+    assert.match(logText, /\[P_END\] start="craft crafting table x1"/);
+    assert.match(logText, /\[SIGNAL\] "craft crafting table" → "craft crafting table x1" ✔/);
+    assert.doesNotMatch(logText, /\[NODE\] "collect logs x1"/);
 });
 
 test('craft crafting table chain runs from an empty inventory path', async (t) => {
@@ -1184,6 +1344,9 @@ test('craft crafting table chain runs from an empty inventory path', async (t) =
     const executed = [];
     const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
         executed.push(command);
+        if (command === '!searchForBlock("any_log", 48)') {
+            return 'Selected log type oak_log at [1,2,3] from minecraft:logs; binding selected_log_type=oak_log selected_plank_type=oak_planks selected_cluster_id=oak_log@[1,2,3]. Found non-destructive path.';
+        }
         if (command === '!collectBlocks("oak_log", 1)') {
             inventory.oak_log += 1;
             return 'Collected 1 oak_log.';
@@ -1205,15 +1368,17 @@ test('craft crafting table chain runs from an empty inventory path', async (t) =
 
     assert.match(output, /\[RUN_CHAIN\] complete chain=craft crafting table/);
     assert.deepEqual(executed, [
+        '!searchForBlock("any_log", 48)',
         '!collectBlocks("oak_log", 1)',
         '!craftRecipe("oak_planks", 4)',
         '!craftRecipe("crafting_table", 1)',
     ]);
     const logText = readChainLog(tempDir, /^chain_craft_crafting_table_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="collect oak log x1" signal=S/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="collect oak log x1" to="craft oak planks x4"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft oak planks x4" to="craft crafting table x1"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS condition=inventory_increase inventory increased by required quantity"/);
+    assert.match(logText, /\[BINDING\] source="!searchForBlock\(\\"any_log\\", 48\)" selected_log_type="oak_log" selected_plank_type="oak_planks"/);
+    assert.match(logText, /\[SIGNAL_IN\] "collect logs x1" ← S/);
+    assert.match(logText, /\[SIGNAL\] "collect logs x1" → "craft planks x4" ✔/);
+    assert.match(logText, /\[SIGNAL\] "craft planks x4" → "craft crafting table x1" ✔/);
+    assert.match(logText, /\[STATE\] "SUCCESS condition=inventory_increase inventory increased by required quantity"/);
 });
 
 test('sleepMemory dry-run writes JSON log without mutating task memories', async (t) => {
@@ -1335,12 +1500,6 @@ test('sleepMemory dry-run computes temporary strong paths, G traces, and D propo
         containsLabelSequence(labelsFor(pathRecord), [
             'craft furnace x1',
             'search iron ore',
-        ])
-    ));
-    assert.ok(important.some(pathRecord =>
-        containsLabelSequence(labelsFor(pathRecord), [
-            'craft oak planks x4',
-            'craft crafting table x1',
         ])
     ));
     assert.ok(analysis.g_traversal_traces.length > 0);
@@ -1502,11 +1661,10 @@ test('craft a stone shovel chain P-signal skips when shovel already exists', asy
     assert.match(output, /\[RUN_CHAIN\] complete chain=craft a stone shovel/);
     assert.deepEqual(executed, []);
     const logText = readChainLog(tempDir, /^chain_craft_a_stone_shovel_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft a stone shovel" to="search acacia log"/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft a stone shovel" signal=P/);
-    assert.match(logText, /\[CHAIN_P_SCAN_START\] chain="craft a stone shovel" target="stone_shovel"/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft stone shovel x1" start_s_signal_at="none"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS p_scan inventory already satisfies stone_shovel"/);
+    assert.match(logText, /\[P\].*"craft stone shovel x1" ✔/);
+    assert.match(logText, /\[P_END\] complete ✔/);
+    assert.doesNotMatch(logText, /\[SIGNAL\] "craft a stone shovel"/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_scan inventory already satisfies stone_shovel"/);
 });
 
 test('craft a stone shovel chain S-signal crafts shovel when ingredients already exist', async (t) => {
@@ -1529,9 +1687,9 @@ test('craft a stone shovel chain S-signal crafts shovel when ingredients already
     assert.match(output, /\[RUN_CHAIN\] complete chain=craft a stone shovel/);
     assert.deepEqual(executed, ['!craftRecipe("stone_shovel", 1)']);
     const logText = readChainLog(tempDir, /^chain_craft_a_stone_shovel_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="collect stone x1" start_s_signal_at="craft stone shovel x1"/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft stone shovel x1" signal=S/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS condition=inventory_increase inventory increased by required quantity"/);
+    assert.match(logText, /\[P_END\] start="craft stone shovel x1"/);
+    assert.match(logText, /\[SIGNAL\] "craft a stone shovel" → "craft stone shovel x1" ✔/);
+    assert.match(logText, /\[STATE\] "SUCCESS condition=inventory_increase inventory increased by required quantity"/);
 });
 
 test('flint appeared verifier blue edge fires when inventory contains flint', async (t) => {
@@ -1555,10 +1713,9 @@ test('flint appeared verifier blue edge fires when inventory contains flint', as
     assert.match(output, /\[RUN_CHAIN\] complete chain=flint loop blue test/);
     assert.deepEqual(executed, ['!craftRecipe("flint_and_steel", 1)']);
     const logText = readChainLog(tempDir, /^chain_flint_loop_blue_test_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="flint loop blue test" signal=P/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="flint appeared\?" type=verifier output=flint target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="flint appeared\?" start_s_signal_at="craft flint and steel x1"/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft flint and steel x1" signal=S/);
+    assert.match(logText, /\[P\].*"flint appeared\?" ✔.*"craft flint and steel x1" ✘/);
+    assert.match(logText, /\[P_END\] start="craft flint and steel x1"/);
+    assert.match(logText, /\[SIGNAL\] "flint loop blue test" → "craft flint and steel x1" ✔/);
 });
 
 test('flint appeared verifier red edge loops back until flint appears', async (t) => {
@@ -1589,10 +1746,10 @@ test('flint appeared verifier red edge loops back until flint appears', async (t
     assert.equal(executed.filter(command => command === '!collectBlocks("gravel", 1)').length, 3);
     assert.ok(executed.includes('!craftRecipe("flint_and_steel", 1)'));
     const logText = readChainLog(tempDir, /^chain_flint_loop_red_test_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "FAIL flint not in inventory attempt=1\/40"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_red_dotted_edge from="flint appeared\?" to="collect gravel x1"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS p_signal inventory contains flint"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="flint appeared\?" to="craft flint and steel x1"/);
+    assert.match(logText, /\[STATE\] "FAIL flint not in inventory attempt=1\/40"/);
+    assert.match(logText, /\[SIGNAL\] "flint appeared\?" → "collect gravel x1" ✘/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_signal inventory contains flint"/);
+    assert.match(logText, /\[SIGNAL\] "flint appeared\?" → "craft flint and steel x1" ✔/);
 });
 
 test('flint loop fails after maxFlintAttempts', async (t) => {
@@ -1617,8 +1774,8 @@ test('flint loop fails after maxFlintAttempts', async (t) => {
     assert.equal(executed.filter(command => command === '!collectBlocks("gravel", 1)').length, 2);
     assert.equal(executed.includes('!craftRecipe("flint_and_steel", 1)'), false);
     const logText = readChainLog(tempDir, /^chain_flint_loop_max_test_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "FAIL flint did not appear after 2 gravel attempts"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_red_dotted_edge from="flint appeared\?" to="failure"/);
+    assert.match(logText, /\[STATE\] "FAIL flint did not appear after 2 gravel attempts"/);
+    assert.match(logText, /\[SIGNAL\] "flint appeared\?" → "failure" ✘/);
 });
 
 test('full-chain P-signal starts flint acquisition at gravel when iron_ingot already exists', async (t) => {
@@ -1647,22 +1804,22 @@ test('full-chain P-signal starts flint acquisition at gravel when iron_ingot alr
 
     assert.match(output, /\[RUN_CHAIN\] complete chain=acquire flint and steel/);
     assert.deepEqual(executed, [
-        '!searchForBlock("gravel", 511)',
+        '!goToSurface()',
+        '!searchForBlock("gravel", 48)',
         '!equip("stone_shovel")',
         '!collectBlocks("gravel", 1)',
         '!craftRecipe("flint_and_steel", 1)',
     ]);
     const logText = readChainLog(tempDir, /^chain_acquire_flint_and_steel_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="acquire flint and steel" signal=P/);
-    assert.match(logText, /\[CHAIN_P_SCAN_START\] chain="acquire flint and steel" target="flint_and_steel"/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="smelt raw iron x1" type=smelt output=iron_ingot target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="flint appeared\?" type=verifier output=flint target=1 inventory=0 satisfied=false/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft a stone shovel" type=instruction output=stone_shovel target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft a stone shovel" start_s_signal_at="search gravel"/);
-    assert.match(logText, /\[CHAIN_TOOL\] preferred_tool=stone_shovel for block=gravel/);
-    assert.match(logText, /\[CHAIN_TOOL\] equipped=stone_shovel/);
-    assert.doesNotMatch(logText, /\[CHAIN_NODE\] "search acacia log"/);
-    assert.doesNotMatch(logText, /\[CHAIN_COMMAND\] "!searchForBlock\(\\"acacia_log\\"/);
+    assert.match(logText, /\[(?:P|P\+)\].*"smelt raw iron x1" ✔/);
+    assert.match(logText, /\[(?:P|P\+)\].*"craft a stone shovel" ✔/);
+    assert.match(logText, /\[(?:P|P\+)\].*"flint appeared\?" ✘/);
+    assert.match(logText, /\[P_END\] start="go to surface for gravel"/);
+    assert.match(logText, /\[SEARCH\] target=gravel range=48 attempt=1\/10/);
+    assert.match(logText, /\[TOOL\] preferred_tool=stone_shovel for block=gravel/);
+    assert.match(logText, /\[TOOL\] equipped=stone_shovel/);
+    assert.doesNotMatch(logText, /\[NODE\] "search acacia log"/);
+    assert.doesNotMatch(logText, /\[COMMAND\] "!searchForBlock\(\\"acacia_log\\"/);
 });
 
 test('full-chain P-signal runs stone shovel subchain before gravel when shovel is missing', async (t) => {
@@ -1696,14 +1853,50 @@ test('full-chain P-signal runs stone shovel subchain before gravel when shovel i
     assert.match(output, /\[RUN_CHAIN\] complete chain=acquire flint and steel/);
     assert.deepEqual(executed, [
         '!runChain("craft a stone shovel")',
-        '!searchForBlock("gravel", 511)',
+        '!goToSurface()',
+        '!searchForBlock("gravel", 48)',
         '!equip("stone_shovel")',
         '!collectBlocks("gravel", 1)',
         '!craftRecipe("flint_and_steel", 1)',
     ]);
     const logText = readChainLog(tempDir, /^chain_acquire_flint_and_steel_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="smelt raw iron x1" start_s_signal_at="craft a stone shovel"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft a stone shovel" to="search gravel"/);
+    assert.match(logText, /\[P_END\] start="craft a stone shovel"/);
+    assert.match(logText, /\[SIGNAL\] "craft a stone shovel" → "go to surface for gravel" ✔/);
+});
+
+test('gravel search retries locally from surface before final failure', async (t) => {
+    const tempDir = makeTempDir(t);
+    const inventory = { iron_ingot: 1, flint: 0, flint_and_steel: 0, stone_shovel: 1 };
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        if (command === '!searchForBlock("gravel", 48)') {
+            return 'Could not find reachable exposed gravel with a safe dry standing position in 48 blocks.';
+        }
+        if (command === '!goToSurface()') {
+            return 'Going to the surface.';
+        }
+        if (command === '!moveAway(24)') {
+            return 'Moved away.';
+        }
+        return 'ok';
+    }, { getInventoryCounts: () => ({ ...inventory }) });
+
+    await agent.task_memory.init();
+
+    const output = await executeCommand(agent, '!runChain("acquire flint and steel")');
+
+    assert.match(output, /\[RUN_CHAIN\] aborted at node=search gravel/);
+    assert.match(output, /usable gravel not found after 10 local surface search attempts/);
+    assert.equal(executed.filter(command => command === '!goToSurface()').length, 10);
+    assert.equal(executed.filter(command => command === '!searchForBlock("gravel", 48)').length, 10);
+    assert.equal(executed.filter(command => command === '!moveAway(24)').length, 9);
+    assert.equal(executed.includes('!searchForBlock("gravel", 511)'), false);
+
+    const logText = readChainLog(tempDir, /^chain_acquire_flint_and_steel_.*\.txt$/);
+    assert.match(logText, /\[SEARCH\] target=gravel range=48 attempt=10\/10/);
+    assert.match(logText, /\[SIGNAL\] "search gravel" → "move\/search gravel again" ✘/);
+    assert.match(logText, /\[SIGNAL\] "search gravel" → "failure" ✘/);
 });
 
 test('full-chain P-signal starts at flint_and_steel craft when flint and iron_ingot exist', async (t) => {
@@ -1726,9 +1919,10 @@ test('full-chain P-signal starts at flint_and_steel craft when flint and iron_in
     assert.match(output, /\[RUN_CHAIN\] complete chain=acquire flint and steel/);
     assert.deepEqual(executed, ['!craftRecipe("flint_and_steel", 1)']);
     const logText = readChainLog(tempDir, /^chain_acquire_flint_and_steel_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="smelt raw iron x1" type=smelt output=iron_ingot target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="flint appeared\?" type=verifier output=flint target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="flint appeared\?" start_s_signal_at="craft flint and steel x1"/);
+    assert.match(logText, /\[(?:P|P\+)\].*"smelt raw iron x1" ✔/);
+    assert.match(logText, /\[(?:P|P\+)\].*"flint appeared\?" ✔/);
+    assert.match(logText, /\[(?:P|P\+)\].*"craft flint and steel x1" ✘/);
+    assert.match(logText, /\[P_END\] start="craft flint and steel x1"/);
 });
 
 test('full-chain P-signal completes flint chain immediately when flint_and_steel exists', async (t) => {
@@ -1748,9 +1942,9 @@ test('full-chain P-signal completes flint chain immediately when flint_and_steel
     assert.match(output, /\[RUN_CHAIN\] complete chain=acquire flint and steel/);
     assert.deepEqual(executed, []);
     const logText = readChainLog(tempDir, /^chain_acquire_flint_and_steel_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft flint and steel x1" type=craft output=flint_and_steel target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft flint and steel x1" start_s_signal_at="none"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS p_scan inventory already satisfies flint_and_steel"/);
+    assert.match(logText, /\[(?:P|P\+)\].*"craft flint and steel x1" ✔/);
+    assert.match(logText, /\[P_END\] complete ✔/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_scan inventory already satisfies flint_and_steel"/);
 });
 
 test('full-chain P-signal completes water bucket chain immediately when water_bucket exists', async (t) => {
@@ -1771,13 +1965,12 @@ test('full-chain P-signal completes water bucket chain immediately when water_bu
     assert.match(output, /\[RUN_CHAIN\] complete chain=acquire water bucket/);
     assert.deepEqual(executed, []);
     const logText = readChainLog(tempDir, /^chain_acquire_water_bucket_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="acquire water bucket" to="search oak log"/);
-    assert.match(logText, /\[CHAIN_P_SCAN_START\] chain="acquire water bucket" target="water_bucket"/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="use on bucket water" type=interact output=water_bucket target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="use on bucket water" start_s_signal_at="none"/);
+    assert.match(logText, /\[(?:P|P\+)\].*"use on bucket water" ✔/);
+    assert.match(logText, /\[P_END\] complete ✔/);
+    assert.doesNotMatch(logText, /\[SIGNAL\] "acquire water bucket"/);
 });
 
-test('full-chain P-signal starts water bucket chain at water search when bucket exists', async (t) => {
+test('full-chain P-signal starts water bucket chain at surface step when bucket exists', async (t) => {
     const tempDir = makeTempDir(t);
     const inventory = { bucket: 1, water_bucket: 0 };
     const executed = [];
@@ -1798,13 +1991,46 @@ test('full-chain P-signal starts water bucket chain at water search when bucket 
 
     assert.match(output, /\[RUN_CHAIN\] complete chain=acquire water bucket/);
     assert.deepEqual(executed, [
-        '!searchForBlock("water", 511)',
+        '!goToSurface()',
+        '!searchForBlock("water", 48)',
         '!useOn("bucket", "water")',
     ]);
     const logText = readChainLog(tempDir, /^chain_acquire_water_bucket_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft bucket x1" type=craft output=bucket target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft bucket x1" start_s_signal_at="search water"/);
-    assert.doesNotMatch(logText, /\[CHAIN_NODE\] "search oak log"/);
+    assert.match(logText, /\[(?:P|P\+)\].*"craft bucket x1" ✔/);
+    assert.match(logText, /\[P_END\] start="go to surface"/);
+    assert.doesNotMatch(logText, /\[NODE\] "search oak log"/);
+});
+
+test('full-chain P-signal skips surface step when already on a valid surface patch', async (t) => {
+    const tempDir = makeTempDir(t);
+    const inventory = { bucket: 1, water_bucket: 0 };
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        if (command === '!useOn("bucket", "water")') {
+            inventory.bucket = 0;
+            inventory.water_bucket = 1;
+            return 'Filled bucket with water.';
+        }
+        return 'ok';
+    }, {
+        bot: makeSurfacePatchTestBot(),
+        getInventoryCounts: () => ({ ...inventory }),
+    });
+
+    await agent.task_memory.init();
+    addRunChainEntry(agent, 'water-bucket-already-surface-test', 'acquire water bucket', waterBucketReplaySteps());
+
+    const output = await executeCommand(agent, '!runChain("acquire water bucket")');
+
+    assert.match(output, /\[RUN_CHAIN\] complete chain=acquire water bucket/);
+    assert.deepEqual(executed, [
+        '!searchForBlock("water", 48)',
+        '!useOn("bucket", "water")',
+    ]);
+    const logText = readChainLog(tempDir, /^chain_acquire_water_bucket_.*\.txt$/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_signal already at valid connected 3x3 surface region"/);
+    assert.doesNotMatch(logText, /\[COMMAND\].*!goToSurface\(\)/);
 });
 
 test('full-chain P-signal treats held stone_pickaxe as satisfying water-bucket iron path', async (t) => {
@@ -1847,8 +2073,8 @@ test('full-chain P-signal treats held stone_pickaxe as satisfying water-bucket i
     assert.equal(executed.includes('!searchForBlock("oak_log", 511)'), false);
     assert.equal(executed.includes('!craftRecipe("wooden_pickaxe", 1)'), false);
     const logText = readChainLog(tempDir, /^chain_acquire_water_bucket_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft stone pickaxe x1" type=craft output=stone_pickaxe target=1 inventory=1 held=true satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="craft stone pickaxe x1" start_s_signal_at="search iron ore"/);
+    assert.match(logText, /\[(?:P|P\+)\].*"craft stone pickaxe x1" ✔/);
+    assert.match(logText, /\[P_END\] start="search iron ore"/);
 });
 
 test('runChain construct nether portal verifies prerequisites and delegates to lava-pool portal chain', async (t) => {
@@ -1879,16 +2105,20 @@ test('runChain construct nether portal verifies prerequisites and delegates to l
     assert.deepEqual(executed, ['!runChain("GOAL build_nether_portal_from_lava_pool")']);
 
     const logText = readChainLog(tempDir, /chain_construct_nether_portal_/);
-    assert.match(logText, /\[CHAIN_NODE\] "construct nether portal"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS semantic node expands to executable children"/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft a water bucket" type=instruction output=water_bucket target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="acquire flint and steel" type=verifier output=flint_and_steel target=1 inventory=1 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="collect dirt x20" type=collect output=dirt target=20 inventory=20 satisfied=true/);
-    assert.match(logText, /\[CHAIN_P_SCAN_END\] last_success_node="collect dirt x20" start_s_signal_at="build nether portal from lava pool"/);
-    assert.doesNotMatch(logText, /\[CHAIN_NODE\] "acquire water bucket"/);
-    assert.match(logText, /\[CHAIN_NODE\] "build nether portal from lava pool"/);
-    assert.match(logText, /\[CHAIN_COMMAND\] "!runChain\(\\"GOAL build_nether_portal_from_lava_pool\\"\)"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS command feedback completed without failure markers"/);
+    const conciseText = readConciseChainLog(tempDir, /chain_construct_nether_portal_/);
+    assert.match(logText, /\[NODE\] "construct nether portal"/);
+    assert.doesNotMatch(logText, /semantic node expands to executable children/);
+    assert.match(logText, /\[P\].*"craft a water bucket" ✔.*"acquire flint and steel" ✔.*"collect dirt x20" ✔/);
+    assert.match(logText, /\[P_END\] start="build nether portal from lava pool"/);
+    assert.doesNotMatch(logText, /\[NODE\] "acquire water bucket"/);
+    assert.match(logText, /\[NODE\] "build nether portal from lava pool"/);
+    assert.match(logText, /\[COMMAND\] "!runChain\(\\"GOAL build_nether_portal_from_lava_pool\\"\)"/);
+    assert.match(logText, /\[STATE\] "SUCCESS command feedback completed without failure markers"/);
+    assert.match(conciseText, /^\[NODE\] "construct nether portal"/m);
+    assert.match(conciseText, /^  \[P\].*"craft a water bucket" ✔.*"acquire flint and steel" ✔.*"collect dirt x20" ✔/m);
+    assert.match(conciseText, /^  \[S_START\] "build nether portal from lava pool"/m);
+    assert.match(conciseText, /^\[SIGNAL\] "construct nether portal" → "build nether portal from lava pool" ✔/m);
+    assert.doesNotMatch(conciseText, /\[P_END\]|\[NODE\] "build nether portal from lava pool"|\[(?:COMMAND|OUTPUT|STATE|SIGNAL_IN|SUBCHAIN_START|SUBCHAIN_END|CONTEXT_RESET)\]/);
 });
 
 test('runChain construct nether portal collects dirt scaffold before building portal', async (t) => {
@@ -1929,11 +2159,11 @@ test('runChain construct nether portal collects dirt scaffold before building po
     const buildIndex = executed.indexOf('!runChain("GOAL build_nether_portal_from_lava_pool")');
     assert.ok(buildIndex > executed.lastIndexOf('!collectBlocks("dirt", 1)'));
     const logText = readChainLog(tempDir, /chain_construct_nether_portal_/);
-    assert.match(logText, /\[CHAIN_TOOL\] preferred_tool=stone_shovel for block=grass_block/);
-    assert.match(logText, /\[CHAIN_TOOL\] preferred_tool=stone_shovel for block=dirt/);
-    assert.match(logText, /\[CHAIN_TOOL\] equipped=stone_shovel/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS progress=20\/20 inventory dirt scaffold target verified"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="collect dirt x20" to="build nether portal from lava pool"/);
+    assert.match(logText, /\[TOOL\] preferred_tool=stone_shovel for block=grass_block/);
+    assert.match(logText, /\[TOOL\] preferred_tool=stone_shovel for block=dirt/);
+    assert.match(logText, /\[TOOL\] equipped=stone_shovel/);
+    assert.match(logText, /\[STATE\] "SUCCESS progress=20\/20 inventory dirt scaffold target verified"/);
+    assert.match(logText, /\[SIGNAL\] "collect dirt x20" → "build nether portal from lava pool" ✔/);
 });
 
 test('construct nether portal calls craft water bucket directly without acquire-water verifier wrapper', async (t) => {
@@ -1981,11 +2211,11 @@ test('construct nether portal calls craft water bucket directly without acquire-
     assert.ok(executed.includes('!runChain("craft a water bucket")'));
     assert.ok(executed.includes('!useOn("bucket", "water")'));
     const logText = readChainLog(tempDir, /^chain_construct_nether_portal_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_NODE\] "craft a water bucket"/);
-    assert.match(logText, /\[CHAIN_COMMAND\] "!runChain\(\\"craft a water bucket\\"\)"/);
-    assert.match(logText, /\[CHAIN_VERIFY_BY_P_SIGNAL\] chain="craft a water bucket"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft a water bucket" to="acquire flint and steel"/);
-    assert.doesNotMatch(logText, /\[CHAIN_NODE\] "acquire water bucket"/);
+    assert.match(logText, /\[NODE\] "craft a water bucket"/);
+    assert.match(logText, /\[COMMAND\] "!runChain\(\\"craft a water bucket\\"\)"/);
+    assert.match(logText, /\[VERIFY_BY_P_SIGNAL\] chain="craft a water bucket"/);
+    assert.match(logText, /\[SIGNAL\] "craft a water bucket" → "acquire flint and steel" ✔/);
+    assert.doesNotMatch(logText, /\[NODE\] "acquire water bucket"/);
     assert.doesNotMatch(logText, /inventory missing water_bucket after acquire water bucket/);
 });
 
@@ -2052,10 +2282,15 @@ test('runChain construct nether portal repairs water bucket pickaxe requirements
     assert.ok(executed.includes('!craftRecipe("stick", 2)'));
     assert.equal(inventory.water_bucket, 1);
 
-    const waterLogText = readChainLog(tempDir, /^chain_craft_a_water_bucket_.*\.txt$/);
-    assert.match(waterLogText, /\[CHAIN_CRAFT_REPAIR\] target=wooden_pickaxe missing=\[oak_planks:3, stick:2\]/);
-    assert.doesNotMatch(waterLogText, /craftRecipe\(\\"the\\", 1\)/);
-    assert.match(waterLogText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft wooden pickaxe x1" to="craft water bucket x1"/);
+    const rootLogText = readChainLog(tempDir, /^chain_construct_nether_portal_.*\.txt$/);
+    assert.match(rootLogText, /\[SUBCHAIN_START\] chain="craft a water bucket"/);
+    assert.match(rootLogText, /\[CRAFT_REPAIR\] target=wooden_pickaxe missing=\[oak_planks:3, stick:2\]/);
+    assert.doesNotMatch(rootLogText, /craftRecipe\(\\"the\\", 1\)/);
+    assert.match(rootLogText, /\[SIGNAL\] "craft wooden pickaxe x1" → "craft water bucket x1" ✔/);
+    assert.match(rootLogText, /\[SUBCHAIN_END\] chain="craft a water bucket"/);
+    const chainLogs = readdirSync(path.join(tempDir, 'andy', 'logs'))
+        .filter(file => /^chain_.*\.txt$/.test(file));
+    assert.equal(chainLogs.some(file => /^chain_craft_a_water_bucket_/.test(file)), false);
 });
 
 test('runChain executes mocked command sequence in graph order', async (t) => {
@@ -2182,9 +2417,344 @@ test('runChain imports GraphML STM chain and resolves crafting table location fr
     assert.deepEqual(executed, ['!goToCoordinates(4, 66, -7, 1)']);
 });
 
-test('runChain build portal executes replayLog node and then verifies portal', async (t) => {
+test('TaskMemory ignores and prunes synthetic latest-session chains', async (t) => {
+    const tempDir = makeTempDir(t);
+    const graphPath = path.join(tempDir, 'andy.graphml');
+    writeFileSync(graphPath, `<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <graph id="mindcraft-andy" edgedefault="directed">
+    <node id="agent:andy:instruction:latest-session-deadbeef1234">
+      <data key="node_label">pick up water</data>
+      <data key="node_type">instruction</data>
+      <data key="node_chain_ids">latest-session-deadbeef1234</data>
+    </node>
+    <node id="agent:andy:chain-node:latest-session-deadbeef1234:collect_water">
+      <data key="node_label">collect water x1</data>
+      <data key="node_type">memory-unit</data>
+      <data key="node_category">collect</data>
+      <data key="node_raw_command">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_executable">1</data>
+      <data key="node_executable_commands">!collectBlocks(&quot;water&quot;, 1)</data>
+      <data key="node_chain_ids">latest-session-deadbeef1234</data>
+    </node>
+    <edge id="latest-e0" source="agent:andy:instruction:latest-session-deadbeef1234" target="agent:andy:chain-node:latest-session-deadbeef1234:collect_water">
+      <data key="edge_type">success</data>
+      <data key="edge_chain_ids">latest-session-deadbeef1234</data>
+    </edge>
+  </graph>
+</graphml>
+`, 'utf8');
+
+    const agent = makeTaskMemoryAgent(tempDir, null, {
+        graphmlRuntimeImport: true,
+        graphmlRuntimePath: graphPath,
+    });
+    const agentDir = path.join(tempDir, 'andy');
+    writeFileSync(path.join(agentDir, 'task_memories.json'), JSON.stringify({
+        version: 3,
+        entries: [{
+            id: 'latest-session-deadbeef1234',
+            instruction: 'pick up water',
+            chain_type: 'latest-session',
+            replay_steps: ['!collectBlocks("water", 1)'],
+        }],
+    }, null, 2), 'utf8');
+
+    await agent.task_memory.init();
+
+    assert.ok(!agent.task_memory.entries.some((entry) => entry.id === 'latest-session-deadbeef1234'));
+    const saved = JSON.parse(readFileSync(path.join(agentDir, 'task_memories.json'), 'utf8'));
+    assert.ok(!saved.entries.some((entry) => entry.id === 'latest-session-deadbeef1234'));
+});
+
+test('runChain executes pin_finder and relative ACTION nodes with runtime pin', async (t) => {
     const tempDir = makeTempDir(t);
     const executed = [];
+    const bot = {
+        entity: { position: { x: 8, y: 64, z: 8 } },
+        modes: {
+            isOn: () => true,
+            setOn: () => {},
+        },
+        chat(message) {
+            agent.chatLines.push(message);
+        },
+        findBlocks() {
+            return [{ x: 10, y: 66, z: 10 }];
+        },
+        blockAt(pos) {
+            const x = Math.floor(pos.x);
+            const y = Math.floor(pos.y);
+            const z = Math.floor(pos.z);
+            if (x === 10 && z === 10 && y >= 64 && y <= 66) {
+                return { name: 'oak_log', position: { x, y, z } };
+            }
+            if (Math.abs(x - 10) <= 2 && Math.abs(z - 10) <= 2 && y >= 67 && y <= 69) {
+                return { name: 'oak_leaves', position: { x, y, z } };
+            }
+            return { name: 'air', position: { x, y, z }, boundingBox: 'empty' };
+        },
+    };
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        return command.startsWith('!replayLog')
+            ? 'Replay completed successfully.'
+            : 'ok';
+    }, { bot });
+    bot.chat = (message) => agent.chatLines.push(message);
+
+    await agent.task_memory.init();
+    addStructuredChainEntry(agent, 'v3-tree-action-test', 'mine learned tree trunk', [
+        {
+            key: 'find_tree_base',
+            type: 'pin_finder',
+            label: 'find tree base',
+            pin_finder: {
+                kind: 'tree.lowest_log_in_leaf_cluster',
+                search_range: 32,
+                log_blocks: ['oak_log'],
+                leaf_blocks: ['oak_leaves'],
+            },
+            pin_output: 'tree_base_log',
+            natural_language_algorithm: 'Find a nearby oak log near leaves, then descend to the lowest connected log.',
+            blue_edge_target: 'mine_base_log',
+            red_edge_target: 'failure',
+        },
+        {
+            key: 'mine_base_log',
+            type: 'action',
+            label: 'mine base log',
+            action_coordinate_mode: 'relative_to_pin',
+            pin_source: 'pin.tree_base_log',
+            action_lines: [
+                'ACTION break_block item=unknown previous_block=oak_log result_block=air result_coord=[0,0,0] clicked_block=[0,0,0] clicked_face=up player_pos=[0.500000,0.000000,1.500000] yaw=0 pitch=0 sneaking=false standing_on=[0,-1,1] standing_on_block=grass_block hand=main_hand tick=unknown timestamp=unknown',
+            ],
+            blue_edge_target: null,
+            red_edge_target: 'failure',
+        },
+    ]);
+
+    const output = await executeCommand(agent, '!runChain("mine learned tree trunk")');
+    assert.match(output, /\[RUN_CHAIN\] complete chain=mine learned tree trunk/);
+    assert.deepEqual(agent.chainContext.pins.tree_base_log, { x: 10, y: 64, z: 10 });
+    assert.equal(executed.length, 1);
+    assert.match(executed[0], /^!replayLog\("chain_action_v3_tree_action_test_mine_base_log_.*\.txt", "failStop=true"\)$/);
+
+    const logsDir = path.join(tempDir, 'andy', 'functional logs');
+    const chainText = readChainLog(tempDir, /^chain_mine_learned_tree_trunk_.*\.txt$/);
+    assert.match(chainText, /\[NODE_DETAIL\] node="find tree base" kind="algorithm" line=01 text="pin_finder kind: tree\.lowest_log_in_leaf_cluster"/);
+    assert.match(chainText, /\[NODE_DETAIL\] node="mine base log" kind="action" line=01 text="ACTION break_block item=unknown previous_block=oak_log/);
+    const actionLog = readdirSync(logsDir).find(file => /^chain_action_v3_tree_action_test_mine_base_log_.*\.txt$/.test(file));
+    assert.ok(actionLog);
+    const actionText = readFileSync(path.join(logsDir, actionLog), 'utf8');
+    assert.match(actionText, /result_coord=\[10,64,10\]/);
+    assert.match(actionText, /clicked_block=\[10,64,10\]/);
+    assert.match(actionText, /player_pos=\[10\.500000,64\.000000,11\.500000\]/);
+    assert.match(actionText, /standing_on=\[10,63,11\]/);
+});
+
+test('nearest-block pin finder anchors ACTION PIN templates at runtime', (t) => {
+    const tempDir = makeTempDir(t);
+    const bot = {
+        entity: { position: { x: 8.2, y: 64, z: 8.2 } },
+        findBlocks({ matching }) {
+            const blocks = [
+                { name: 'oak_log', position: { x: 12, y: 64, z: 12 } },
+                { name: 'oak_log', position: { x: 9, y: 65, z: 9 } },
+            ];
+            return blocks.filter(matching).map(block => block.position);
+        },
+    };
+    const agent = makeTaskMemoryAgent(tempDir, null, { bot });
+    const logger = { append() {}, appendVerbose() {} };
+    const result = agent.task_memory.executePinFinderNode({
+        key: 'oak_pin',
+        label: 'find oak pin',
+        pin_output: 'oak_pin',
+        pin_finder: {
+            kind: 'block.nearest',
+            block_names: ['oak_log'],
+            search_range: 32,
+        },
+    }, logger);
+
+    assert.equal(result.state, 'SUCCESS');
+    assert.deepEqual(agent.chainContext.pins.oak_pin, { x: 9, y: 65, z: 9 });
+
+    const built = agent.task_memory.buildActionNodeLogLines({
+        action_coordinate_mode: 'relative_to_pin',
+        pin_source: 'pin.oak_pin',
+        action_lines: [
+            'ACTION PIN break_block item=unknown result_coord=[98,69,295] clicked_block=[98,69,295] clicked_face=north player_pos=[98.700000,67.940000,293.500000] yaw=7.912 pitch=13.378 sneaking=false standing_on=[98,66,293] hand=main_hand',
+            'ACTION break_block item=unknown result_coord=[+0,+1,+0] clicked_block=[+0,+1,+0] clicked_face=north player_pos=[+0.000000,+0.000000,+0.000000] yaw=0 pitch=-20 sneaking=false standing_on=[+0,+0,+0] hand=main_hand',
+        ],
+    });
+
+    assert.equal(built.ok, true);
+    assert.match(built.lines[0], /result_coord=\[9,65,9\]/);
+    assert.match(built.lines[1], /result_coord=\[9,66,9\]/);
+    assert.match(built.lines[0], /player_pos=\[9\.700000,63\.940000,7\.500000\]/);
+});
+
+test('vertical log stack pin finder anchors second-from-bottom oak log', (t) => {
+    const tempDir = makeTempDir(t);
+    const logs = new Set([
+        '1,64,1',
+        '1,65,1',
+        '1,66,1',
+        '5,64,0',
+        '5,65,0',
+        '5,66,0',
+        '5,67,0',
+        '2,64,2',
+        '2,65,2',
+    ]);
+    const bot = {
+        entity: { position: { x: 0, y: 64, z: 0 } },
+        findBlocks({ matching }) {
+            return [...logs].map((key) => {
+                const [x, y, z] = key.split(',').map(Number);
+                return { name: 'oak_log', position: { x, y, z } };
+            }).filter(matching).map(block => block.position);
+        },
+        blockAt(pos) {
+            const x = Math.floor(pos.x);
+            const y = Math.floor(pos.y);
+            const z = Math.floor(pos.z);
+            return logs.has(`${x},${y},${z}`)
+                ? { name: 'oak_log', position: { x, y, z } }
+                : { name: 'air', position: { x, y, z }, boundingBox: 'empty' };
+        },
+    };
+    const agent = makeTaskMemoryAgent(tempDir, null, { bot });
+    const logLines = [];
+    const logger = {
+        append(line) {
+            logLines.push(line);
+        },
+        appendVerbose() {},
+    };
+    const result = agent.task_memory.executePinFinderNode({
+        key: 'oak_stack_pin',
+        label: 'find local oak-log action pin',
+        pin_output: 'oak_stack_pin',
+        pin_finder: {
+            kind: 'tree.vertical_log_stack_second_from_bottom',
+            block_names: ['oak_log'],
+            search_range: 32,
+            min_stack_height: 3,
+            ideal_stack_height: 4,
+            pin_y_offset: 1,
+        },
+    }, logger);
+
+    assert.equal(result.state, 'SUCCESS');
+    assert.deepEqual(agent.chainContext.pins.oak_stack_pin, { x: 5, y: 65, z: 0 });
+    assert.match(logLines.join('\n'), /\[NODE_DETAIL\] node="find local oak-log action pin" kind="algorithm" line=01 text="pin_finder kind: tree\.vertical_log_stack_second_from_bottom"/);
+    assert.match(logLines.join('\n'), /\[PIN_SCAN\] node="find local oak-log action pin".*found_blocks=9.*valid_stacks=2/);
+    assert.match(logLines.join('\n'), /\[PIN_CANDIDATE\] node="find local oak-log action pin" bottom=\[5,64,0\] height=4 pin=\[5,65,0\].*status=valid/);
+});
+
+test('vertical log stack pin finder uses Vec3-compatible blockAt coordinates', (t) => {
+    const tempDir = makeTempDir(t);
+    const logs = new Set([
+        '3,64,3',
+        '3,65,3',
+        '3,66,3',
+    ]);
+    const bot = {
+        entity: { position: new Vec3(0, 64, 0) },
+        findBlocks({ matching }) {
+            return [...logs].map((key) => {
+                const [x, y, z] = key.split(',').map(Number);
+                return { name: 'oak_log', position: new Vec3(x, y, z) };
+            }).filter(matching).map(block => block.position);
+        },
+        blockAt(pos) {
+            if (typeof pos?.floored !== 'function') {
+                throw new Error('blockAt requires Vec3-compatible position');
+            }
+            const { x, y, z } = pos.floored();
+            return logs.has(`${x},${y},${z}`)
+                ? { name: 'oak_log', position: new Vec3(x, y, z) }
+                : { name: 'air', position: new Vec3(x, y, z), boundingBox: 'empty' };
+        },
+    };
+    const agent = makeTaskMemoryAgent(tempDir, null, { bot });
+    const logger = { append() {}, appendVerbose() {} };
+    const result = agent.task_memory.executePinFinderNode({
+        key: 'oak_stack_pin',
+        label: 'find local oak-log action pin',
+        pin_output: 'oak_stack_pin',
+        pin_finder: {
+            kind: 'tree.vertical_log_stack_second_from_bottom',
+            block_names: ['oak_log'],
+            search_range: 32,
+            min_stack_height: 3,
+            ideal_stack_height: 4,
+            pin_y_offset: 1,
+        },
+    }, logger);
+
+    assert.equal(result.state, 'SUCCESS');
+    assert.deepEqual(agent.chainContext.pins.oak_stack_pin, { x: 3, y: 65, z: 3 });
+});
+
+test('vertical log stack pin finder logs rejected candidates when no stack qualifies', (t) => {
+    const tempDir = makeTempDir(t);
+    const logs = new Set(['115,67,279']);
+    const bot = {
+        entity: { position: { x: 115, y: 67, z: 279 } },
+        findBlocks({ matching }) {
+            return [...logs].map((key) => {
+                const [x, y, z] = key.split(',').map(Number);
+                return { name: 'oak_log', position: { x, y, z } };
+            }).filter(matching).map(block => block.position);
+        },
+        blockAt(pos) {
+            const x = Math.floor(pos.x);
+            const y = Math.floor(pos.y);
+            const z = Math.floor(pos.z);
+            return logs.has(`${x},${y},${z}`)
+                ? { name: 'oak_log', position: { x, y, z } }
+                : { name: 'air', position: { x, y, z }, boundingBox: 'empty' };
+        },
+    };
+    const agent = makeTaskMemoryAgent(tempDir, null, { bot });
+    const logLines = [];
+    const logger = {
+        append(line) {
+            logLines.push(line);
+        },
+        appendVerbose() {},
+    };
+    const result = agent.task_memory.executePinFinderNode({
+        key: 'oak_stack_pin',
+        label: 'find local oak-log action pin',
+        pin_output: 'collect_local_oak_logs_pin',
+        pin_finder: {
+            kind: 'tree.vertical_log_stack_second_from_bottom',
+            block_names: ['oak_log'],
+            search_range: 32,
+            min_stack_height: 3,
+            ideal_stack_height: 4,
+            pin_y_offset: 1,
+        },
+    }, logger);
+
+    const text = logLines.join('\n');
+    assert.equal(result.state, 'FAIL');
+    assert.match(result.reason, /found no pin/);
+    assert.match(text, /\[NODE_DETAIL\] node="find local oak-log action pin" kind="algorithm" line=02 text="Search for oak_log within 32 blocks\."/);
+    assert.match(text, /\[PIN_SCAN\] node="find local oak-log action pin".*found_blocks=1.*candidate_stacks=1.*valid_stacks=0.*reason="no stack with height >=3 and pin offset 1"/);
+    assert.match(text, /\[PIN_CANDIDATE\] node="find local oak-log action pin" bottom=\[115,67,279\] height=1 pin=\[115,68,279\].*status=rejected.*reason="height 1 below required 3"/);
+    assert.match(text, /\[STATE\] "FAIL pin_finder tree\.vertical_log_stack_second_from_bottom found no pin"/);
+});
+
+test('runChain build portal verifies Action 3 water flow before replaying Action 4 onward', async (t) => {
+    const tempDir = makeTempDir(t);
+    const executed = [];
+    const portalCoord = { x: -90, y: 62, z: -179 };
     const agent = makeTaskMemoryAgent(tempDir, async (activeAgent, command) => {
         executed.push(command);
         if (command === '!runChain("find portal lava anchor")') {
@@ -2194,16 +2764,26 @@ test('runChain build portal executes replayLog node and then verifies portal', a
             };
             return '[RUN_CHAIN] complete chain=find portal lava anchor';
         }
-        if (command === '!rotatifyPortalLogFromAnchor("portal_template.txt", "tempreplay.txt")') {
-            return 'Generated rotated portal replay log.\nOutput file: bots/andy/logs/tempreplay.txt\nActions written: 33';
+        if (command === '!rotatifyPortalLogFromAnchor("portal_template_conditional.txt", "tempreplay.txt")') {
+            return 'Generated rotated portal replay log.\nOutput file: bots/andy/logs/tempreplay.txt\nActions written: 53';
         }
-        if (command === '!replayLog("tempreplay.txt")') {
-            return 'Trusted code ran.\nReplay completed successfully.';
+        if (command === '!replayLog("tempreplay.txt", "failStop=true,endLine=14")') {
+            return 'Replay Actions 1-3 completed successfully.';
+        }
+        if (command === '!replayLog("tempreplay.txt", "failStop=true,startLine=15")') {
+            return 'Replay completed successfully.';
         }
         if (command === '!verifyNetherPortalNearAnchor()') {
             return 'Verified nether_portal block near stored lava-pool anchor.';
         }
         return 'ok';
+    }, {
+        bot: {
+            blockAt(pos) {
+                const same = Math.floor(pos.x) === portalCoord.x && Math.floor(pos.y) === portalCoord.y && Math.floor(pos.z) === portalCoord.z;
+                return { name: same ? 'water' : 'air', position: { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) } };
+            },
+        },
     });
 
     await agent.task_memory.init();
@@ -2213,16 +2793,97 @@ test('runChain build portal executes replayLog node and then verifies portal', a
     assert.match(output, /\[RUN_CHAIN\] complete chain=GOAL build_nether_portal_from_lava_pool/);
     assert.deepEqual(executed, [
         '!runChain("find portal lava anchor")',
-        '!rotatifyPortalLogFromAnchor("portal_template.txt", "tempreplay.txt")',
-        '!replayLog("tempreplay.txt")',
+        '!rotatifyPortalLogFromAnchor("portal_template_conditional.txt", "tempreplay.txt")',
+        '!replayLog("tempreplay.txt", "failStop=true,endLine=14")',
+        '!replayLog("tempreplay.txt", "failStop=true,startLine=15")',
         '!verifyNetherPortalNearAnchor()',
     ]);
     const logText = readChainLog(tempDir, /^chain_goal_build_nether_portal_from_lava_pool_.*\.txt$/);
-    assert.doesNotMatch(logText, /\[CHAIN_P_SCAN\] node="replay portal log"/);
-    assert.match(logText, /\[CHAIN_NODE\] "replay portal log"/);
-    assert.match(logText, /\[CHAIN_COMMAND\] "!replayLog\(\\"tempreplay\.txt\\"\)"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS command feedback completed without failure markers"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="replay portal log" to="verify nether portal"/);
+    assert.match(logText, /\[NODE\] "replay portal Actions 1-3"/);
+    assert.match(logText, /\[COMMAND\] "!replayLog\(\\"tempreplay\.txt\\", \\"failStop=true,endLine=14\\"\)"/);
+    assert.doesNotMatch(logText, /!runChain\(\\"replay portal template action chain\\"\)/);
+    assert.match(logText, /\[PORTAL_WATER_CHECK\].*coord=\[-90,62,-179\].*observed=water/);
+    assert.match(logText, /\[SIGNAL\] "verify water flowed after portal Action 3" → "replay portal Actions 4-end" ✔/);
+});
+
+test('portal post-Action-3 verifier breaks cobblestone and rechecks water', async (t) => {
+    const tempDir = makeTempDir(t);
+    const portalCoord = { x: 20, y: 64, z: 30 };
+    let portalBlock = 'cobblestone';
+    let breaks = 0;
+    const agent = makeTaskMemoryAgent(tempDir, async (activeAgent, command) => {
+        if (command === '!runChain("find portal lava anchor")') {
+            activeAgent.portal_lava_anchor = { pin: { ...portalCoord }, rot: 0 };
+            return '[RUN_CHAIN] complete chain=find portal lava anchor';
+        }
+        if (command.startsWith('!rotatifyPortalLogFromAnchor')) return 'Generated rotated portal replay log.';
+        if (command.startsWith('!replayLog')) return 'Replay completed successfully.';
+        if (command === '!verifyNetherPortalNearAnchor()') return 'Verified nether_portal block near stored lava-pool anchor.';
+        return 'ok';
+    }, {
+        bot: {
+            blockAt(pos) {
+                const same = Math.floor(pos.x) === portalCoord.x && Math.floor(pos.y) === portalCoord.y && Math.floor(pos.z) === portalCoord.z;
+                return { name: same ? portalBlock : 'air', position: { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) } };
+            },
+        },
+        async breakBlockAt(_, x, y, z) {
+            assert.deepEqual({ x, y, z }, portalCoord);
+            breaks += 1;
+            portalBlock = 'water';
+            return true;
+        },
+    });
+
+    await agent.task_memory.init();
+    const output = await executeCommand(agent, '!runChain("GOAL build_nether_portal_from_lava_pool")');
+
+    assert.match(output, /\[RUN_CHAIN\] complete chain=GOAL build_nether_portal_from_lava_pool/);
+    assert.equal(breaks, 1);
+    const logText = readChainLog(tempDir, /^chain_goal_build_nether_portal_from_lava_pool_.*\.txt$/);
+    assert.match(logText, /"verify water flowed after portal Action 3" → "break Action 3 cobblestone" ✘/);
+    assert.match(logText, /\[PORTAL_COBBLESTONE_REPAIR\].*broken=true.*observed=water/);
+    assert.match(logText, /"break Action 3 cobblestone" → "verify water flowed after portal Action 3" ✔/);
+});
+
+test('portal post-Action-3 verifier fails when water never appears', async (t) => {
+    const tempDir = makeTempDir(t);
+    const agent = makeTaskMemoryAgent(tempDir, null, {
+        bot: {
+            blockAt(pos) {
+                return { name: 'lava', position: { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) } };
+            },
+        },
+    });
+    await agent.task_memory.init();
+    agent.portal_lava_anchor = { pin: { x: 1, y: 2, z: 3 }, rot: 0 };
+    const lines = [];
+    const logger = { append: line => lines.push(line) };
+    const result = await agent.task_memory.executePortalReplayVerifyWaterFlowNode({
+        chain_id: PORTAL_SEED_MEMORY_ID,
+        relative_coord: [0, 0, 0],
+        timeout_ms: 0,
+        red_edge_target: 'break_action_003_cobblestone',
+    }, logger);
+
+    assert.equal(result.state, 'FAIL');
+    assert.match(result.reason, /water did not flow/);
+    assert.match(lines.join('\n'), /observed=lava/);
+});
+
+test('portal replay projection is display-only and does not execute detached ACTION nodes', async (t) => {
+    const tempDir = makeTempDir(t);
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        return 'Done.';
+    });
+    await agent.task_memory.init();
+
+    const output = await executeCommand(agent, '!runChain("replay portal template action chain")');
+
+    assert.match(output, /Display-only replay-log projection; replayLog owns execution/);
+    assert.deepEqual(executed, []);
 });
 
 test('runChain creates a concise default chain log, mirrors it to chat, and cleans up logging context', async (t) => {
@@ -2264,25 +2925,78 @@ test('runChain creates a concise default chain log, mirrors it to chat, and clea
 
     const output = await executeCommand(agent, '!runChain("log stone sword macro")');
     assert.match(output, /\[RUN_CHAIN\] log=.*chain_log_stone_sword_macro_/);
+    assert.match(output, /\[RUN_CHAIN\] debug_log=.*debug logs.*chain_log_stone_sword_macro_/);
     assert.equal(agent.activeChainRun, undefined);
 
-    const logText = readChainLog(tempDir, /^chain_log_stone_sword_macro_.*\.txt$/);
-    assertDefaultChainLogTags(logText);
-    assert.match(logText, /\[CHAIN_NODE\] "collect stone x2"/);
-    assert.match(logText, /\[CHAIN_COMMAND\] "!collectBlocks\(\\"stone\\", 1\)"/);
-    assert.match(logText, /\[CHAIN_OUTPUT\] "mock feedback for !collectBlocks\(\\"stone\\", 1\)"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS progress=2\/2 inventory gain target verified"/);
+    const logText = readConciseChainLog(tempDir, /^chain_log_stone_sword_macro_.*\.txt$/);
+    const debugText = readChainLog(tempDir, /^chain_log_stone_sword_macro_.*\.txt$/);
+    assert.match(logText, /^\[NODE\] "log stone sword macro"/m);
+    assert.doesNotMatch(logText, /\[(?:COMMAND|OUTPUT|STATE|SIGNAL_IN|SUBCHAIN_START|SUBCHAIN_END|CONTEXT_RESET)\]/);
+    assert.match(debugText, /\[COMMAND\] "!collectBlocks\(\\"stone\\", 1\)"/);
+    assert.match(debugText, /\[OUTPUT\] "mock feedback for !collectBlocks\(\\"stone\\", 1\)"/);
+    assert.match(debugText, /\[STATE\] "SUCCESS progress=2\/2 inventory gain target verified"/);
+    assert.match(debugText, /\[RUN_START\] chain=log stone sword macro/);
+    assert.doesNotMatch(logText, /\[CHAIN_|\[LOG\]\s+schema=/);
 
-    const collectSignal = '[CHAIN_SIGNAL] fired_blue_dotted_edge from="collect stone x2" to="craft stone sword x1"';
+    const collectSignal = '[SIGNAL] "collect stone x2" → "craft stone sword x1" ✔';
     assert.match(logText, new RegExp(collectSignal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.ok(agent.chatLines.includes(collectSignal));
     for (const chatLine of agent.chatLines) {
-        assert.match(chatLine, /^\[(CHAIN_NODE|CHAIN_COMMAND|CHAIN_OUTPUT|CHAIN_NODE_STATE|CHAIN_SIGNAL|CHAIN_SIGNAL_IN|CRAFT_VERIFY|CHAIN_P_SCAN_START|CHAIN_P_SCAN|CHAIN_P_SCAN_END)\]/);
-        assert.doesNotMatch(chatLine, /\[CHAIN_RESULT\]/);
+        assert.match(chatLine.trimStart(), /^\[(NODE|SIGNAL|P|P\+|S_START)\]/);
+        assert.doesNotMatch(chatLine, /\[RESULT\]/);
     }
 });
 
-test('runChain truncates mirrored chat lines while keeping full file log lines', async (t) => {
+test('nested runChain instructions append into the root chain log without creating subchain files', async (t) => {
+    const tempDir = makeTempDir(t);
+    const inventory = { wooden_sword: 0 };
+    let agent;
+    agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        if (command.startsWith('!runChain(')) {
+            return executeCommand(agent, command);
+        }
+        if (command === '!craftRecipe("wooden_sword", 1)') {
+            inventory.wooden_sword += 1;
+            return 'Successfully crafted wooden_sword.';
+        }
+        return `mock feedback for ${command}`;
+    }, { getInventoryCounts: () => ({ ...inventory }) });
+
+    await agent.task_memory.init();
+    addRunChainEntry(agent, 'nested-log-child', 'nested log child', [
+        '!craftRecipe("wooden_sword", 1)',
+    ]);
+    addRunChainEntry(agent, 'nested-log-root', 'nested log root', [
+        '!runChain("nested log child")',
+    ]);
+
+    const output = await executeCommand(agent, '!runChain("nested log root")');
+
+    assert.match(output, /\[RUN_CHAIN\] complete chain=nested log root/);
+    const logDir = path.join(tempDir, 'andy', 'logs');
+    const debugLogDir = path.join(tempDir, 'andy', 'debug logs');
+    const chainLogs = readdirSync(logDir).filter(file => /^chain_.*\.txt$/.test(file));
+    const debugChainLogs = readdirSync(debugLogDir).filter(file => /^chain_.*\.txt$/.test(file));
+    assert.equal(chainLogs.length, 1);
+    assert.deepEqual(debugChainLogs, chainLogs);
+    assert.match(chainLogs[0], /^chain_nested_log_root_/);
+    assert.equal(chainLogs.some(file => file.startsWith('chain_nested_log_child_')), false);
+
+    const logText = readFileSync(path.join(logDir, chainLogs[0]), 'utf8');
+    const debugText = readFileSync(path.join(debugLogDir, chainLogs[0]), 'utf8');
+    assert.match(logText, /^\[NODE\] "nested log root"/m);
+    assert.doesNotMatch(logText, /\[(?:SUBCHAIN_START|SUBCHAIN_END|COMMAND|OUTPUT|STATE|SIGNAL_IN)\]/);
+    assert.match(logText, /^    \[S_START\] "craft wooden sword x1"/m);
+    assert.match(logText, /^  \[SIGNAL\] "nested log child" → "craft wooden sword x1" ✔/m);
+    assert.match(debugText, /^  \[SUBCHAIN_START\] chain="nested log child" chain_id="nested-log-child"/m);
+    assert.match(debugText, /^  \[NODE\] "nested log child"/m);
+    assert.match(debugText, /^    \[COMMAND\] "!craftRecipe\(\\"wooden_sword\\", 1\)"/m);
+    assert.match(debugText, /^  \[SUBCHAIN_END\] chain="nested log child" chain_id="nested-log-child" result=success/m);
+    assert.match(debugText, /\[RUN_END\] result=success success=true/);
+    assert.equal(agent.activeChainRun, undefined);
+});
+
+test('runChain keeps long debug output out of concise logs and mirrored chat', async (t) => {
     const tempDir = makeTempDir(t);
     const longFeedback = `crafted wooden_sword with diagnostic payload ${'x'.repeat(160)}`;
     const inventory = { wooden_sword: 0 };
@@ -2306,11 +3020,10 @@ test('runChain truncates mirrored chat lines while keeping full file log lines',
     const logText = readChainLog(tempDir, /^chain_long_chat_log_chain_.*\.txt$/);
     assertDefaultChainLogTags(logText);
     assert.match(logText, new RegExp(longFeedback));
-
-    const mirroredOutput = agent.chatLines.find(line => line.startsWith('[CHAIN_OUTPUT]'));
-    assert.ok(mirroredOutput);
-    assert.ok(mirroredOutput.length <= 80);
-    assert.ok(mirroredOutput.endsWith('...'));
+    const conciseText = readConciseChainLog(tempDir, /^chain_long_chat_log_chain_.*\.txt$/);
+    assert.doesNotMatch(conciseText, new RegExp(longFeedback));
+    assert.equal(agent.chatLines.some(line => line.includes(longFeedback)), false);
+    assert.equal(agent.chatLines.some(line => line.trimStart().startsWith('[OUTPUT]')), false);
 });
 
 test('runChain verbose option keeps detailed debug lines in the file but not chat', async (t) => {
@@ -2333,11 +3046,13 @@ test('runChain verbose option keeps detailed debug lines in the file but not cha
     assert.match(output, /\[RUN_CHAIN\] complete chain=verbose log chain/);
 
     const logText = readChainLog(tempDir, /^chain_verbose_log_chain_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_RUN_START\] chain=verbose log chain/);
-    assert.match(logText, /\[CHAIN_RESULT\]/);
-    assert.match(logText, /\[CHAIN_RUN_END\] result=success success=true/);
-    assert.equal(agent.chatLines.some(line => line.startsWith('[CHAIN_RESULT]')), false);
-    assert.equal(agent.chatLines.some(line => line.startsWith('[CHAIN_RUN_START]')), false);
+    const conciseText = readConciseChainLog(tempDir, /^chain_verbose_log_chain_.*\.txt$/);
+    assert.match(logText, /\[RUN_START\] chain=verbose log chain/);
+    assert.match(logText, /\[RESULT\]/);
+    assert.match(logText, /\[RUN_END\] result=success success=true/);
+    assert.doesNotMatch(conciseText, /\[(?:RUN_START|RESULT|RUN_END|COMMAND|OUTPUT|STATE)\]/);
+    assert.equal(agent.chatLines.some(line => line.startsWith('[RESULT]')), false);
+    assert.equal(agent.chatLines.some(line => line.startsWith('[RUN_START]')), false);
 });
 
 test('collect macro parser extracts item and target from labels and commands', () => {
@@ -2352,6 +3067,21 @@ test('collect macro parser extracts item and target from labels and commands', (
     assert.equal(fromCommand.item, 'oak_log');
     assert.equal(fromCommand.targetCount, 3);
     assert.equal(fromCommand.successMode, 'gain');
+
+    const genericLogs = parseCollectMacroNode({
+        label: 'collect logs x3',
+        raw_command: '!collectBlocks("{{selected_log_type}}", 3)',
+        command_template: '!collectBlocks("{{selected_log_type}}", 3)',
+        binding_key: 'selected_log_type',
+        block_to_break: 'log',
+        verify_item: 'log',
+        output_family: 'logs',
+    });
+    assert.equal(genericLogs.blockToBreak, 'log');
+    assert.equal(genericLogs.verifyItem, 'log');
+    assert.equal(genericLogs.outputFamily, 'logs');
+    assert.equal(genericLogs.bindingKey, 'selected_log_type');
+    assert.equal(genericLogs.pureActionCommand, '!collectBlocks("{{selected_log_type}}", 1)');
 
     const stone = parseCollectMacroNode({ label: 'collect stone x3' });
     assert.equal(stone.blockToBreak, 'stone');
@@ -2411,12 +3141,132 @@ test('failure node decoder classifies deterministic v1 repair cases', (t) => {
     });
     assert.equal(craftingTable.reasonType, 'missing_or_unusable_crafting_table');
     assert.deepEqual(craftingTable.repairCommands, ['!craftRecipe("crafting_table", 1)']);
+    assert.equal(craftingTable.preferredGraphChain, 'craft crafting table');
 
     const runtime = memory.decodeFailureContext({
         raw_reason: 'path not found and command timed out',
         recent_outputs: [],
     });
     assert.equal(runtime.reasonType, 'pathfinding_or_runtime_failure');
+});
+
+test('missing crafting table failure repairs through craft-table chain and resumes source chain', async (t) => {
+    const tempDir = makeTempDir(t);
+    const inventory = { crafting_table: 0, wooden_sword: 0 };
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        if (command === '!craftRecipe("wooden_sword", 1)') {
+            if (inventory.crafting_table <= 0) {
+                return 'Failed to craft wooden_sword: Recipe requires craftingTable, but one was not supplied';
+            }
+            inventory.wooden_sword += 1;
+            return 'Successfully crafted wooden_sword.';
+        }
+        if (command === '!runChain("craft crafting table")') {
+            inventory.crafting_table = 1;
+            return '[RUN_CHAIN] complete chain=craft crafting table';
+        }
+        if (command === '!craftRecipe("crafting_table", 1)') {
+            inventory.crafting_table = 1;
+            return 'Successfully crafted crafting_table.';
+        }
+        return 'ok';
+    }, { getInventoryCounts: () => ({ ...inventory }) });
+
+    await agent.task_memory.init();
+    addRunChainEntry(agent, 'missing-crafting-table-repair-test', 'craft sword missing table repair', [
+        '!craftRecipe("wooden_sword", 1)',
+    ]);
+
+    const output = await executeCommand(agent, '!runChain("craft sword missing table repair")');
+
+    assert.match(output, /\[RUN_CHAIN\] complete chain=craft sword missing table repair/);
+    assert.deepEqual(executed, [
+        '!craftRecipe("wooden_sword", 1)',
+        '!runChain("craft crafting table")',
+        '!craftRecipe("wooden_sword", 1)',
+    ]);
+    assert.equal(executed.includes('!runChain("retrieve crafting table location")'), false);
+    assert.equal(inventory.wooden_sword, 1);
+
+    const logText = readChainLog(tempDir, /^chain_craft_sword_missing_table_repair_.*\.txt$/);
+    assert.match(logText, /\[FAILURE_NODE\] reason_type="missing_or_unusable_crafting_table"/);
+    assert.match(logText, /\[SIGNAL\] "Lackage" → "craft crafting table" ✔/);
+    assert.match(logText, /\[FAILURE_NODE\] repair complete, returning S-signal to chain="craft sword missing table repair" source_node="craft wooden sword x1"/);
+    assert.match(logText, /\[STATE\] "REPAIR failure repair complete; resume at craft wooden sword x1"/);
+    assert.match(logText, /\[SIGNAL_IN\] "craft wooden sword x1" ← P/);
+    assert.doesNotMatch(logText, /retrieve crafting table location/);
+});
+
+test('failure lackage routes to final failure after more than three signals from the same source', async (t) => {
+    const tempDir = makeTempDir(t);
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        if (command === '!craftRecipe("wooden_sword", 1)') {
+            return 'Failed to craft wooden_sword: Recipe requires craftingTable, but one was not supplied';
+        }
+        if (command === '!runChain("craft crafting table")') {
+            return '[RUN_CHAIN] complete chain=craft crafting table';
+        }
+        return 'ok';
+    }, { getInventoryCounts: () => ({ crafting_table: 1, wooden_sword: 0 }) });
+
+    await agent.task_memory.init();
+    addRunChainEntry(agent, 'lackage-source-limit-test', 'craft sword stuck lackage repair', [
+        '!craftRecipe("wooden_sword", 1)',
+    ]);
+
+    const output = await executeCommand(agent, '!runChain("craft sword stuck lackage repair")');
+
+    assert.match(output, /\[RUN_CHAIN\] aborted at node=craft wooden sword x1/);
+    assert.equal(executed.filter(command => command === '!craftRecipe("wooden_sword", 1)').length, 4);
+    assert.equal(executed.filter(command => command === '!runChain("craft crafting table")').length, 3);
+
+    const logText = readChainLog(tempDir, /^chain_craft_sword_stuck_lackage_repair_.*\.txt$/);
+    assert.match(logText, /\[FAILURE_NODE\] source_signal_count=4 limit=3 chain="craft sword stuck lackage repair" source_node="craft wooden sword x1"/);
+    assert.match(logText, /\[FAILURE_NODE\] final_failure_route reason="failure repair signal limit exceeded for craft wooden sword x1"/);
+    assert.match(logText, /\[STATE\] "FAIL failure repair signal limit exceeded for craft wooden sword x1"/);
+});
+
+test('missing crafting table repair skips self-referential graph repair chain', async (t) => {
+    const tempDir = makeTempDir(t);
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        if (command === '!craftRecipe("crafting_table", 1)') {
+            return 'Successfully crafted crafting_table.';
+        }
+        return '[RUN_CHAIN] should not run self-referential repair chain';
+    });
+    const logLines = [];
+    const logger = {
+        append(line) {
+            logLines.push(line);
+        },
+        appendVerbose(line) {
+            logLines.push(line);
+        },
+        appendCommandFeedback(command, feedback, success) {
+            logLines.push(`[COMMAND_FEEDBACK] command=${command} success=${success} feedback=${feedback}`);
+        },
+    };
+
+    await agent.task_memory.init();
+    const repair = await agent.task_memory.runMissingCraftingTableRepair({
+        reasonType: 'missing_or_unusable_crafting_table',
+        repairCommands: ['!craftRecipe("crafting_table", 1)'],
+        preferredGraphChain: 'craft crafting table',
+        requirements: [],
+    }, logger, [], {
+        chain_name: 'craft crafting table',
+        chain_id: CRAFTING_TABLE_MEMORY_ID,
+    });
+
+    assert.equal(repair.repaired, true);
+    assert.deepEqual(executed, ['!craftRecipe("crafting_table", 1)']);
+    assert.match(logLines.join('\n'), /\[FAILURE_NODE\] skipped_self_referential_repair_chain="craft crafting table"/);
 });
 
 test('runChain collect macro repeats collect x1 and counts only verified inventory gains', async (t) => {
@@ -2458,10 +3308,10 @@ test('runChain collect macro repeats collect x1 and counts only verified invento
 
     const logText = readChainLog(tempDir, /^chain_collect_oak_logs_verified_.*\.txt$/);
     assertDefaultChainLogTags(logText);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "REPAIR repair_attempt=1 no verified inventory progress; searching again"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "REPEAT progress=1\/3 progress made but target not reached"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS progress=3\/3 inventory gain target verified"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="collect oak log x3" to="craft stick x1"/);
+    assert.match(logText, /\[STATE\] "REPAIR repair_attempt=1 no verified inventory progress; searching again"/);
+    assert.match(logText, /\[STATE\] "REPEAT progress=1\/3 progress made but target not reached"/);
+    assert.match(logText, /\[STATE\] "SUCCESS progress=3\/3 inventory gain target verified"/);
+    assert.match(logText, /\[SIGNAL\] "collect oak log x3" → "craft stick x1" ✔/);
 });
 
 test('runChain collect path timeout triggers repair before retrying same node', async (t) => {
@@ -2530,8 +3380,8 @@ test('runChain collect stone verifies cobblestone progress for a stone axe chain
 
     const logText = readChainLog(tempDir, /^chain_stone_axe_verified_drops_.*\.txt$/);
     assertDefaultChainLogTags(logText);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS progress=3\/3 inventory gain target verified"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="collect stone x3" to="craft stone axe x1"/);
+    assert.match(logText, /\[STATE\] "SUCCESS progress=3\/3 inventory gain target verified"/);
+    assert.match(logText, /\[SIGNAL\] "collect stone x3" → "craft stone axe x1" ✔/);
 });
 
 test('runChain collect iron_ore verifies raw_iron progress', async (t) => {
@@ -2561,7 +3411,7 @@ test('runChain collect iron_ore verifies raw_iron progress', async (t) => {
 
     const logText = readChainLog(tempDir, /^chain_iron_ore_verified_drops_.*\.txt$/);
     assertDefaultChainLogTags(logText);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS progress=2\/2 inventory gain target verified"/);
+    assert.match(logText, /\[STATE\] "SUCCESS progress=2\/2 inventory gain target verified"/);
 });
 
 test('runChain collect no-progress attempts eventually fail without firing next node', async (t) => {
@@ -2653,7 +3503,7 @@ test('runChain craft verifier accepts crafted tools in held item', async (t) => 
     const logText = readChainLog(tempDir, /^chain_craft_held_pickaxe_then_search_stone_.*\.txt$/);
     assertDefaultChainLogTags(logText);
     assert.match(logText, /\[CRAFT_VERIFY\] target=wooden_pickaxe before=0 after=1 held=wooden_pickaxe/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="craft wooden pickaxe x1" to="search stone"/);
+    assert.match(logText, /\[SIGNAL\] "craft wooden pickaxe x1" → "search stone" ✔/);
 });
 
 test('runChain craft verifier accepts crafted tools in hotbar slots', async (t) => {
@@ -2725,7 +3575,7 @@ test('runChain craft verifier retries after successful feedback until inventory 
 
     const logText = readChainLog(tempDir, /^chain_craft_delayed_pickaxe_.*\.txt$/);
     assertDefaultChainLogTags(logText);
-    const verifyLines = logText.split('\n').filter(line => line.startsWith('[CRAFT_VERIFY] target=wooden_pickaxe'));
+    const verifyLines = logText.split('\n').filter(line => line.trimStart().startsWith('[CRAFT_VERIFY] target=wooden_pickaxe'));
     assert.ok(verifyLines.length >= 2);
     assert.match(verifyLines[0], /after=0/);
     assert.match(verifyLines.at(-1), /after=1/);
@@ -2750,9 +3600,9 @@ test('P-signal skips craft node when inventory already has output item', async (
     assert.match(output, /\[RUN_CHAIN\] complete chain=p signal skip craft/);
     assert.deepEqual(executed, []);
     const logText = readChainLog(tempDir, /^chain_p_signal_skip_craft_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft crafting table x1" signal=P/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS p_signal inventory already contains crafting_table"/);
-    assert.doesNotMatch(logText, /\[CHAIN_SIGNAL_IN\] node="craft crafting table x1" signal=S/);
+    assert.match(logText, /\[SIGNAL_IN\] "craft crafting table x1" ← P/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_signal inventory already contains crafting_table"/);
+    assert.doesNotMatch(logText, /\[SIGNAL_IN\] "craft crafting table x1" ← S/);
 });
 
 test('P-signal treats planks and logs as item-family equivalents', async (t) => {
@@ -2778,8 +3628,8 @@ test('P-signal treats planks and logs as item-family equivalents', async (t) => 
     assert.match(output, /\[RUN_CHAIN\] complete chain=family equivalent inventory/);
     assert.deepEqual(executed, []);
     const logText = readChainLog(tempDir, /^chain_family_equivalent_inventory_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_P_SCAN\] node="craft acacia planks x3" type=craft output=acacia_planks target=3 inventory=3 satisfied=true/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS p_scan inventory already satisfies acacia_planks"/);
+    assert.match(logText, /\[P\].*"craft acacia planks x3" ✔/);
+    assert.match(logText, /\[STATE\] "SUCCESS p_scan inventory already satisfies acacia_planks"/);
 });
 
 test('P-signal triggers S-signal when craft inventory condition is not satisfied', async (t) => {
@@ -2805,10 +3655,10 @@ test('P-signal triggers S-signal when craft inventory condition is not satisfied
     assert.match(output, /\[RUN_CHAIN\] complete chain=p signal runs craft/);
     assert.deepEqual(executed, ['!craftRecipe("crafting_table", 1)']);
     const logText = readChainLog(tempDir, /^chain_p_signal_runs_craft_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft crafting table x1" signal=P/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "REQUIRES_ACTION p_signal condition not satisfied"/);
-    assert.match(logText, /\[CHAIN_SIGNAL_IN\] node="craft crafting table x1" signal=S/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS condition=inventory_increase inventory increased by required quantity"/);
+    assert.match(logText, /\[SIGNAL_IN\] "craft crafting table x1" ← P/);
+    assert.match(logText, /\[STATE\] "REQUIRES_ACTION p_signal condition not satisfied"/);
+    assert.match(logText, /\[SIGNAL\] "p signal runs craft" → "craft crafting table x1" ✔/);
+    assert.match(logText, /\[STATE\] "SUCCESS condition=inventory_increase inventory increased by required quantity"/);
 });
 
 test('runChain craft command success without inventory target is not SUCCESS', async (t) => {
@@ -2885,10 +3735,10 @@ test('runChain craft repair uses structured requirements and retries original cr
 
     const logText = readChainLog(tempDir, /^chain_craft_pickaxe_repair_test_.*\.txt$/);
     assertDefaultChainLogTags(logText);
-    assert.match(logText, /\[CHAIN_CRAFT_REPAIR\] target=wooden_pickaxe missing=\[oak_planks:3, stick:2\]/);
-    assert.match(logText, /\[CHAIN_CRAFT_REPAIR\] crafting missing item oak_planks needed=3/);
-    assert.match(logText, /\[CHAIN_CRAFT_REPAIR\] crafting missing item stick needed=2/);
-    assert.match(logText, /\[CHAIN_CRAFT_REPAIR\] retrying original craft wooden_pickaxe/);
+    assert.match(logText, /\[CRAFT_REPAIR\] target=wooden_pickaxe missing=\[oak_planks:3, stick:2\]/);
+    assert.match(logText, /\[CRAFT_REPAIR\] crafting missing item oak_planks needed=3/);
+    assert.match(logText, /\[CRAFT_REPAIR\] crafting missing item stick needed=2/);
+    assert.match(logText, /\[CRAFT_REPAIR\] retrying original craft wooden_pickaxe/);
     assert.doesNotMatch(logText, /craftRecipe\(\\"the\\", 1\)/);
 });
 
@@ -2916,11 +3766,11 @@ test('runChain craft repair fails cleanly when a parsed requirement has no repai
     assert.deepEqual(executed, ['!craftRecipe("mystery_tool", 1)']);
 
     const logText = readChainLog(tempDir, /^chain_craft_no_repair_path_test_.*\.txt$/);
-    assert.match(logText, /\[CHAIN_CRAFT_REPAIR\] target=mystery_tool missing=\[mystery_dust:2\]/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "FAIL missing ingredient mystery_dust has no repair path"/);
+    assert.match(logText, /\[CRAFT_REPAIR\] target=mystery_tool missing=\[mystery_dust:2\]/);
+    assert.match(logText, /\[STATE\] "FAIL missing ingredient mystery_dust has no repair path"/);
 });
 
-test('runChain enables chain mode and stuck recovery during live execution', async (t) => {
+test('runChain enables chain mode without overriding disabled stuck recovery', async (t) => {
     const tempDir = makeTempDir(t);
     const inventory = { wooden_sword: 0 };
     let sawChainRunMode = false;
@@ -2946,9 +3796,42 @@ test('runChain enables chain mode and stuck recovery during live execution', asy
     const output = await executeCommand(agent, '!runChain("run chain stuck recovery")');
     assert.match(output, /\[RUN_CHAIN\] complete chain=run chain stuck recovery/);
     assert.equal(sawChainRunMode, true);
-    assert.equal(sawUnstuckOn, true);
+    assert.equal(sawUnstuckOn, false);
     assert.equal(agent.bot.chainRunMode, false);
     assert.equal(agent.bot.modes.isOn('unstuck'), false);
+});
+
+test('runChain FindLava stops after finding lava without verifying lava pool', async (t) => {
+    const tempDir = makeTempDir(t);
+    const blocks = [
+        block('lava', 0, 64, 0, 0),
+        block('air', 0, 65, 0),
+        block('air', 0, 66, 0),
+        block('stone', 0, 63, -1),
+        block('air', 0, 64, -1),
+        block('air', 0, 65, -1),
+    ];
+    const executed = [];
+    const agent = makeTaskMemoryAgent(tempDir, async (_agent, command) => {
+        executed.push(command);
+        if (command.startsWith('!searchForBlock("lava"')) {
+            return 'Found lava at (0, 64, 0). Navigating...\nYou have reached at 0, 64, 0.';
+        }
+        return 'Done.';
+    }, {
+        bot: makeLavaAnchorBot(blocks),
+    });
+    await agent.task_memory.init();
+
+    const output = await executeCommand(agent, '!runChain("FindLava")');
+
+    assert.match(output, /\[RUN_CHAIN\] complete chain=FindLava/);
+    assert.deepEqual(executed, ['!searchForBlock("lava", 48)']);
+    assert.deepEqual(agent.chainContext.lava_pool_candidate, { x: 0, y: 64, z: 0 });
+    const logText = readChainLog(tempDir, /chain_FindLava_/i);
+    assert.match(logText, /\[NODE\] "search lava"/);
+    assert.match(logText, /\[STATE\] "SUCCESS found lava at=\[0,64,0\]"/);
+    assert.doesNotMatch(logText, /\[NODE\] "verify lava pool"/);
 });
 
 test('runChain find portal lava anchor stores pin and rot through instruction nodes', async (t) => {
@@ -2997,10 +3880,10 @@ test('runChain find portal lava anchor stores pin and rot through instruction no
     assert.match(logText, /\[LAVA_POOL\] pin=\[2,64,0\]/);
     assert.match(logText, /\[LAVA_POOL\] safe_stand=\[2,65,-1\]/);
     assert.match(logText, /\[LAVA_POOL\] rot=90/);
-    assert.match(logText, /\[CHAIN_COMMAND\] "!goToCoordinates\(2, 65, -1, 1\)"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS reached safe stand coord \[2,65,-1\]"/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "SUCCESS found portal lava anchor pin=\[2,64,0\] rot=90 direction=-Z"/);
-    assert.match(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="search lava" to="verify lava pool"/);
+    assert.match(logText, /\[COMMAND\] "!goToCoordinates\(2, 65, -1, 1\)"/);
+    assert.match(logText, /\[STATE\] "SUCCESS reached safe stand coord \[2,65,-1\]"/);
+    assert.match(logText, /\[STATE\] "SUCCESS found portal lava anchor pin=\[2,64,0\] rot=90 direction=-Z"/);
+    assert.match(logText, /\[SIGNAL\] "search lava" → "verify lava pool" ✔/);
 });
 
 test('runChain find portal lava anchor flood-fills from edge lava with one neighbor and resets stale counters', async (t) => {
@@ -3037,7 +3920,7 @@ test('runChain find portal lava anchor flood-fills from edge lava with one neigh
     assert.deepEqual(agent.chainContext.portal_anchor_pin, { x: 2, y: 64, z: 0 });
     assert.equal(agent.chainContext.portal_anchor_rot, 90);
     const logText = readChainLog(tempDir, /chain_find_portal_lava_anchor_/);
-    assert.match(logText, /\[CHAIN_CONTEXT_RESET\] lavaSearchAttempts=0 ignoredLavaCoords=0/);
+    assert.match(logText, /\[CONTEXT_RESET\] lavaSearchAttempts=0 maxLavaSearchAttempts=infinite ignoredLavaCoords=0/);
     assert.match(logText, /\[LAVA_POOL\] neighbor_lava_count=1/);
     assert.match(logText, /\[LAVA_POOL\] flood_fill_start=\[0,64,0\]/);
     assert.match(logText, /\[LAVA_POOL\] flood_fill_count=4/);
@@ -3076,10 +3959,50 @@ test('runChain find portal lava anchor ignores rejected scanned pools instead of
     assert.deepEqual(agent.chainContext.portal_anchor_pin, { x: 2, y: 64, z: 0 });
     assert.deepEqual(agent.chainContext.portal_anchor_ignored_lava.sort(), ['-10,64,0', '-9,64,0']);
     const logText = readChainLog(tempDir, /chain_find_portal_lava_anchor_/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "FAIL flood_fill_count=2 too small"/);
+    assert.match(logText, /\[STATE\] "FAIL flood_fill_count=2 too small"/);
     assert.match(logText, /\[LAVA_POOL\] ignored_lava_count=2/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "REPEAT found ignored lava; searching\/moving again"/);
+    assert.match(logText, /\[STATE\] "REPEAT found ignored lava; searching\/moving again"/);
     assert.match(logText, /\[LAVA_POOL\] found lava at=\[0,64,0\]/);
+});
+
+test('runChain find portal lava anchor retries local lava search without a fixed attempt cap', async (t) => {
+    const tempDir = makeTempDir(t);
+    const executed = [];
+    let moveAttempts = 0;
+    const agent = makeTaskMemoryAgent(tempDir, async (_, command) => {
+        executed.push(command);
+        if (command === '!goToSurface()') {
+            return 'Reached a connected clear-sky surface patch.';
+        }
+        if (command === '!searchForBlock("lava", 48)') {
+            return 'Could not find usable source lava with air above and a reachable dry stand in 48 blocks.';
+        }
+        if (command === '!moveAway(32)') {
+            moveAttempts += 1;
+            if (moveAttempts >= 3) {
+                return 'Bounded novelty-driven exploration could not find a non-overlapping go-able exploration route for 32 blocks.';
+            }
+            return 'Moved across the surface.';
+        }
+        return 'Done.';
+    }, {
+        bot: makeLavaAnchorBot([]),
+    });
+    await agent.task_memory.init();
+
+    const output = await executeCommand(agent, '!runChain("find portal lava anchor")');
+
+    assert.match(output, /\[RUN_CHAIN\] aborted at node=move across surface\/search again/);
+    assert.doesNotMatch(output, /safe lava patch not found after 10 local surface search attempts/);
+    assert.equal(executed.filter(command => command === '!goToSurface()').length, 3);
+    assert.equal(executed.filter(command => command === '!searchForBlock("lava", 48)').length, 3);
+    assert.equal(executed.filter(command => command === '!moveAway(32)').length, 3);
+    assert.equal(executed.includes('!searchForBlock("lava", 511)'), false);
+
+    const logText = readChainLog(tempDir, /chain_find_portal_lava_anchor_/);
+    assert.match(logText, /\[SEARCH\] target=lava range=48 attempt=3\/infinite probes=surface,y-40,y=-54/);
+    assert.match(logText, /\[SIGNAL\] "search lava" → "move across surface\/search again" ✘/);
+    assert.doesNotMatch(logText, /\[SIGNAL\] "search lava" → "failure" ✘/);
 });
 
 test('task memory replay still suppresses unstuck recovery while replaying', async (t) => {
@@ -3134,11 +4057,17 @@ test('runChain logs failed node, reason, and remaining nodes', async (t) => {
     assert.match(output, /\[RUN_CHAIN\] aborted at node=collect stone x2/);
     assert.equal(agent.activeChainRun, undefined);
 
-    const logText = readChainLog(tempDir, /^chain_failed_log_macro_.*\.txt$/);
+    const logText = readConciseChainLog(tempDir, /^chain_failed_log_macro_.*\.txt$/);
+    const debugText = readChainLog(tempDir, /^chain_failed_log_macro_.*\.txt$/);
     assertDefaultChainLogTags(logText);
-    assert.match(logText, /\[CHAIN_OUTPUT\].*Could not collect stone/);
-    assert.match(logText, /\[CHAIN_NODE_STATE\] "FAIL progress=0\/2 maxNoProgressAttempts exceeded"/);
-    assert.doesNotMatch(logText, /\[CHAIN_SIGNAL\] fired_blue_dotted_edge from="collect stone x2" to="craft stone sword x1"/);
+    assert.match(logText, /\[NODE\] "collect stone x2"/);
+    assert.match(logText, /\[COMMAND\] "!collectBlocks\(\\"stone\\", 1\)"/);
+    assert.match(logText, /\[OUTPUT\] "(?:Could not collect stone[^"]*|Should not execute\.)"/);
+    assert.match(logText, /\[STATE\] "FAIL progress=0\/2 maxNoProgressAttempts exceeded"/);
+    assert.match(debugText, /\[COLLECT_ATTEMPT\]/);
+    assert.match(debugText, /\[OUTPUT\].*Could not collect stone/);
+    assert.match(debugText, /\[RUN_END\] result=failure success=false/);
+    assert.doesNotMatch(logText, /\[SIGNAL\] "collect stone x2" → "craft stone sword x1" ✔/);
     assert.equal(agent.chatLines.some(line => line.includes('from="collect stone x2" to="craft stone sword x1"')), false);
 });
 

@@ -9,6 +9,11 @@ test('replayRelativeLog accepts optional rotation argument', () => {
     assert.equal(replayLogWithOptions.commandName, '!replayLog');
     assert.deepEqual(replayLogWithOptions.args, ['portal_rot90.txt', 'failStop=true']);
 
+    const replayLogWithLineRange = parseCommandMessage('!replayLog("tempreplay.txt","failStop=true,startLine=4,endLine=12")');
+    assert.equal(typeof replayLogWithLineRange, 'object');
+    assert.equal(replayLogWithLineRange.commandName, '!replayLog');
+    assert.deepEqual(replayLogWithLineRange.args, ['tempreplay.txt', 'failStop=true,startLine=4,endLine=12']);
+
     const withoutRotation = parseCommandMessage('!replayRelativeLog("portal_template.txt","[12,-61,1]")');
     assert.equal(typeof withoutRotation, 'object');
     assert.equal(withoutRotation.commandName, '!replayRelativeLog');

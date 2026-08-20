@@ -51,6 +51,8 @@ const VISUAL_LINK_THRESHOLD = 0.5;
 const MAX_VISUAL_LINKS_PER_NODE = 3;
 const STM_CRAFTING_TABLE_CHAIN_ID = 'stm-retrieve-crafting-table-location-v1';
 const STM_CRAFTING_TABLE_INSTRUCTION = 'retrieve crafting table location';
+const CRAFTING_TABLE_CHAIN_ID = 'task-crafting-table-v1';
+const CRAFTING_TABLE_INSTRUCTION = 'craft crafting table';
 const CRAFTING_TABLE_FAILURE_NODE_KEY = 'crafting-node-failure-v1';
 const CRAFTING_TABLE_REQUIRED_ITEMS = new Set([
     'barrel',
@@ -84,6 +86,19 @@ function slugifyNodeKey(text) {
         .replace(/[^a-z0-9]+/g, '_')
         .replace(/^_+|_+$/g, '')
         || 'node';
+}
+
+function normalizeChainOrigin(value) {
+    const origin = String(value || 'human').trim().toLowerCase();
+    return origin === 'codex' ? 'codex' : 'human';
+}
+
+function addNodeOrigin(node, origin) {
+    if (!node) {
+        return;
+    }
+    node.origins = uniq([...(node.origins || []), normalizeChainOrigin(origin)]);
+    node.origin = node.origins.join('|');
 }
 
 function graphEditPath(agentDir) {
@@ -658,30 +673,63 @@ export function commandToMemoryUnit(command) {
 
     let label = formatFallbackLabel(action, args);
     let detail = rawCommand;
+    let commandTemplate = rawCommand.includes('{{') ? rawCommand : null;
+    let bindingKey = null;
+    let outputFamily = null;
 
     switch (action) {
         case 'searchForBlock': {
             const radius = typeof args[1] === 'number' ? args[1] : null;
-            label = `search ${first}`;
-            detail = radius == null
-                ? `Search for ${first}.`
-                : `Search for ${first} within ${radius} blocks.`;
+            if (args[0] === 'any_log' || args[0] === 'any_logs' || args[0] === 'log' || args[0] === 'logs') {
+                label = 'search any usable log';
+                detail = radius == null
+                    ? 'Resolve any_log through minecraft:logs and bind selected_log_type plus selected_plank_type for downstream commands.'
+                    : `Resolve any_log through minecraft:logs within ${radius} blocks and bind selected_log_type plus selected_plank_type for downstream commands.`;
+            } else if (args[0] === 'water') {
+                label = 'search collectible water';
+                detail = radius == null
+                    ? 'Search for source water with an existing dry bucket stand, visible reach, and a dry path.'
+                    : `Search for source water within ${radius} blocks with an existing dry bucket stand, visible reach, and a dry path.`;
+            } else {
+                label = `search ${first}`;
+                detail = radius == null
+                    ? `Search for ${first}.`
+                    : `Search for ${first} within ${radius} blocks.`;
+            }
             break;
         }
         case 'collectBlocks': {
             const count = typeof args[1] === 'number' ? args[1] : null;
-            label = count == null ? `collect ${first}` : `collect ${first} x${count}`;
-            detail = count == null
-                ? `Collect ${first}.`
-                : `Collect ${count} ${first}.`;
+            if (args[0] === '{{selected_log_type}}') {
+                label = count == null ? 'collect logs' : `collect logs x${count}`;
+                detail = count == null
+                    ? 'Collect the upstream-bound selected log type.'
+                    : `Collect ${count} logs using the upstream-bound selected_log_type.`;
+                bindingKey = 'selected_log_type';
+                outputFamily = 'logs';
+            } else {
+                label = count == null ? `collect ${first}` : `collect ${first} x${count}`;
+                detail = count == null
+                    ? `Collect ${first}.`
+                    : `Collect ${count} ${first}.`;
+            }
             break;
         }
         case 'craftRecipe': {
             const count = typeof args[1] === 'number' ? args[1] : null;
-            label = count == null ? `craft ${first}` : `craft ${first} x${count}`;
-            detail = count == null
-                ? `Craft ${first}.`
-                : `Craft ${count} ${first}.`;
+            if (args[0] === '{{selected_plank_type}}') {
+                label = count == null ? 'craft planks' : `craft planks x${count}`;
+                detail = count == null
+                    ? 'Craft planks using the upstream-bound selected_plank_type.'
+                    : `Craft ${count} planks using the upstream-bound selected_plank_type.`;
+                bindingKey = 'selected_plank_type';
+                outputFamily = 'planks';
+            } else {
+                label = count == null ? `craft ${first}` : `craft ${first} x${count}`;
+                detail = count == null
+                    ? `Craft ${first}.`
+                    : `Craft ${count} ${first}.`;
+            }
             break;
         }
         case 'givePlayer': {
@@ -722,6 +770,11 @@ export function commandToMemoryUnit(command) {
             detail = 'Pause movement and hold position.';
             break;
         }
+        case 'goToSurface': {
+            label = 'go to surface';
+            detail = 'Move to the highest block in the nearest connected 3x3 clear-sky surface region with traversable neighboring height differences.';
+            break;
+        }
         case 'equip': {
             label = `equip ${first}`;
             detail = third ? `Equip ${first} in ${third}.` : `Equip ${first}.`;
@@ -737,6 +790,9 @@ export function commandToMemoryUnit(command) {
         detail,
         category: commandCategory(action),
         rawCommand,
+        commandTemplate,
+        bindingKey,
+        outputFamily,
     };
 }
 
@@ -748,6 +804,14 @@ function normalizeTaskEntries(taskData) {
         return taskData.entries;
     }
     return [];
+}
+
+function isSyntheticLatestSessionChainId(id = '') {
+    return /^(?:latest|lastest)-session-[a-z0-9_-]+$/i.test(String(id || '').trim());
+}
+
+function isSyntheticLatestSessionEntry(entry) {
+    return entry?.chain_type === 'latest-session' || isSyntheticLatestSessionChainId(entry?.id);
 }
 
 function extractCommandText(content) {
@@ -864,6 +928,10 @@ function upsertNode(nodeMap, node) {
             itemName: node.itemName || null,
             blockToBreak: node.blockToBreak || null,
             verifyItem: node.verifyItem || null,
+            commandTemplate: node.commandTemplate || null,
+            lastResolvedCommand: node.lastResolvedCommand || null,
+            bindingKey: node.bindingKey || null,
+            outputFamily: node.outputFamily || null,
             targetCount: node.targetCount || null,
             currentCounter: node.currentCounter ?? null,
             pureActionCommand: node.pureActionCommand || null,
@@ -881,6 +949,20 @@ function upsertNode(nodeMap, node) {
             signalModeSupported: uniq(node.signalModeSupported || []),
             connectedMacroNodeIds: uniq(node.connectedMacroNodeIds || []),
             subchainCalls: uniqObjects(node.subchainCalls || []),
+            actionLines: uniq(node.actionLines || []),
+            actionCoordinateMode: node.actionCoordinateMode || null,
+            portalReplayLineIndex: node.portalReplayLineIndex || null,
+            portalReplayTemplateFile: node.portalReplayTemplateFile || null,
+            portalReplayOutputFile: node.portalReplayOutputFile || null,
+            portalReplaySource: node.portalReplaySource || null,
+            targetFluid: node.targetFluid || null,
+            relativeCoord: node.relativeCoord || null,
+            pinSource: node.pinSource || null,
+            pinOutput: node.pinOutput || null,
+            pinFinder: node.pinFinder || null,
+            semanticText: node.semanticText || null,
+            origins: uniq(node.origins || (node.origin ? [node.origin] : [])),
+            origin: node.origin || '',
         });
         return nodeMap.get(node.id);
     }
@@ -921,11 +1003,29 @@ function upsertNode(nodeMap, node) {
     if (node.itemName && !existing.itemName) existing.itemName = node.itemName;
     if (node.blockToBreak && !existing.blockToBreak) existing.blockToBreak = node.blockToBreak;
     if (node.verifyItem && !existing.verifyItem) existing.verifyItem = node.verifyItem;
+    if (node.commandTemplate && !existing.commandTemplate) existing.commandTemplate = node.commandTemplate;
+    if (node.lastResolvedCommand && !existing.lastResolvedCommand) existing.lastResolvedCommand = node.lastResolvedCommand;
+    if (node.bindingKey && !existing.bindingKey) existing.bindingKey = node.bindingKey;
+    if (node.outputFamily && !existing.outputFamily) existing.outputFamily = node.outputFamily;
     if (node.targetCount && !existing.targetCount) existing.targetCount = node.targetCount;
     if (node.currentCounter != null && existing.currentCounter == null) existing.currentCounter = node.currentCounter;
     if (node.pureActionCommand && !existing.pureActionCommand) existing.pureActionCommand = node.pureActionCommand;
     existing.connectedMacroNodeIds = uniq((existing.connectedMacroNodeIds || []).concat(node.connectedMacroNodeIds || []));
     existing.subchainCalls = uniqObjects((existing.subchainCalls || []).concat(node.subchainCalls || []));
+    existing.actionLines = uniq((existing.actionLines || []).concat(node.actionLines || []));
+    if (node.actionCoordinateMode && !existing.actionCoordinateMode) existing.actionCoordinateMode = node.actionCoordinateMode;
+    if (node.portalReplayLineIndex && !existing.portalReplayLineIndex) existing.portalReplayLineIndex = node.portalReplayLineIndex;
+    if (node.portalReplayTemplateFile && !existing.portalReplayTemplateFile) existing.portalReplayTemplateFile = node.portalReplayTemplateFile;
+    if (node.portalReplayOutputFile && !existing.portalReplayOutputFile) existing.portalReplayOutputFile = node.portalReplayOutputFile;
+    if (node.portalReplaySource && !existing.portalReplaySource) existing.portalReplaySource = node.portalReplaySource;
+    if (node.targetFluid && !existing.targetFluid) existing.targetFluid = node.targetFluid;
+    if (node.relativeCoord && !existing.relativeCoord) existing.relativeCoord = node.relativeCoord;
+    if (node.pinSource && !existing.pinSource) existing.pinSource = node.pinSource;
+    if (node.pinOutput && !existing.pinOutput) existing.pinOutput = node.pinOutput;
+    if (node.pinFinder && !existing.pinFinder) existing.pinFinder = node.pinFinder;
+    if (node.semanticText && !existing.semanticText) existing.semanticText = node.semanticText;
+    existing.origins = uniq((existing.origins || (existing.origin ? [existing.origin] : [])).concat(node.origins || (node.origin ? [node.origin] : [])));
+    existing.origin = existing.origins.join('|');
     existing.activationCount += node.activationCount || 0;
     existing.chainIds = uniq(existing.chainIds.concat(node.chainIds || []));
     existing.depths.push(...(node.depths || []));
@@ -1011,14 +1111,26 @@ function graphEditNodeFromPayload(agentName, node = {}) {
 function graphEditEdgeFromPayload(edge = {}) {
     const source = String(edge.source || '').trim();
     const target = String(edge.target || '').trim();
-    const type = edge.type === 'failure' ? 'failure' : edge.type === 'instruction-reference' ? 'instruction-reference' : 'success';
+    const type = edge.type === 'failure'
+        ? 'failure'
+        : edge.type === 'instruction-reference'
+            ? 'instruction-reference'
+            : edge.type === 'information-reference'
+                ? 'information-reference'
+                : 'success';
     const id = String(edge.id || `${source}->${target}:${type}`).trim();
     return {
         id,
         source,
         target,
         type,
-        color: type === 'failure' ? 'red' : type === 'instruction-reference' ? 'yellow' : 'blue',
+        color: type === 'failure'
+            ? 'red'
+            : type === 'instruction-reference'
+                ? 'yellow'
+                : type === 'information-reference'
+                    ? 'purple'
+                    : 'blue',
         weight: edge.weight || 1,
         chainIds: uniq(edge.chainIds || edge.chain_ids || []),
         label: edge.label || null,
@@ -1193,7 +1305,7 @@ function applyGraphEditOverlay(agentName, agentDir, nodeMap, edgeMap, chains) {
     return edits;
 }
 
-function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
+function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains, chainInstructionTargets = new Map()) {
     const chainId = STM_CRAFTING_TABLE_CHAIN_ID;
     const instructionNodeId = `agent:${agentName}:instruction:${chainId}`;
     const actualMemoryNodeId = `agent:${agentName}:system:actual-short-term-memory-v1`;
@@ -1202,6 +1314,10 @@ function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
     const rememberNodeId = `agent:${agentName}:chain-node:${chainId}:remember_location`;
     const goNodeId = `agent:${agentName}:chain-node:${chainId}:go_to_that_location`;
     const craftingFailureNodeId = `agent:${agentName}:chain-node:${CRAFTING_TABLE_FAILURE_NODE_KEY}`;
+    const craftingTableTarget = chainInstructionTargets.get(normalizeChainLookupText(CRAFTING_TABLE_INSTRUCTION)) ||
+        chainInstructionTargets.get(normalizeChainLookupText(CRAFTING_TABLE_CHAIN_ID)) ||
+        null;
+    const craftingTableInstructionNodeId = craftingTableTarget?.instructionNodeId || null;
     const lookupCommand = 'short_term_memory_usage.find_placed_block_location("crafting_table")';
     const gotoCommand = '!goToCoordinates($stm.crafting_table_coord.x, $stm.crafting_table_coord.y, $stm.crafting_table_coord.z, 1)';
 
@@ -1293,9 +1409,9 @@ function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
         executableCommands: [lookupCommand],
         skills: [{ command: lookupCommand, args: ['crafting_table'] }],
         successCondition: 'short_term_memory_usage.find_placed_block_location("crafting_table") stores stm.crafting_table_coord.',
-        failureCondition: 'No unbroken crafting_table placement exists in the latest short-term memory session file.',
+        failureCondition: 'No unbroken crafting_table placement exists; repair routes to craft crafting table instead of retrying STM.',
         blueEdgeTarget: goNodeId,
-        redEdgeTarget: craftingFailureNodeId,
+        redEdgeTarget: craftingTableInstructionNodeId || null,
         storedOutputs: ['stm.crafting_table_coord'],
         visualFamilyKey: 'short-term-memory-usage:crafting_table_location',
     });
@@ -1318,7 +1434,7 @@ function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
         successCondition: 'Andy reaches the remembered crafting table coordinate.',
         failureCondition: 'The remembered coordinate is missing or pathfinding to it fails.',
         blueEdgeTarget: null,
-        redEdgeTarget: craftingFailureNodeId,
+        redEdgeTarget: craftingTableInstructionNodeId || null,
         visualFamilyKey: 'movement:remembered_crafting_table',
     });
 
@@ -1362,6 +1478,24 @@ function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
         chainIds: [chainId],
         label: 'usage function',
     });
+
+    if (craftingTableTarget) {
+        upsertEdge(edgeMap, {
+            id: `${rememberNodeId}->${craftingTableInstructionNodeId}:failure:craft-table-repair`,
+            source: rememberNodeId,
+            target: craftingTableInstructionNodeId,
+            type: 'failure',
+            color: 'red',
+            weight: 0.65,
+            chainIds: [chainId, craftingTableTarget.chainId],
+            edgeKind: 'short_term_memory_lookup_failure_repair_route',
+            label: 'craft crafting table',
+            condition: 'STM lookup found no placed crafting table, so repair acquires one instead of retrying retrieval',
+            callsChain: craftingTableTarget.instruction,
+            targetChainName: craftingTableTarget.instruction,
+            targetInstructionNodeId: craftingTableInstructionNodeId,
+        });
+    }
 
     if (!chains.some((chain) => chain.id === chainId)) {
         chains.push({
@@ -1423,19 +1557,19 @@ function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
         id: craftingFailureNodeId,
         type: 'failure',
         category: 'short-term-memory-usage',
-        label: 'crafting node failure',
-        originalLabel: 'crafting node failure',
-        name: 'crafting node failure',
-        detail: 'Missing/unusable crafting table repair node. It asks STM usage to recover a placed crafting table before falling back to crafting a new one.',
+        label: 'Lackage',
+        originalLabel: 'Lackage',
+        name: 'Lackage',
+        detail: 'Missing/unusable crafting table repair node. It acquires a crafting table through the craft crafting table chain, then returns an S-signal directly to the failed source node.',
         activationCount: Math.max(1, targetCraftNodeIds.length),
         chainIds: [...affectedChainIds],
         depths: [3],
         executable: true,
         executableCommands: [],
         skills: [{ command: 'failure.crafting_table_context', args: [] }],
-        successCondition: 'A remembered crafting table location is found and reached, then the source craft chain can resume.',
-        failureCondition: 'STM has no usable crafting table coordinate; deterministic repair falls back to craftRecipe("crafting_table", 1).',
-        blueEdgeTarget: instructionNodeId,
+        successCondition: 'A crafting table is present in inventory, then the failed source craft node is retried by S-signal.',
+        failureCondition: 'The craft crafting table chain or direct fallback command cannot produce a crafting table.',
+        blueEdgeTarget: craftingTableInstructionNodeId,
         redEdgeTarget: null,
         visualFamilyKey: 'failure:crafting_table_context',
     });
@@ -1456,21 +1590,23 @@ function addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains) {
         });
     }
 
-    upsertEdge(edgeMap, {
-        id: `${craftingFailureNodeId}->${instructionNodeId}:success:stm-repair`,
-        source: craftingFailureNodeId,
-        target: instructionNodeId,
-        type: 'success',
-        color: 'blue',
-        weight: 0.7,
-        chainIds: [...affectedChainIds],
-        edgeKind: 'short_term_memory_failure_repair_route',
-        label: 'retrieve crafting table location',
-        condition: 'failure decoder selects short-term-memory usage for missing crafting table context',
-        callsChain: STM_CRAFTING_TABLE_INSTRUCTION,
-        targetChainName: STM_CRAFTING_TABLE_INSTRUCTION,
-        targetInstructionNodeId: instructionNodeId,
-    });
+    if (craftingTableTarget) {
+        upsertEdge(edgeMap, {
+            id: `${craftingFailureNodeId}->${craftingTableInstructionNodeId}:success:craft-table-repair`,
+            source: craftingFailureNodeId,
+            target: craftingTableInstructionNodeId,
+            type: 'success',
+            color: 'blue',
+            weight: 0.7,
+            chainIds: [...affectedChainIds, craftingTableTarget.chainId],
+            edgeKind: 'crafting_table_failure_repair_route',
+            label: 'craft crafting table',
+            condition: 'failure decoder selects craft crafting table for missing crafting table context',
+            callsChain: craftingTableTarget.instruction,
+            targetChainName: craftingTableTarget.instruction,
+            targetInstructionNodeId: craftingTableInstructionNodeId,
+        });
+    }
 }
 
 function macroHelperNodeId(agentName, role, key) {
@@ -1602,10 +1738,11 @@ function buildCollectVisualMetadata(input) {
         return null;
     }
 
+    const displayBlock = macro.outputFamily === 'logs' ? 'logs' : humanizeToken(macro.blockToBreak);
     return {
         ...macro,
-        normalizedVisualLabel: `collect ${humanizeToken(macro.blockToBreak)}`,
-        visualFamilyKey: `collect:${macro.blockToBreak}`,
+        normalizedVisualLabel: `collect ${displayBlock}`,
+        visualFamilyKey: `collect:${macro.outputFamily || macro.blockToBreak}`,
         displayQuantity: `x${macro.targetCount}`,
         currentCounter: null,
     };
@@ -1618,11 +1755,11 @@ function buildAgentMemoryGraph(agentName, agentDir) {
     const episodicMemory = safeReadJson(memoryPath, {}) || {};
     const failureHistory = safeReadJson(path.join(agentDir, 'failure_contexts.json'), { contexts: [] }) || { contexts: [] };
     const failureContexts = Array.isArray(failureHistory.contexts) ? failureHistory.contexts : [];
-    const taskEntries = normalizeTaskEntries(safeReadJson(taskMemoryPath, {})).filter((entry) => entry?.instruction);
-    const latestSessionEntry = buildLatestSessionEntry(agentName, episodicMemory);
+    const taskEntries = normalizeTaskEntries(safeReadJson(taskMemoryPath, {}))
+        .filter((entry) => entry?.instruction && !isSyntheticLatestSessionEntry(entry));
     const summaryText = typeof episodicMemory.memory === 'string' ? episodicMemory.memory.trim() : '';
 
-    if (!summaryText && taskEntries.length === 0 && !latestSessionEntry) {
+    if (!summaryText && taskEntries.length === 0) {
         return null;
     }
 
@@ -1631,9 +1768,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
     const chains = [];
     const allChainIds = [];
 
-    const chainEntries = latestSessionEntry
-        ? [latestSessionEntry, ...taskEntries]
-        : taskEntries;
+    const chainEntries = taskEntries;
 
     const chainInstructionTargets = new Map();
     chainEntries.forEach((entry, entryIndex) => {
@@ -1691,6 +1826,29 @@ function buildAgentMemoryGraph(agentName, agentDir) {
         return null;
     };
 
+    const resolveDisplayChainTarget = (spec, command = '') => {
+        const reference = String(spec?.display_chain_reference || spec?.displayChainReference || '').trim();
+        if (!reference) {
+            return null;
+        }
+        const byId = chainEntries.find((entry) => String(entry?.id || '') === reference);
+        const target = byId || chainInstructionTargets.get(normalizeChainLookupText(reference))?.entry;
+        if (!target) {
+            return null;
+        }
+        const chainId = target.id;
+        return {
+            chainId,
+            entry: target,
+            instructionNodeId: `agent:${agentName}:instruction:${chainId}`,
+            instruction: target.instruction,
+            targetChainName: target.instruction,
+            targetInstructionNodeId: `agent:${agentName}:instruction:${chainId}`,
+            command,
+            displayOnly: true,
+        };
+    };
+
     const attachSubchainCall = (sourceId, call) => {
         const sourceNode = nodeMap.get(sourceId);
         if (!sourceNode) {
@@ -1701,6 +1859,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
 
     chainEntries.forEach((entry, entryIndex) => {
         const chainId = entry.id || `chain-${entryIndex + 1}`;
+        const origin = normalizeChainOrigin(entry.origin);
         const instructionNodeId = `agent:${agentName}:instruction:${chainId}`;
         const replaySteps = Array.isArray(entry.replay_steps) ? entry.replay_steps : [];
         const structuredSpecs = Array.isArray(entry.instruction_chain_nodes) ? entry.instruction_chain_nodes : [];
@@ -1714,7 +1873,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             ? resolveRunChainTarget(replaySteps[0])
             : null;
         const firstStructuredSubchainTarget = structuredSpecs[0]?.command
-            ? resolveRunChainTarget(structuredSpecs[0].command)
+            ? resolveRunChainTarget(structuredSpecs[0].command) || resolveDisplayChainTarget(structuredSpecs[0], structuredSpecs[0].command)
             : null;
         const firstStepNodeId = structuredSpecs[0]
             ? firstStructuredSubchainTarget
@@ -1740,6 +1899,8 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             goalName: entry.instruction,
             canonicalInstructionStarter: true,
             originalInstructionNode: true,
+            visualRole: 'instruction',
+            visualShape: 'square',
             activationCount: 1,
             chainIds: [chainId],
             depths: [0],
@@ -1770,14 +1931,14 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             label: 'failure',
             originalLabel: 'failure',
             name: 'failure',
-            detail: 'Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns a P-signal to the source chain.',
+            detail: 'Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns an S-signal directly to the failed source node.',
             activationCount: 1,
             chainIds: [chainId],
             depths: [structuredSpecs.length ? structuredSpecs.length + 1 : replaySteps.length + 1],
             executable: true,
             executableCommands: [],
             skills: [{ command: 'failure.output_failed', args: [] }],
-            successCondition: 'Known failure reason is repaired and source chain P-signal resumes.',
+            successCondition: 'Known failure reason is repaired and source node S-signal resumes.',
             failureCondition: 'Unknown reason or repair circuit fails; output failed.',
             decoderRules: [
                 'missing_or_unusable_crafting_table',
@@ -1786,7 +1947,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                 'pathfinding_or_runtime_failure',
             ],
             repairRoutes: [
-                'craftRecipe("crafting_table", 1)',
+                'runChain("craft crafting table")',
                 'craft/acquire parsed missing requirements',
                 'runChain("craft a water bucket")',
             ],
@@ -1848,7 +2009,9 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             const subchainTargetByKey = new Map();
             const specIdByKey = new Map(structuredSpecs.map((spec, index) => {
                 const key = spec.key || spec.id || spec.label || `step_${index + 1}`;
-                const subchainTarget = spec.command ? resolveRunChainTarget(spec.command) : null;
+                const subchainTarget = spec.command
+                    ? resolveRunChainTarget(spec.command) || resolveDisplayChainTarget(spec, spec.command)
+                    : resolveDisplayChainTarget(spec);
                 if (subchainTarget) {
                     subchainTargetByKey.set(key, subchainTarget);
                 }
@@ -1888,7 +2051,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                     const callMetadata = {
                         subchain: true,
                         edgeKind: 'subchain',
-                        label: 'runChain',
+                        label: subchainTarget.displayOnly ? 'replay display reference' : 'runChain',
                         command,
                         callsChain: subchainTarget.targetChainName,
                         targetChainName: subchainTarget.targetChainName,
@@ -1902,7 +2065,9 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                         label: spec.label || subchainTarget.instruction || key,
                         originalLabel: spec.label || subchainTarget.instruction || key,
                         name: spec.label || subchainTarget.instruction || key,
-                        detail: spec.detail || spec.success_condition || `Run instruction chain ${subchainTarget.targetChainName}.`,
+                        detail: spec.detail || spec.success_condition || (subchainTarget.displayOnly
+                            ? `Replay the generated log; show ${subchainTarget.targetChainName} as its display projection.`
+                            : `Run instruction chain ${subchainTarget.targetChainName}.`),
                         rawCommand: command,
                         instructionName: spec.label || subchainTarget.instruction || key,
                         activationCount: 1,
@@ -1912,11 +2077,16 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                         executableCommands: command ? [command] : [],
                         skills: executionMeta.skills,
                         requiredItems: executionMeta.requiredItems,
-                        successCondition: spec.success_condition || `Instruction chain ${subchainTarget.targetChainName} completes successfully.`,
+                        successCondition: spec.success_condition || (subchainTarget.displayOnly
+                            ? 'The generated replay log completes successfully.'
+                            : `Instruction chain ${subchainTarget.targetChainName} completes successfully.`),
                         failureCondition: spec.failure_condition || `Instruction chain ${subchainTarget.targetChainName} fails.`,
                         blueEdgeTarget: successNodeId,
                         redEdgeTarget: failureTargetNodeId,
                         subchainReference: true,
+                        displayOnlyReference: Boolean(subchainTarget.displayOnly),
+                        visualRole: 'instruction',
+                        visualShape: 'square',
                         callsChain: subchainTarget.targetChainName,
                         targetChainName: subchainTarget.targetChainName,
                         targetInstructionNodeId: subchainTarget.targetInstructionNodeId,
@@ -1947,7 +2117,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                         weight: 0.32,
                         chainIds: [chainId],
                         reference: true,
-                        label: 'instruction reference',
+                        label: subchainTarget.displayOnly ? 'replay display reference' : 'instruction reference',
                         command,
                         callsChain: subchainTarget.targetChainName,
                         targetChainName: subchainTarget.targetChainName,
@@ -1987,6 +2157,10 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                     name: spec.label || key,
                     detail: spec.detail || spec.success_condition || spec.label || key,
                     rawCommand: command,
+                    commandTemplate: spec.command_template || spec.commandTemplate || (String(command || '').includes('{{') ? command : null),
+                    lastResolvedCommand: spec.last_resolved_command || spec.lastResolvedCommand || null,
+                    bindingKey: spec.binding_key || spec.bindingKey || null,
+                    internalSkill: spec.internal_skill || spec.internalSkill || null,
                     activationCount: 1,
                     chainIds: [chainId],
                     depths: [stepIndex + 1],
@@ -2021,9 +2195,34 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                     itemName: collectVisual?.verifyItem || spec.output_item || spec.target_item || null,
                     blockToBreak: collectVisual?.blockToBreak || spec.block_to_break || spec.blockToBreak || null,
                     verifyItem: collectVisual?.verifyItem || spec.verify_item || spec.verifyItem || null,
+                    outputFamily: collectVisual?.outputFamily || spec.output_family || spec.outputFamily || null,
                     targetCount: collectVisual?.targetCount || spec.target_count || spec.targetCount || null,
                     currentCounter: collectVisual?.currentCounter ?? null,
                     pureActionCommand: collectVisual?.pureActionCommand || spec.pure_command || spec.pureCommand || null,
+                    actionLines: Array.isArray(spec.action_lines)
+                        ? spec.action_lines
+                        : Array.isArray(spec.actionLines)
+                            ? spec.actionLines
+                            : typeof spec.action_log === 'string'
+                                ? spec.action_log.split(/\r?\n/).filter(Boolean)
+                                : [],
+                    actionCoordinateMode: spec.action_coordinate_mode || spec.coordinate_mode || spec.actionCoordinateMode || null,
+                    visualRole: spec.visual_role || spec.visualRole || null,
+                    visualShape: spec.visual_shape || spec.visualShape || null,
+                    portalReplayLineIndex: spec.portal_replay_line_index || spec.portalReplayLineIndex || null,
+                    portalReplaySegmentEndLine: spec.portal_replay_segment_end_line || spec.portalReplaySegmentEndLine || null,
+                    portalReplayTemplateFile: spec.portal_replay_template_file || spec.portalReplayTemplateFile || null,
+                    portalReplayOutputFile: spec.portal_replay_output_file || spec.portalReplayOutputFile || null,
+                    portalReplaySource: spec.portal_replay_source || spec.portalReplaySource || null,
+                    targetFluid: spec.target_fluid || spec.targetFluid || null,
+                    relativeCoord: spec.relative_coord || spec.relativeCoord || null,
+                    pinSource: spec.pin_source || spec.pinSource || null,
+                    pinOutput: spec.pin_output || spec.pinOutput ||
+                        (typeof spec.stores_pin === 'string' ? spec.stores_pin : null) ||
+                        (typeof spec.storesPin === 'string' ? spec.storesPin : null),
+                    pinFinder: spec.pin_finder || spec.pinFinder || null,
+                    naturalLanguageAlgorithm: spec.natural_language_algorithm || spec.algorithm_description || spec.algorithm || null,
+                    semanticText: spec.semantic_text || spec.semanticText || null,
                     hardFields: executionMeta.hardFields,
                     softFields: executionMeta.softFields,
                 });
@@ -2170,15 +2369,19 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             const observed = observedByCommand.get(command);
             const executionMeta = executableNodeMetadata(unit.rawCommand);
             const macroDetails = buildCollectVisualMetadata(unit.rawCommand);
+            const displayLabel = entry.node_label_overrides?.[unit.rawCommand] || unit.label;
 
             upsertNode(nodeMap, {
                 id: nodeId,
                 type: 'memory-unit',
-                label: unit.label,
+                label: displayLabel,
                 originalLabel: unit.label,
-                name: unit.label,
+                name: displayLabel,
                 detail: unit.detail,
                 rawCommand: unit.rawCommand,
+                commandTemplate: unit.commandTemplate || (String(unit.rawCommand || '').includes('{{') ? unit.rawCommand : null),
+                lastResolvedCommand: null,
+                bindingKey: macroDetails?.bindingKey || unit.bindingKey || null,
                 category: unit.category,
                 activationCount: 1,
                 chainIds: [chainId],
@@ -2197,6 +2400,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
                 itemName: macroDetails?.verifyItem || null,
                 blockToBreak: macroDetails?.blockToBreak || null,
                 verifyItem: macroDetails?.verifyItem || null,
+                outputFamily: macroDetails?.outputFamily || unit.outputFamily || null,
                 targetCount: macroDetails?.targetCount || null,
                 currentCounter: macroDetails?.currentCounter ?? null,
                 pureActionCommand: macroDetails?.pureActionCommand || null,
@@ -2217,7 +2421,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             chainSteps.push({
                 index: stepIndex + 1,
                 nodeId,
-                label: unit.label,
+                label: displayLabel,
                 originalLabel: unit.label,
                 normalizedVisualLabel: macroDetails?.normalizedVisualLabel || null,
                 displayQuantity: macroDetails?.displayQuantity || null,
@@ -2235,9 +2439,14 @@ function buildAgentMemoryGraph(agentName, agentDir) {
             });
         }
 
+        for (const nodeId of uniq([instructionNodeId, failureNodeId, ...chainSteps.map((step) => step.nodeId)])) {
+            addNodeOrigin(nodeMap.get(nodeId), origin);
+        }
+
         chains.push({
             id: chainId,
             instruction: entry.instruction,
+            origin,
             instructionNodeId,
             sourcePlayer: entry.source_player || null,
             createdAt: entry.created_at || null,
@@ -2282,11 +2491,70 @@ function buildAgentMemoryGraph(agentName, agentDir) {
         });
     });
 
+    const informationEndpointNodeId = (endpoint = {}) => {
+        if (endpoint.node_id) {
+            return String(endpoint.node_id);
+        }
+        if (!endpoint.chain_id || !endpoint.node_key) {
+            return null;
+        }
+        return `agent:${agentName}:chain-node:${endpoint.chain_id}:${slugifyNodeKey(endpoint.node_key)}`;
+    };
+
+    chainEntries.forEach((entry, entryIndex) => {
+        const sourceChainId = entry.id || `chain-${entryIndex + 1}`;
+        const informationEdges = Array.isArray(entry.information_edges) ? entry.information_edges : [];
+        informationEdges.forEach((infoEdge, edgeIndex) => {
+            const source = informationEndpointNodeId({
+                node_id: infoEdge.source_node_id,
+                chain_id: infoEdge.source_chain_id || sourceChainId,
+                node_key: infoEdge.source_node_key,
+            });
+            const target = informationEndpointNodeId({
+                node_id: infoEdge.target_node_id,
+                chain_id: infoEdge.target_chain_id,
+                node_key: infoEdge.target_node_key,
+            });
+            if (!source || !target || !nodeMap.has(source) || !nodeMap.has(target)) {
+                return;
+            }
+            const targetChainId = infoEdge.target_chain_id || null;
+            const chainIds = uniq([sourceChainId, targetChainId].filter(Boolean));
+            upsertEdge(edgeMap, {
+                id: infoEdge.id || `${source}->${target}:information-reference:${edgeIndex + 1}`,
+                source,
+                target,
+                type: infoEdge.type || 'information-reference',
+                color: 'purple',
+                weight: infoEdge.weight || 0.28,
+                chainIds,
+                reference: true,
+                label: infoEdge.label || 'information reference',
+                edgeKind: 'information_reference',
+                tooltip: Array.isArray(infoEdge.information_keys)
+                    ? `information: ${infoEdge.information_keys.join(', ')}`
+                    : 'information channel',
+            });
+        });
+    });
+
     if (existsSync(path.join(agentDir, 'short-term-memory'))) {
-        addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains);
+        addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains, chainInstructionTargets);
     }
 
     const graphEdits = applyGraphEditOverlay(agentName, agentDir, nodeMap, edgeMap, chains);
+    const originByChainId = new Map(chainEntries.map((entry, entryIndex) => [
+        String(entry.id || `chain-${entryIndex + 1}`),
+        normalizeChainOrigin(entry.origin),
+    ]));
+    for (const node of nodeMap.values()) {
+        for (const chainId of uniq(node.chainIds || [])) {
+            addNodeOrigin(node, originByChainId.get(String(chainId)) || 'human');
+        }
+        if (!node.origin) {
+            addNodeOrigin(node, 'human');
+        }
+    }
 
     const edges = [...edgeMap.values()].map((edge) => ({
         ...edge,
@@ -2319,7 +2587,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     chains.forEach((chain) => {
         const chainEdges = edges.filter((edge) =>
-            (edge.type === 'success' || edge.type === 'failure' || edge.type === 'instruction-reference') &&
+            (edge.type === 'success' || edge.type === 'failure' || edge.type === 'instruction-reference' || edge.type === 'information-reference') &&
             edge.chainIds.includes(chain.id)
         );
         const visibleNodeIds = new Set(chain.orderedNodeIds);
@@ -2427,6 +2695,20 @@ export function applyMemoryGraphEdit(options = {}) {
             };
             break;
         }
+        case 'rename_node': {
+            const nodeId = String(operation.nodeId || '').trim();
+            const label = String(operation.label || '').trim();
+            if (!nodeId) throw new Error('rename_node requires nodeId');
+            if (!label) throw new Error('rename_node requires label');
+            edits.nodes[nodeId] = {
+                ...(edits.nodes[nodeId] || {}),
+                id: nodeId,
+                label,
+                name: label,
+            };
+            edits.deleted_nodes = edits.deleted_nodes.filter((id) => id !== nodeId);
+            break;
+        }
         case 'upsert_node': {
             const node = graphEditNodeFromPayload(agentName, operation.node || {});
             updateAutoChunkInstructionFromGraphEdit(agentDir, node);
@@ -2520,12 +2802,36 @@ export function serializeAgentGraphToGraphML(agent, options = {}) {
         { id: 'graph_chain_count', target: 'graph', name: 'chain_count', type: 'int' },
         { id: 'graph_generated_at', target: 'graph', name: 'generated_at', type: 'string' },
         { id: 'node_label', target: 'node', name: 'label', type: 'string' },
+        { id: 'node_name', target: 'node', name: 'name', type: 'string' },
         { id: 'node_type', target: 'node', name: 'type', type: 'string' },
         { id: 'node_category', target: 'node', name: 'category', type: 'string' },
         { id: 'node_detail', target: 'node', name: 'detail', type: 'string' },
         { id: 'node_raw_command', target: 'node', name: 'raw_command', type: 'string' },
+        { id: 'node_command_template', target: 'node', name: 'command_template', type: 'string' },
+        { id: 'node_last_resolved_command', target: 'node', name: 'last_resolved_command', type: 'string' },
+        { id: 'node_binding_key', target: 'node', name: 'binding_key', type: 'string' },
+        { id: 'node_output_family', target: 'node', name: 'output_family', type: 'string' },
+        { id: 'node_internal_skill', target: 'node', name: 'internal_skill', type: 'string' },
         { id: 'node_executable', target: 'node', name: 'executable', type: 'int' },
         { id: 'node_executable_commands', target: 'node', name: 'executable_commands', type: 'string' },
+        { id: 'node_skills', target: 'node', name: 'skills', type: 'string' },
+        { id: 'node_action_lines', target: 'node', name: 'action_lines', type: 'string' },
+        { id: 'node_action_coordinate_mode', target: 'node', name: 'action_coordinate_mode', type: 'string' },
+        { id: 'node_portal_replay_line_index', target: 'node', name: 'portal_replay_line_index', type: 'int' },
+        { id: 'node_portal_replay_segment_end_line', target: 'node', name: 'portal_replay_segment_end_line', type: 'int' },
+        { id: 'node_portal_replay_template_file', target: 'node', name: 'portal_replay_template_file', type: 'string' },
+        { id: 'node_portal_replay_output_file', target: 'node', name: 'portal_replay_output_file', type: 'string' },
+        { id: 'node_portal_replay_source', target: 'node', name: 'portal_replay_source', type: 'string' },
+        { id: 'node_target_fluid', target: 'node', name: 'target_fluid', type: 'string' },
+        { id: 'node_relative_coord', target: 'node', name: 'relative_coord', type: 'string' },
+        { id: 'node_pin_source', target: 'node', name: 'pin_source', type: 'string' },
+        { id: 'node_pin_output', target: 'node', name: 'pin_output', type: 'string' },
+        { id: 'node_pin_finder', target: 'node', name: 'pin_finder', type: 'string' },
+        { id: 'node_natural_language_algorithm', target: 'node', name: 'natural_language_algorithm', type: 'string' },
+        { id: 'node_semantic_text', target: 'node', name: 'semantic_text', type: 'string' },
+        { id: 'node_visual_role', target: 'node', name: 'visual_role', type: 'string' },
+        { id: 'node_visual_shape', target: 'node', name: 'visual_shape', type: 'string' },
+        { id: 'node_origin', target: 'node', name: 'origin', type: 'string' },
         { id: 'node_activation_count', target: 'node', name: 'activation_count', type: 'int' },
         { id: 'node_depth', target: 'node', name: 'depth', type: 'double' },
         { id: 'node_shared_across_chains', target: 'node', name: 'shared_across_chains', type: 'int' },
@@ -2553,12 +2859,36 @@ export function serializeAgentGraphToGraphML(agent, options = {}) {
         .map((node) => {
             const nodeData = [
                 ['node_label', node.label || ''],
+                ['node_name', node.name || node.label || ''],
                 ['node_type', node.type || ''],
                 ['node_category', node.category || ''],
                 ['node_detail', node.detail || ''],
                 ['node_raw_command', node.rawCommand || ''],
+                ['node_command_template', node.commandTemplate || ''],
+                ['node_last_resolved_command', node.lastResolvedCommand || ''],
+                ['node_binding_key', node.bindingKey || ''],
+                ['node_output_family', node.outputFamily || ''],
+                ['node_internal_skill', node.internalSkill || ''],
                 ['node_executable', node.executable ? 1 : 0],
                 ['node_executable_commands', (node.executableCommands || []).join('|')],
+                ['node_skills', node.skills?.length ? JSON.stringify(node.skills) : ''],
+                ['node_action_lines', JSON.stringify(node.actionLines || [])],
+                ['node_action_coordinate_mode', node.actionCoordinateMode || ''],
+                ['node_portal_replay_line_index', node.portalReplayLineIndex || 0],
+                ['node_portal_replay_segment_end_line', node.portalReplaySegmentEndLine || 0],
+                ['node_portal_replay_template_file', node.portalReplayTemplateFile || ''],
+                ['node_portal_replay_output_file', node.portalReplayOutputFile || ''],
+                ['node_portal_replay_source', node.portalReplaySource || ''],
+                ['node_target_fluid', node.targetFluid || ''],
+                ['node_relative_coord', node.relativeCoord ? JSON.stringify(node.relativeCoord) : ''],
+                ['node_pin_source', node.pinSource || ''],
+                ['node_pin_output', node.pinOutput || ''],
+                ['node_pin_finder', node.pinFinder ? JSON.stringify(node.pinFinder) : ''],
+                ['node_natural_language_algorithm', node.naturalLanguageAlgorithm || ''],
+                ['node_semantic_text', node.semanticText || ''],
+                ['node_visual_role', node.visualRole || ''],
+                ['node_visual_shape', node.visualShape || ''],
+                ['node_origin', node.origin || ''],
                 ['node_activation_count', node.activationCount || 0],
                 ['node_depth', node.depth || 0],
                 ['node_shared_across_chains', node.sharedAcrossChains || 0],

@@ -2,17 +2,30 @@
 
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { access, copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  installHippocampalProposalIntoTaskMemory,
+  listHippocampalProposals,
+  updateHippocampalProposalStatus,
+  wireHippocampalProposalIntoGraphML,
+} from './hippocampal_proposals.js';
+import { deleteTaskMemoryChain, editTaskMemoryNode } from './chain_management.js';
+import { getInternalSkillDocs, resolveInternalSkillSourceSnippet } from '../../src/agent/internal_skill_docs.js';
+import { applyMemoryGraphEdit, refreshStaticMemoryGraphAsset } from '../../src/mindcraft/memory_visualizer.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const publicDir = path.join(__dirname, 'public');
 const configFile = path.join(__dirname, 'config.local.json');
 const cliBaseDir = process.env.INIT_CWD || process.cwd();
+const repoRoot = path.resolve(__dirname, '..', '..');
+const hippocampalProposalDir = path.join(repoRoot, 'bots', 'andy', 'hippocampal-proposals');
+const andyTaskMemoryPath = path.join(repoRoot, 'bots', 'andy', 'task_memories.json');
+const andyGraphEditsPath = path.join(repoRoot, 'bots', 'andy', 'memory_graph_edits.json');
 
 const defaultConfig = {
   host: '127.0.0.1',
@@ -126,6 +139,35 @@ async function route(req, res) {
     return;
   }
 
+  if (url.pathname === '/api/internal-skill-docs' && req.method === 'GET') {
+    sendJson(res, 200, {
+      ok: true,
+      docs: getInternalSkillDocs(),
+    });
+    return;
+  }
+
+  if (url.pathname === '/api/source-snippet' && req.method === 'GET') {
+    try {
+      const snippet = await resolveInternalSkillSourceSnippet({
+        skill: url.searchParams.get('skill') || '',
+        step: url.searchParams.get('step') || '',
+        ref: url.searchParams.get('ref') || '0',
+        repoRoot,
+      });
+      sendJson(res, 200, {
+        ok: true,
+        snippet,
+      });
+    } catch (error) {
+      sendJson(res, 404, {
+        ok: false,
+        error: error.message || String(error),
+      });
+    }
+    return;
+  }
+
   if (url.pathname === '/api/graphml/save' && req.method === 'POST') {
     const body = await readJsonBody(req, { maxBytes: 20 * 1024 * 1024 });
     const target = await getActiveGraphML();
@@ -168,6 +210,318 @@ async function route(req, res) {
       filename: target.filename,
       backupPath,
       latest: await describeGraphMLFile(target.path),
+    });
+    return;
+  }
+
+  if (url.pathname === '/api/nodes/edit' && req.method === 'POST') {
+    const body = await readJsonBody(req);
+    const target = await getActiveGraphML();
+    if (!target) {
+      sendJson(res, 404, {
+        ok: false,
+        error: 'No active GraphML file is configured for node editing. Start with --file or --watch-dir.',
+      });
+      return;
+    }
+
+    const expectedPath = body.expectedPath ? resolveUserPath(body.expectedPath, cliBaseDir) : null;
+    if (expectedPath && expectedPath !== target.path) {
+      sendJson(res, 409, {
+        ok: false,
+        error: `Active GraphML changed to ${target.path}; refusing to edit ${expectedPath}.`,
+        latest: target,
+      });
+      return;
+    }
+
+    const type = body.operation === 'rename' ? 'rename_node' : body.operation === 'delete' ? 'delete_node' : '';
+    if (!type) {
+      sendJson(res, 400, { ok: false, error: 'Node edit operation must be rename or delete.' });
+      return;
+    }
+
+    const operation = {
+      type,
+      nodeId: body.nodeId,
+      label: body.label,
+      rawCommand: body.rawCommand,
+      chainIds: body.chainIds,
+    };
+    const previousTaskMemoryRaw = await readFile(andyTaskMemoryPath, 'utf8');
+    const previousGraphEditsRaw = await readFile(andyGraphEditsPath, 'utf8').catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+    const taskMemoryBackupPath = await backupFile(andyTaskMemoryPath, '.task-memory-backups');
+    const graphmlBackupPath = await backupGraphML(target.path);
+
+    let edit = null;
+    try {
+      edit = await editTaskMemoryNode({
+        taskMemoryPath: andyTaskMemoryPath,
+        operation,
+        agentName: 'andy',
+      });
+      applyMemoryGraphEdit({
+        botsDir: path.join(repoRoot, 'bots'),
+        agentName: 'andy',
+        operation,
+      });
+      refreshStaticMemoryGraphAsset(repoRoot);
+    } catch (error) {
+      await writeFile(andyTaskMemoryPath, previousTaskMemoryRaw, 'utf8');
+      if (previousGraphEditsRaw == null) {
+        await rm(andyGraphEditsPath, { force: true });
+      } else {
+        await writeFile(andyGraphEditsPath, previousGraphEditsRaw, 'utf8');
+      }
+      refreshStaticMemoryGraphAsset(repoRoot);
+      sendJson(res, 400, {
+        ok: false,
+        error: error.message || String(error),
+      });
+      return;
+    }
+
+    state.lastKey = null;
+    await broadcastIfChanged(`node-${body.operation}`);
+    sendJson(res, 200, {
+      ok: true,
+      operation: body.operation,
+      nodeId: body.nodeId,
+      coreUpdated: edit.coreUpdated,
+      chainId: edit.entry?.id || null,
+      taskMemoryPath: andyTaskMemoryPath,
+      taskMemoryBackupPath,
+      graphmlPath: target.path,
+      graphmlBackupPath,
+      latest: await describeGraphMLFile(target.path),
+    });
+    return;
+  }
+
+  const chainDeleteMatch = url.pathname.match(/^\/api\/chains\/([^/]+)$/);
+  if (chainDeleteMatch && req.method === 'DELETE') {
+    const chainId = decodeURIComponent(chainDeleteMatch[1]);
+    const body = await readJsonBody(req);
+    const target = await getActiveGraphML();
+
+    if (!target) {
+      sendJson(res, 404, {
+        ok: false,
+        error: 'No active GraphML file is configured for chain deletion. Start with --file or --watch-dir.',
+      });
+      return;
+    }
+
+    const expectedPath = body.expectedPath ? resolveUserPath(body.expectedPath, cliBaseDir) : null;
+    if (expectedPath && expectedPath !== target.path) {
+      sendJson(res, 409, {
+        ok: false,
+        error: `Active GraphML changed to ${target.path}; refusing to delete from ${expectedPath}.`,
+        latest: target,
+      });
+      return;
+    }
+
+    const previousTaskMemoryRaw = await readFile(andyTaskMemoryPath, 'utf8');
+    const taskMemoryBackupPath = await backupFile(
+      andyTaskMemoryPath,
+      '.task-memory-backups',
+    );
+    const graphmlBackupPath = await backupGraphML(target.path);
+
+    let deletion = null;
+    try {
+      deletion = await deleteTaskMemoryChain({
+        taskMemoryPath: andyTaskMemoryPath,
+        chainId,
+        agentName: 'andy',
+      });
+      refreshStaticMemoryGraphAsset(repoRoot);
+
+      const refreshedGraphml = await readFile(target.path, 'utf8');
+      const instructionNodeId = `agent:andy:instruction:${chainId}`;
+      if (refreshedGraphml.includes(`id="${instructionNodeId}"`)) {
+        throw new Error(`GraphML refresh still contains deleted chain ${chainId}.`);
+      }
+    } catch (error) {
+      await writeFile(andyTaskMemoryPath, previousTaskMemoryRaw, 'utf8');
+      refreshStaticMemoryGraphAsset(repoRoot);
+      sendJson(res, 400, {
+        ok: false,
+        error: error.message || String(error),
+      });
+      return;
+    }
+
+    state.lastKey = null;
+    await broadcastIfChanged('chain-delete');
+
+    sendJson(res, 200, {
+      ok: true,
+      chainId,
+      instruction: deletion.entry.instruction || deletion.entry.goal || chainId,
+      taskMemoryPath: andyTaskMemoryPath,
+      taskMemoryBackupPath,
+      graphmlPath: target.path,
+      graphmlBackupPath,
+      latest: await describeGraphMLFile(target.path),
+    });
+    return;
+  }
+
+  if (url.pathname === '/api/hippocampal/proposals' && req.method === 'GET') {
+    const status = url.searchParams.get('status') || null;
+    const proposals = await listHippocampalProposals({
+      proposalDir: hippocampalProposalDir,
+      status,
+    });
+    sendJson(res, 200, {
+      ok: true,
+      proposalDir: hippocampalProposalDir,
+      status,
+      count: proposals.length,
+      proposals,
+    });
+    return;
+  }
+
+  const proposalStatusMatch = url.pathname.match(/^\/api\/hippocampal\/proposals\/([^/]+)\/status$/);
+  if (proposalStatusMatch && req.method === 'POST') {
+    const filename = decodeURIComponent(proposalStatusMatch[1]);
+    const body = await readJsonBody(req);
+    const updated = await updateHippocampalProposalStatus({
+      proposalDir: hippocampalProposalDir,
+      filename,
+      status: body.status,
+      note: body.note || '',
+      metadata: body.metadata || {},
+    });
+    sendJson(res, 200, {
+      ok: true,
+      ...updated,
+    });
+    return;
+  }
+
+  const proposalWireMatch = url.pathname.match(/^\/api\/hippocampal\/proposals\/([^/]+)\/wire$/);
+  if (proposalWireMatch && req.method === 'POST') {
+    const filename = decodeURIComponent(proposalWireMatch[1]);
+    const body = await readJsonBody(req);
+    const target = await getActiveGraphML();
+
+    if (!target) {
+      sendJson(res, 404, {
+        ok: false,
+        error: 'No active GraphML file is configured for hippocampal proposal wiring. Start with --file or --watch-dir.',
+      });
+      return;
+    }
+
+    const expectedPath = body.expectedPath ? resolveUserPath(body.expectedPath, cliBaseDir) : null;
+    if (expectedPath && expectedPath !== target.path) {
+      sendJson(res, 409, {
+        ok: false,
+        error: `Active GraphML changed to ${target.path}; refusing to wire into ${expectedPath}.`,
+        latest: target,
+      });
+      return;
+    }
+
+    const proposals = await listHippocampalProposals({
+      proposalDir: hippocampalProposalDir,
+      status: 'ready_for_wire',
+    });
+    const selected = proposals.find(proposal => proposal.filename === filename);
+    if (!selected || !selected.proposal) {
+      sendJson(res, 404, {
+        ok: false,
+        error: `No ready hippocampal proposal found for ${filename}.`,
+      });
+      return;
+    }
+
+    const graphml = await readFile(target.path, 'utf8');
+    let wiredPreview = null;
+    let taskMemoryInstall = null;
+    let backupPath = null;
+    let previousTaskMemoryRaw = null;
+    let taskMemoryMutated = false;
+    try {
+      wiredPreview = wireHippocampalProposalIntoGraphML({
+        graphml,
+        proposal: selected.proposal,
+        agentName: 'andy',
+      });
+      backupPath = await backupGraphML(target.path);
+      try {
+        previousTaskMemoryRaw = await readFile(andyTaskMemoryPath, 'utf8');
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          throw error;
+        }
+      }
+      taskMemoryInstall = await installHippocampalProposalIntoTaskMemory({
+        taskMemoryPath: andyTaskMemoryPath,
+        proposal: selected.proposal,
+      });
+      taskMemoryMutated = true;
+      refreshStaticMemoryGraphAsset(repoRoot);
+
+      const refreshedGraphml = await readFile(target.path, 'utf8');
+      if (!refreshedGraphml.includes(wiredPreview.chainId)) {
+        throw new Error(`GraphML refresh did not include approved chain ${wiredPreview.chainId}.`);
+      }
+    } catch (error) {
+      if (taskMemoryMutated) {
+        try {
+          if (previousTaskMemoryRaw == null) {
+            await rm(andyTaskMemoryPath, { force: true });
+          } else {
+            await writeFile(andyTaskMemoryPath, previousTaskMemoryRaw, 'utf8');
+          }
+          refreshStaticMemoryGraphAsset(repoRoot);
+        } catch (rollbackError) {
+          console.warn(`Failed to roll back hippocampal proposal install: ${rollbackError.message}`);
+        }
+      }
+      sendJson(res, 400, {
+        ok: false,
+        error: error.message || String(error),
+      });
+      return;
+    }
+
+    const updated = await updateHippocampalProposalStatus({
+      proposalDir: hippocampalProposalDir,
+      filename,
+      status: 'wired',
+      note: `Installed into ${andyTaskMemoryPath} and regenerated ${target.path}`,
+      metadata: {
+        task_memory_path: andyTaskMemoryPath,
+        task_memory_action: taskMemoryInstall.action,
+        task_memory_entry_id: taskMemoryInstall.entry.id,
+        graphml_path: target.path,
+        graphml_backup_path: backupPath,
+        chain_id: wiredPreview.chainId,
+        nodes_added: wiredPreview.nodeCount,
+        edges_added: wiredPreview.edgeCount,
+      },
+    });
+
+    state.lastKey = null;
+    await broadcastIfChanged('hippocampal-wire');
+
+    sendJson(res, 200, {
+      ok: true,
+      filename,
+      chainId: wiredPreview.chainId,
+      nodesAdded: wiredPreview.nodeCount,
+      edgesAdded: wiredPreview.edgeCount,
+      taskMemoryPath: andyTaskMemoryPath,
+      taskMemoryAction: taskMemoryInstall.action,
+      backupPath,
+      latest: await describeGraphMLFile(target.path),
+      proposal: updated.proposal,
     });
     return;
   }
@@ -375,8 +729,12 @@ async function readJsonBody(req, options = {}) {
 }
 
 async function backupGraphML(filePath) {
+  return backupFile(filePath, '.graphml-visualizer-backups');
+}
+
+async function backupFile(filePath, backupDirectoryName) {
   const directory = path.dirname(filePath);
-  const backupDirectory = path.join(directory, '.graphml-visualizer-backups');
+  const backupDirectory = path.join(directory, backupDirectoryName);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const backupPath = path.join(backupDirectory, `${path.basename(filePath)}.${stamp}.bak`);
   await mkdir(backupDirectory, { recursive: true });

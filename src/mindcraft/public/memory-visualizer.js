@@ -41,6 +41,10 @@
         const visualizerStyles = getComputedStyle(dom.root);
         const color = (name) => visualizerStyles.getPropertyValue(name).trim() || rootStyles.getPropertyValue(name).trim();
 
+        if (category === 'information' || fallbackType === 'information-output' || fallbackType === 'information-input') {
+            return '#2d7dff';
+        }
+
         switch (category || fallbackType) {
             case 'search':
                 return color('--memory-search') || '#74d7ff';
@@ -832,7 +836,7 @@
 
     function getChainEdges(agent, chainId) {
         return (agent?.edges || []).filter((edge) =>
-            (edge.type === 'success' || edge.type === 'failure' || edge.type === 'instruction-reference') &&
+            (edge.type === 'success' || edge.type === 'failure' || edge.type === 'instruction-reference' || edge.type === 'information-reference') &&
             edge.chainIds?.includes(chainId),
         );
     }
@@ -1024,6 +1028,10 @@
             const bend = Math.max(44, Math.abs(dx) * 0.12);
             return `M ${source.x} ${source.y} C ${source.x - bend} ${source.y - 42}, ${target.x + bend} ${target.y + 42}, ${target.x} ${target.y}`;
         }
+        if (edgeType === 'information-reference') {
+            const bend = Math.max(58, Math.abs(dx) * 0.14);
+            return `M ${source.x} ${source.y} C ${source.x - bend} ${source.y - 26}, ${target.x + bend} ${target.y + 26}, ${target.x} ${target.y}`;
+        }
 
         const bend = Math.max(74, Math.abs(dx) * 0.22);
         return `M ${source.x} ${source.y} C ${source.x + bend} ${source.y}, ${target.x - bend} ${target.y}, ${target.x} ${target.y}`;
@@ -1034,6 +1042,8 @@
             ? 'failure edge / red dotted'
             : edge.type === 'instruction-reference'
                 ? 'instruction-chain reference / faint yellow'
+            : edge.type === 'information-reference'
+                ? 'information channel / dashed purple'
             : edge.type === 'success'
                 ? (edge.subchain ? 'success subchain edge / blue dotted' : 'success edge / blue dotted')
                 : `${edge.type || 'edge'} edge`;
@@ -1363,6 +1373,83 @@
         return Math.max(72, 28 + (String(node?.label || '').length * 7));
     }
 
+    function isInformationNode(node) {
+        return node?.type === 'information-output' || node?.type === 'information-input';
+    }
+
+    function nodeVisualRole(node) {
+        if (node?.visualRole) return node.visualRole;
+        if (node?.type === 'instruction' || node?.type === 'failure') return 'instruction';
+        if (Array.isArray(node?.actionLines) && node.actionLines.length) return 'action-line';
+        if (isInformationNode(node) || node?.category === 'information') return 'info-processing';
+        if (node?.internalSkill) return 'high-level-function';
+        if (/clock|constant|always|mode/.test(`${node?.type || ''} ${node?.category || ''}`)) return 'clock-runtime';
+        return 'command';
+    }
+
+    function nodeVisualColor(node) {
+        switch (nodeVisualRole(node)) {
+            case 'high-level-function': return '#19775e';
+            case 'instruction': return '#98313c';
+            case 'action-line': return '#b86622';
+            case 'info-processing': return '#6f49b6';
+            case 'clock-runtime': return '#168b8f';
+            case 'command':
+            default: return '#246fb5';
+        }
+    }
+
+    function nodeVisualShape(node) {
+        if (node?.visualShape) return node.visualShape;
+        if (node?.type === 'instruction') return 'square';
+        if (node?.type === 'information-output') return 'forward-triangle';
+        if (node?.type === 'information-input' || node?.type === 'upstream-bound-command') return 'backward-triangle';
+        if (node?.type === 'information-bidirectional') return 'double-triangle';
+        return 'circle';
+    }
+
+    function informationTrianglePoints(node, radius) {
+        const sideX = radius * 0.86;
+        const sideY = radius * 0.96;
+        if (node?.type === 'information-input') {
+            return `${-radius},0 ${sideX},${-sideY} ${sideX},${sideY}`;
+        }
+        return `${radius},0 ${-sideX},${-sideY} ${-sideX},${sideY}`;
+    }
+
+    function createNodeShape(node, className, radius) {
+        const shape = nodeVisualShape(node);
+        if (shape === 'square') {
+            const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            rect.setAttribute('class', className);
+            rect.setAttribute('x', String(-radius));
+            rect.setAttribute('y', String(-radius));
+            rect.setAttribute('width', String(radius * 2));
+            rect.setAttribute('height', String(radius * 2));
+            rect.setAttribute('rx', String(Math.max(5, radius * 0.22)));
+            return rect;
+        }
+        if (shape === 'forward-triangle' || shape === 'backward-triangle') {
+            const polygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            polygon.setAttribute('class', className);
+            polygon.setAttribute('points', informationTrianglePoints({
+                ...node,
+                type: shape === 'backward-triangle' ? 'information-input' : 'information-output',
+            }, radius));
+            return polygon;
+        }
+        if (shape === 'double-triangle') {
+            const polygon = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            polygon.setAttribute('class', className);
+            polygon.setAttribute('points', `${-radius},0 ${-radius * 0.18},${-radius} 0,0 ${radius * 0.18},${-radius} ${radius},0 ${radius * 0.18},${radius} 0,0 ${-radius * 0.18},${radius}`);
+            return polygon;
+        }
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('class', className);
+        circle.setAttribute('r', String(radius));
+        return circle;
+    }
+
     function appendTextLines(group, lines, startY, className) {
         lines.forEach((line, index) => {
             const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1425,6 +1512,7 @@
         appendArrowMarker('memory-arrow-success', 'rgba(116, 215, 255, 0.78)');
         appendArrowMarker('memory-arrow-failure', 'rgba(255, 107, 107, 0.78)');
         appendArrowMarker('memory-arrow-context', 'rgba(255, 214, 109, 0.42)');
+        appendArrowMarker('memory-arrow-info', 'rgba(167, 139, 250, 0.72)');
         const surfaceGradient = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
         surfaceGradient.setAttribute('id', 'memory-surface-gradient');
         surfaceGradient.setAttribute('x1', '0%');
@@ -1535,6 +1623,8 @@
                 path.setAttribute('marker-end', 'url(#memory-arrow-failure)');
             } else if (edge.type === 'instruction-reference') {
                 path.setAttribute('marker-end', 'url(#memory-arrow-context)');
+            } else if (edge.type === 'information-reference') {
+                path.setAttribute('marker-end', 'url(#memory-arrow-info)');
             }
             path.dataset.edgeId = edgeId(edge);
             path.addEventListener('contextmenu', (event) => {
@@ -1554,6 +1644,7 @@
                     edge.type === 'success' ? 'is-success' : '',
                     edge.type === 'failure' ? 'is-failure' : '',
                     edge.type === 'instruction-reference' ? 'is-instruction-reference' : '',
+                    edge.type === 'information-reference' ? 'is-information-reference' : '',
                     edge.subchain ? 'is-subchain' : '',
                     chainActive || nodeActive ? 'is-active' : '',
                 ].filter(Boolean).join(' '),
@@ -1584,6 +1675,8 @@
                     state.selectedNodeIds.has(node.id) ? 'is-multi-selected' : '',
                     selectedNode?.id === node.id ? 'is-active' : '',
                     selectedNode?.id === node.id ? 'is-selected' : '',
+                    node.type === 'information-output' ? 'is-information-output-node' : '',
+                    node.type === 'information-input' ? 'is-information-input-node' : '',
                 ].filter(Boolean).join(' '),
             );
             group.setAttribute('transform', `translate(${point.x}, ${point.y})`);
@@ -1696,22 +1789,16 @@
             title.textContent = node.rawCommand || node.detail || node.label;
             group.appendChild(title);
 
-            const aura = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            aura.setAttribute('class', 'memory-node-aura');
-            aura.setAttribute('r', String(radius + 18));
-            aura.setAttribute('fill', categoryColor(node.category, node.type));
+            const aura = createNodeShape(node, 'memory-node-aura', radius + 18);
+            aura.setAttribute('fill', nodeVisualColor(node));
             aura.setAttribute('fill-opacity', selectedNode?.id === node.id ? '0.28' : '0.14');
             group.appendChild(aura);
 
-            const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            ring.setAttribute('class', 'memory-node-ring');
-            ring.setAttribute('r', String(radius + 10));
+            const ring = createNodeShape(node, 'memory-node-ring', radius + 10);
             group.appendChild(ring);
 
-            const core = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            core.setAttribute('class', 'memory-node-core');
-            core.setAttribute('r', String(radius));
-            core.setAttribute('fill', categoryColor(node.category, node.type));
+            const core = createNodeShape(node, 'memory-node-core', radius);
+            core.setAttribute('fill', nodeVisualColor(node));
             core.setAttribute('fill-opacity', node.type === 'failure' ? '0.78' : '0.82');
             group.appendChild(core);
 

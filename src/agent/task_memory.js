@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, watchFile, writeFileSync } from 'fs';
 import path from 'path';
+import { Vec3 } from 'vec3';
 import settings from './settings.js';
 import { cosineSimilarity } from '../utils/math.js';
 import { wordOverlapScore } from '../utils/text.js';
@@ -12,6 +13,7 @@ import {
     itemRequiresCraftingTable,
 } from '../utils/mcdata.js';
 import {
+    BASE_CONCEPT_WEB_IDS,
     TOOL_FAMILIES,
     buildEntrySemanticConcepts,
     buildInstructionSemanticConcepts,
@@ -27,25 +29,35 @@ import {
 } from '../utils/memory_semantics.js';
 import {
     CHAIN_NODE_STATES,
+    LOG_FAMILY_NAMES,
+    PLANK_FAMILY_NAMES,
     chainThresholdsForTarget,
     isRecoverableCollectFeedback,
+    isLogFamilyName,
+    isPlankFamilyName,
     parseChainCommand,
     parseCollectMacroNode,
     parseCraftMacroNode,
     parseMissingRequirements,
 } from '../utils/chain_conditions.js';
 import { getInventoryCounts } from './library/world.js';
+import { breakBlockAt, isAtSurfacePatch, placeBlock, useToolOnBlock } from './library/skills.js';
 import { commandExists, executeCommand } from './commands/index.js';
+import { rotatifyRelativeActionLog } from './log_replayer.js';
+import { agentLogDirectory } from '../utils/log_paths.js';
 import { commandToMemoryUnit, refreshStaticMemoryGraphAsset } from '../mindcraft/memory_visualizer.js';
 import {
     analyzeLavaPoolAnchor,
+    findConstructableSourceLavaLineCandidates,
     findFourEdgeLavaLineCandidates,
+    findFourSourceLavaLineCandidates,
     findLavaSurfaceBlock,
     findNearestSafeStandPosition,
     floodFillLavaPool,
     formatLavaPoolAnchorDebug,
     formatPin,
     identifyEdgeLava,
+    isLavaSourceBlock,
     verifyLavaPoolCandidate,
 } from '../utils/portal_lava_anchor.js';
 
@@ -54,15 +66,129 @@ const TASK_MEMORY_VERSION = 3;
 const SEED_MEMORY_ID = 'seed-wooden-sword-v1';
 const FIND_PORTAL_ANCHOR_MEMORY_ID = 'goal-find-portal-lava-anchor-v1';
 const PORTAL_SEED_MEMORY_ID = 'goal-build-nether-portal-from-lava-pool';
+const PORTAL_REPLAY_MEMORY_ID = 'goal-portal-template-replay-v1';
+const PORTAL_REPLAY_CHAIN_NAME = 'replay portal template action chain';
+const PORTAL_REPLAY_TEMPLATE_FILE = 'portal_template_conditional.txt';
+const PORTAL_REPLAY_OUTPUT_FILE = 'tempreplay.txt';
 const CONSTRUCT_NETHER_PORTAL_MEMORY_ID = 'goal-construct-nether-portal-v1';
 const FLINT_AND_STEEL_MEMORY_ID = 'task-flint-and-steel-v1';
 const STONE_SHOVEL_MEMORY_ID = 'task-stone-shovel-v1';
 const CRAFTING_TABLE_MEMORY_ID = 'task-crafting-table-v1';
+const WATER_BUCKET_MEMORY_ID = 'task-water-bucket-v1';
+const FIND_LAVA_MEMORY_ID = 'task-find-lava-v1';
+const WATER_BUCKET_SURFACE_COMMAND = '!goToSurface()';
+const ANY_LOG_SEARCH_RANGE = 48;
+const ANY_LOG_SEARCH_COMMAND = `!searchForBlock("any_log", ${ANY_LOG_SEARCH_RANGE})`;
+const SELECTED_LOG_TYPE_PLACEHOLDER = '{{selected_log_type}}';
+const SELECTED_PLANK_TYPE_PLACEHOLDER = '{{selected_plank_type}}';
+const WATER_SEARCH_RANGE = 48;
+const WATER_SEARCH_RETRY_COMMAND = '!moveAway(32)';
+const WATER_SEARCH_MAX_ATTEMPTS = 10;
+const GRAVEL_SEARCH_RANGE = 48;
+const GRAVEL_SEARCH_RETRY_COMMAND = '!moveAway(24)';
+const GRAVEL_SEARCH_MAX_ATTEMPTS = 10;
+const LAVA_SEARCH_RANGE = 48;
+const LAVA_SEARCH_RETRY_COMMAND = '!moveAway(32)';
+const LAVA_SEARCH_MAX_ATTEMPTS = Number.POSITIVE_INFINITY;
+const formatAttemptLimit = (limit) => Number.isFinite(limit) ? String(limit) : 'infinite';
+const FAILURE_SOURCE_SIGNAL_LIMIT = 3;
+const PORTAL_AIR_CLEARANCE_COORDS = Object.freeze([
+    [-1, 1, 0],
+    [-1, 2, 1],
+    [-1, 2, 0],
+    [-1, 3, 1],
+    [-1, 3, 0],
+    [0, 3, 1],
+    [0, 3, 0],
+    [0, 1, -1],
+    [0, 2, -1],
+    [0, 2, 2],
+    [0, 1, 2],
+]);
+const PORTAL_ACTION_003_RESULT_COORD = Object.freeze([0, 0, 0]);
+const PORTAL_ACTION_003_REPLAY_LINE = PORTAL_AIR_CLEARANCE_COORDS.length + 3;
+const PORTAL_ACTION_004_REPLAY_LINE = PORTAL_ACTION_003_REPLAY_LINE + 1;
+const PORTAL_WATER_FLOW_TIMEOUT_MS = 450;
+const PORTAL_TEMPLATE_ACTION_LINES = Object.freeze([
+    'ACTION PIN place_block item=dirt result_coord=[-4,-61,-15] clicked_block=[-4,-62,-15] clicked_face=up player_pos=[-4.490000,-60.000000,-13.660000] yaw=-134.445 pitch=58.385 sneaking=false standing_on=[-5,-61,-14] hand=main_hand',
+    'ACTION place_fluid item=water_bucket result_coord=[+0,+0,+1] clicked_block=[+0,+1,+0] clicked_face=south player_pos=[+0.220000,+0.000000,+0.370000] yaw=-128.470 pitch=62.783 sneaking=false standing_on=[+0,+0,+0] hand=main_hand',
+    'ACTION break_block item=bucket result_coord=[+0,+0,+0] clicked_block=[+0,+1,+0] clicked_face=up player_pos=[+0.220000,+0.000000,+0.370000] yaw=-152.534 pitch=56.560 sneaking=false standing_on=[+0,+0,+0] hand=main_hand',
+    'ACTION place_block item=dirt result_coord=[-1,+1,-1] clicked_block=[-1,+1,-1] clicked_face=up player_pos=[+1.750000,+0.000000,-0.520000] yaw=122.497 pitch=36.811 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION place_block item=dirt result_coord=[-1,+2,-1] clicked_block=[-1,+2,-1] clicked_face=up player_pos=[+1.750000,+0.000000,-0.520000] yaw=123.575 pitch=15.486 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION place_block item=dirt result_coord=[-1,+3,-1] clicked_block=[-1,+3,-1] clicked_face=up player_pos=[+1.750000,+1.250000,-0.520000] yaw=126.729 pitch=19.634 sneaking=false standing_on=[+2,+1,-1] hand=main_hand',
+    'ACTION place_block item=dirt result_coord=[+0,+3,-1] clicked_block=[-1,+4,-1] clicked_face=east player_pos=[+1.750000,+0.000000,-0.520000] yaw=133.782 pitch=-21.440 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION place_block item=dirt result_coord=[-1,+1,+2] clicked_block=[-1,+1,+2] clicked_face=up player_pos=[+1.910000,+0.000000,-0.130000] yaw=59.350 pitch=35.566 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_block item=dirt result_coord=[-1,+1,+1] clicked_block=[-1,+1,+1] clicked_face=up player_pos=[+1.910000,+0.000000,-0.130000] yaw=81.339 pitch=39.881 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket item=bucket result_coord=[+0,+0,+1] clicked_block=[+0,+1,+1] clicked_face=up player_pos=[+1.910000,+0.000000,-0.130000] yaw=77.108 pitch=65.355 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=water_bucket result_coord=[-1,+3,+0] clicked_block=[-1,+4,-1] clicked_face=south player_pos=[+1.910000,+0.000000,-0.130000] yaw=123.990 pitch=-19.531 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+1,+0,-1] clicked_block=[+1,+1,-1] clicked_face=up player_pos=[+1.920000,+0.000000,-0.980000] yaw=-178.008 pitch=64.111 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,+1,-1] clicked_block=[+0,+1,-1] clicked_face=up player_pos=[+1.920000,+0.000000,-0.980000] yaw=136.935 pitch=50.917 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+2,+0,-1] clicked_block=[+2,+1,-1] clicked_face=up player_pos=[+1.920000,+0.000000,-0.980000] yaw=-133.698 pitch=52.909 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,+2,-1] clicked_block=[+0,+2,-1] clicked_face=up player_pos=[+1.920000,+0.000000,-0.980000] yaw=133.865 pitch=26.107 sneaking=false standing_on=[+2,+0,-1] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+1,+0,+2] clicked_block=[+1,+1,+2] clicked_face=up player_pos=[+2.140000,+0.000000,+0.290000] yaw=13.048 pitch=63.779 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,+1,+2] clicked_block=[+0,+1,+2] clicked_face=up player_pos=[+2.140000,+0.000000,+0.290000] yaw=52.214 pitch=48.843 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+2,+0,+2] clicked_block=[+2,+1,+2] clicked_face=up player_pos=[+2.140000,+0.000000,+0.290000] yaw=-45.783 pitch=55.315 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,+2,+2] clicked_block=[+0,+2,+2] clicked_face=up player_pos=[+2.140000,+0.000000,+0.290000] yaw=55.035 pitch=24.447 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+2,+0,+0] clicked_block=[+2,+1,+0] clicked_face=up player_pos=[+2.140000,+0.000000,+0.290000] yaw=-142.494 pitch=57.389 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,+3,+0] clicked_block=[+0,+4,-1] clicked_face=south player_pos=[+2.140000,+0.000000,+0.290000] yaw=146.975 pitch=-22.270 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+2,+0,+1] clicked_block=[+2,+1,+1] clicked_face=up player_pos=[+2.140000,+0.000000,+0.290000] yaw=-89.802 pitch=67.015 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,+3,+1] clicked_block=[+0,+4,+0] clicked_face=south player_pos=[+2.140000,+0.000000,+0.290000] yaw=120.754 pitch=-32.642 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket item=bucket result_coord=[-1,+3,+0] clicked_block=[-1,+4,+0] clicked_face=west player_pos=[-2.470000,+0.000000,-1.160000] yaw=-85.364 pitch=-14.304 sneaking=false standing_on=[-2,+0,-1] hand=main_hand',
+    'ACTION place_fluid item=water_bucket result_coord=[+0,+0,+0] clicked_block=[+0,+1,-1] clicked_face=south player_pos=[+2.020000,+0.000000,+0.400000] yaw=139.756 pitch=47.266 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION break_block item=bucket result_coord=[+0,-1,+0] clicked_block=[+0,+0,+0] clicked_face=up player_pos=[+1.730000,+0.000000,+0.090000] yaw=135.192 pitch=66.932 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION break_block item=bucket result_coord=[+0,-1,+1] clicked_block=[+0,+0,+1] clicked_face=up player_pos=[+1.730000,+0.000000,+0.090000] yaw=83.165 pitch=68.923 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+3,+0,-1] clicked_block=[+3,+1,-1] clicked_face=up player_pos=[+1.730000,+0.000000,+0.090000] yaw=-129.632 pitch=34.819 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,-1,+0] clicked_block=[-1,+0,+0] clicked_face=east player_pos=[+1.730000,+0.000000,+0.090000] yaw=127.309 pitch=63.032 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket target_fluid=lava item=bucket result_coord=[+3,+0,+0] clicked_block=[+3,+1,+0] clicked_face=up player_pos=[+1.730000,+0.000000,+0.090000] yaw=-104.241 pitch=35.815 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION place_fluid item=lava_bucket result_coord=[+0,-1,+1] clicked_block=[-1,+0,+1] clicked_face=east player_pos=[+1.730000,+0.000000,+0.090000] yaw=85.239 pitch=67.928 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_bucket item=bucket result_coord=[+0,+0,+0] clicked_block=[+0,+1,+0] clicked_face=up player_pos=[+1.730000,+0.000000,+0.090000] yaw=140.005 pitch=54.734 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+    'ACTION use_item_on_block item=flint_and_steel result_coord=[+0,+1,+0] clicked_block=[+0,+2,-1] clicked_face=south player_pos=[+1.730000,+0.000000,+0.090000] yaw=155.190 pitch=30.836 sneaking=false standing_on=[+2,+0,+0] hand=main_hand',
+]);
+const GRAVEL_SEARCH_ALGORITHM = [
+    'Start each gravel search attempt by going to a connected 3x3 clear-sky surface region.',
+    'Search only for mineable dry gravel within 48 blocks; do not use the generic 511-block search radius for gravel.',
+    'Normalize the requested block name to the Minecraft lowercase identifier gravel before scanning.',
+    'Scan all currently loaded gravel blocks inside the requested range and keep raw coordinates before rejection.',
+    'For each gravel block, inspect the block above, four horizontal neighbors, and support below; track passable air-like blocks, water, lava, same-cluster gravel, and solid cover separately.',
+    'If a gravel patch touches water, classify the patch as wet and only accept vertical gravel pillars whose top does not have water directly above it; temporarily treat the rest of that wet patch as bad candidates.',
+    'Generate dry standing positions beside, above, and slightly below the gravel; require solid support, dry feet and head clearance, digging reach, and line of sight.',
+    'Estimate path reachability with dry movement settings, then score by path cost, distance, vertical movement, obstruction, underwater or dangerous exposure, and connected gravel cluster size.',
+    'Choose the lowest-cost reachable exposed gravel cluster and navigate to its best dry mining spot.',
+    'If no usable gravel is found, move 24 blocks across the surface, then retry from go-to-surface before searching again.',
+    `Stop after ${GRAVEL_SEARCH_MAX_ATTEMPTS} gravel search attempts and route to final failure instead of expanding the radius.`,
+].join('\n');
+const WATER_SEARCH_ALGORITHM = [
+    'Use bounded novelty-driven exploration: search locally, move in one dry direction only when needed, remember the searched corridor, and penalize looping through already searched territory.',
+    'Start each water search attempt from a connected 3x3 clear-sky surface region, then search only within 48 blocks.',
+    'Normalize the requested target to Minecraft identifier water, scan loaded chunks for nearby water, and do not stop at the nearest coordinate.',
+    'Separate source water from flowing water, then group connected source water into regions so a pond, stream, waterfall, or reservoir is evaluated as one feature.',
+    'Do not require surface water or a three-block run; ask whether collecting this source would require swimming or being submerged.',
+    'Inspect exposed source blocks near the region boundary and generate existing dry standing positions around them, including slightly above or below water level.',
+    'A standing position must have solid support, dry feet and head clearance, bucket reach, and a visible or reliably clickable source face without entering water or lava.',
+    'Score candidates by path cost, vertical climbing, obstruction, drowning/fall risk, visibility, reach, source stability, and dry-stand quality; enclosed water without a dry clickable stand is rejected.',
+    'If no usable water source is found, move 32 blocks using bounded novelty-driven exploration, then retry from go-to-surface.',
+    `Stop after ${WATER_SEARCH_MAX_ATTEMPTS} water search attempts and route to final failure instead of expanding the radius.`,
+    'Choose the lowest-cost reachable water source and remember that water block for the next bucket use; if none works, log raw water blocks, source/flowing counts, regions, and rejection categories.',
+].join('\n');
+const LAVA_SEARCH_ALGORITHM = [
+    'Start each lava search attempt by going to a connected 3x3 clear-sky surface region, then search only for safe lava within 48 blocks.',
+    'Probe loaded chunks near the current surface level, around 40 blocks underground, and around y=-54 so surface searches can still notice common deep lava layers without expanding to a 511-block radius.',
+    'Normalize the requested target to Minecraft identifier lava and scan loaded chunks for source lava rather than choosing the nearest raw coordinate immediately.',
+    'Reject flowing lava and source lava without open air above, then group connected source lava into regions for pool-level evaluation.',
+    'Inspect exposed boundary lava, generate dry standing positions around it, and require solid support, dry clearance, reach, visibility, and a path that avoids entering liquid.',
+    'For portal anchors, first try a four-block edge-lava strip backed by solid/non-lava blocks; if that exact edge cannot be found, try any four-block source-lava strip and fill the better long side with inventory solid blocks before reselecting the anchor.',
+    'If no four-block strip exists, choose the best 3/2/1 source-lava run, clear its missing extension coordinates, collect donor lava outside the projected line, place lava into those gaps, then rerun anchor selection.',
+    'Score candidates by path cost, distance, vertical access, obstruction, lava proximity risk, and pool/edge usability.',
+    'If no usable lava patch is found, move 32 blocks across the surface, return to go-to-surface, then retry the local search.',
+    'Do not stop because a fixed lava-search attempt cap was reached; keep retrying while bounded novelty-driven relocation can make progress.',
+    'Choose the lowest-cost reachable source lava and preserve its coordinate for the lava-pool verifier; if none works, log raw lava blocks, regions, and rejection categories such as flowing, covered, no dry stand, or unreachable path.',
+].join('\n');
 const BOT_COMMANDS_PATH = path.resolve(process.cwd(), 'BOT_COMMANDS.md');
 const SOURCE_BLOCK_OVERRIDES = {
     cobblestone: 'stone',
     raw_iron: 'iron_ore',
 };
+const DEFAULT_TASK_MEMORY_EMBEDDING_TIMEOUT_MS = 8000;
 const MOTIF_TEMPLATES = {
     'motif:gather_from_world': [
         '!searchForBlock("<source_block>", 511)',
@@ -104,6 +230,36 @@ function safeLogFileName(text = '') {
         || 'chain';
 }
 
+function taskMemoryEmbeddingTimeoutMs() {
+    const configured = Number(settings.task_memory_embedding_timeout_ms);
+    if (Number.isFinite(configured) && configured > 0) {
+        return configured;
+    }
+    return DEFAULT_TASK_MEMORY_EMBEDDING_TIMEOUT_MS;
+}
+
+async function withTaskMemoryTimeout(promise, timeout_ms, message) {
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeout_ms);
+    });
+    try {
+        return await Promise.race([promise, timeout]);
+    } finally {
+        if (timer) {
+            clearTimeout(timer);
+        }
+    }
+}
+
+function isSyntheticLatestSessionChainId(id = '') {
+    return /^(?:latest|lastest)-session-[a-z0-9_-]+$/i.test(String(id || '').trim());
+}
+
+function isSyntheticLatestSessionEntry(entry) {
+    return entry?.chain_type === 'latest-session' || isSyntheticLatestSessionChainId(entry?.id);
+}
+
 function cleanLogText(value) {
     return String(value ?? '')
         .replace(/\r?\n/g, ' | ')
@@ -112,6 +268,57 @@ function cleanLogText(value) {
 
 function quoteLogValue(value) {
     return `"${cleanLogText(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+const CHAIN_LOG_INDENT = '  ';
+const CHAIN_LOG_CHAT_SAFE_LENGTH = 220;
+
+function compactLegacyChainSignal(line = '') {
+    const match = String(line).match(
+        /^\[CHAIN_SIGNAL\]\s+fired_(blue|red)_dotted_edge\s+from=("(?:\\.|[^"\\])*")\s+to=("(?:\\.|[^"\\])*")\s*$/
+    );
+    if (!match) {
+        return null;
+    }
+    return `[SIGNAL] ${match[2]} → ${match[3]} ${match[1] === 'red' ? '✘' : '✔'}`;
+}
+
+function compactLegacySignalIn(line = '') {
+    const match = String(line).match(
+        /^\[CHAIN_SIGNAL_IN\]\s+node=("(?:\\.|[^"\\])*")\s+signal=([A-Z])\s*$/
+    );
+    return match ? `[SIGNAL_IN] ${match[1]} ← ${match[2]}` : null;
+}
+
+function normalizeChainLogLine(line = '') {
+    const text = String(line ?? '');
+    const compactSignal = compactLegacyChainSignal(text);
+    if (compactSignal) {
+        return compactSignal;
+    }
+    const compactSignalIn = compactLegacySignalIn(text);
+    if (compactSignalIn) {
+        return compactSignalIn;
+    }
+    if (/^\[CHAIN_NODE\]\s+index=/.test(text)) {
+        return text.replace(/^\[CHAIN_NODE\]/, '[NODE_DEBUG]');
+    }
+    if (/^\[CHAIN_NODE_STATE\]/.test(text)) {
+        return text.replace(/^\[CHAIN_NODE_STATE\]/, '[STATE]');
+    }
+    return text.replace(/^\[CHAIN_([A-Z0-9_]+)\]/, '[$1]');
+}
+
+function chainLogTag(line = '') {
+    return String(line).match(/^\[([^\]]+)\]/)?.[1] || '';
+}
+
+function chainLogIndentDepth(line = '', chainDepth = 0) {
+    const tag = chainLogTag(line);
+    if (tag === 'NODE' || tag === 'SIGNAL' || tag === 'RUN_START' || tag === 'RUN_END') {
+        return chainDepth;
+    }
+    return chainDepth + 1;
 }
 
 function parseFirstCoordinateTriple(text = '') {
@@ -124,6 +331,118 @@ function parseFirstCoordinateTriple(text = '') {
         y: Number.parseInt(match[2], 10),
         z: Number.parseInt(match[3], 10),
     };
+}
+
+function parseInlineCoordinate(value = '', { floats = false, relative = false } = {}) {
+    const sign = relative ? '[+-]?' : '-?';
+    const number = `${sign}\\d+(?:\\.\\d+)?`;
+    const match = String(value || '').trim().match(new RegExp(`^\\[\\s*(${number})\\s*,\\s*(${number})\\s*,\\s*(${number})\\s*\\]$`));
+    if (!match) {
+        return null;
+    }
+    const parse = floats ? Number.parseFloat : (raw) => Number.parseInt(raw, 10);
+    return {
+        x: parse(match[1]),
+        y: parse(match[2]),
+        z: parse(match[3]),
+    };
+}
+
+function addCoordinates(left, right) {
+    if (!left || !right) {
+        return null;
+    }
+    return {
+        x: left.x + right.x,
+        y: left.y + right.y,
+        z: left.z + right.z,
+    };
+}
+
+function formatInlineCoordinate(coord, { floats = false } = {}) {
+    if (!coord) {
+        return 'unknown';
+    }
+    if (floats) {
+        return `[${Number(coord.x).toFixed(6)},${Number(coord.y).toFixed(6)},${Number(coord.z).toFixed(6)}]`;
+    }
+    return `[${Math.round(coord.x)},${Math.round(coord.y)},${Math.round(coord.z)}]`;
+}
+
+function normalizeActionNodeLines(value = []) {
+    const raw = Array.isArray(value)
+        ? value
+        : String(value || '').split(/\r?\n/);
+    return raw
+        .map(line => String(line || '').trim())
+        .filter(line => line.startsWith('ACTION ') || /^IF\s+.+\s+ACTION\s+/.test(line));
+}
+
+function actionLineWithoutPinMarker(line = '') {
+    return String(line || '').replace(/^ACTION\s+PIN\s+/, 'ACTION ');
+}
+
+function actionLineHasRelativeCoordinate(line = '') {
+    return /\[[+\-]\d/.test(line);
+}
+
+function translateActionLineRelativeToPin(line = '', pin) {
+    const coordFields = new Set(['result_coord', 'clicked_block', 'standing_on', 'player_pos']);
+    return actionLineWithoutPinMarker(line).replace(/([A-Za-z_][A-Za-z0-9_]*)=(\[[^\]]+\])/g, (full, key, rawCoord) => {
+        if (!coordFields.has(key)) {
+            return full;
+        }
+        const floats = key === 'player_pos';
+        const offset = parseInlineCoordinate(rawCoord, { floats, relative: true });
+        if (!offset) {
+            return full;
+        }
+        const translated = addCoordinates(pin, offset);
+        return `${key}=${formatInlineCoordinate(translated, { floats })}`;
+    });
+}
+
+function actionNodeCoordinateMode(node = {}) {
+    return String(
+        node.action_coordinate_mode ||
+        node.coordinate_mode ||
+        node.actionCoordinateMode ||
+        '',
+    ).trim().toLowerCase();
+}
+
+function nodeActionLines(node = {}) {
+    return normalizeActionNodeLines(
+        node.action_lines ||
+        node.action_log_lines ||
+        node.action_log ||
+        node.actions ||
+        [],
+    );
+}
+
+function nodeHasActionPayload(node = {}) {
+    return nodeActionLines(node).length > 0;
+}
+
+function nodeTypeName(node = {}) {
+    return String(node.type || node.category || '').trim().toLowerCase();
+}
+
+function isSemanticNodeType(node = {}) {
+    return nodeTypeName(node) === 'semantic';
+}
+
+function isActionNodeType(node = {}) {
+    return nodeTypeName(node) === 'action' || nodeHasActionPayload(node);
+}
+
+function isPinFinderNodeType(node = {}) {
+    return ['pin_finder', 'pin-finder', 'pin finder'].includes(nodeTypeName(node));
+}
+
+function coordinateText(coord) {
+    return coord ? `[${Math.floor(coord.x)},${Math.floor(coord.y)},${Math.floor(coord.z)}]` : '[unknown]';
 }
 
 function lavaCoordKey(pos) {
@@ -254,6 +573,65 @@ function normalizeLabelTarget(text = '') {
         .replace(/\s+/g, '_');
 }
 
+function normalizeBindingItemName(text = '') {
+    return String(text || '')
+        .toLowerCase()
+        .replace(/^#/, '')
+        .replace(/^minecraft:/, '')
+        .replace(/[^a-z0-9_ ]/g, ' ')
+        .trim()
+        .replace(/\s+/g, '_');
+}
+
+function isLogFamilyInventoryName(itemName = '') {
+    const normalized = normalizeBindingItemName(itemName);
+    return normalized === 'log' || normalized === 'logs' || LOG_FAMILY_NAMES.includes(normalized);
+}
+
+function isPlankFamilyInventoryName(itemName = '') {
+    const normalized = normalizeBindingItemName(itemName);
+    return normalized === 'planks' || PLANK_FAMILY_NAMES.includes(normalized);
+}
+
+function familyDisplayName(itemName = '') {
+    if (isLogFamilyInventoryName(itemName)) return 'logs';
+    if (isPlankFamilyInventoryName(itemName)) return 'planks';
+    return '';
+}
+
+function familyCanonicalItem(itemName = '') {
+    if (isLogFamilyInventoryName(itemName)) return 'log';
+    if (isPlankFamilyInventoryName(itemName)) return 'planks';
+    return normalizeBindingItemName(itemName);
+}
+
+function logTypeToPlankType(logType = '') {
+    const normalized = normalizeBindingItemName(logType).replace(/^stripped_/, '');
+    const species = [
+        'dark_oak',
+        'mangrove',
+        'cherry',
+        'acacia',
+        'jungle',
+        'spruce',
+        'birch',
+        'crimson',
+        'warped',
+        'oak',
+    ];
+    for (const kind of species) {
+        if (
+            normalized === `${kind}_log` ||
+            normalized === `${kind}_wood` ||
+            normalized === `${kind}_stem` ||
+            normalized === `${kind}_hyphae`
+        ) {
+            return `${kind}_planks`;
+        }
+    }
+    return '';
+}
+
 function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -318,6 +696,33 @@ function splitGraphList(value = '') {
         .filter(Boolean);
 }
 
+function splitGraphActionLines(value = '') {
+    const text = String(value || '').trim();
+    if (text.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(text);
+            if (Array.isArray(parsed)) {
+                return parsed.map(line => String(line || '').trim()).filter(line => line.startsWith('ACTION '));
+            }
+        } catch {
+            // Fall through for legacy pipe-delimited GraphML exports.
+        }
+    }
+    return splitGraphList(text).filter(line => line.startsWith('ACTION '));
+}
+
+function parseGraphJsonOrString(value = '') {
+    const text = String(value || '').trim();
+    if (!text) {
+        return null;
+    }
+    try {
+        return JSON.parse(text);
+    } catch {
+        return { kind: text };
+    }
+}
+
 function parseGraphMLDataBlock(block = '') {
     const data = {};
     const matcher = /<data\s+key="([^"]+)">([\s\S]*?)<\/data>/g;
@@ -339,12 +744,21 @@ function parseRuntimeGraphML(text = '') {
         nodes.set(decodeXmlText(match[1]), {
             id: decodeXmlText(match[1]),
             label: data.node_label || '',
+            name: data.node_name || data.node_label || '',
             type: data.node_type || '',
             category: data.node_category || '',
             detail: data.node_detail || '',
             rawCommand: data.node_raw_command || '',
+            internalSkill: data.node_internal_skill || '',
             executable: data.node_executable === '1' || data.node_executable === 'true',
             executableCommands: splitGraphList(data.node_executable_commands || ''),
+            actionLines: splitGraphActionLines(data.node_action_lines || ''),
+            actionCoordinateMode: data.node_action_coordinate_mode || '',
+            pinSource: data.node_pin_source || '',
+            pinOutput: data.node_pin_output || '',
+            pinFinder: parseGraphJsonOrString(data.node_pin_finder || ''),
+            naturalLanguageAlgorithm: data.node_natural_language_algorithm || '',
+            semanticText: data.node_semantic_text || '',
             chainIds: splitGraphList(data.node_chain_ids || ''),
             depth: Number.parseFloat(data.node_depth || '0') || 0,
         });
@@ -390,12 +804,306 @@ function coordinateKey(coord) {
     return coord ? `${coord.x},${coord.y},${coord.z}` : null;
 }
 
-function parseStructuredActionMemoryLine(line = '') {
-    const parts = String(line || '').trim().split(/\s+/).filter(Boolean);
-    if (parts[0] !== 'ACTION') {
+function blockPosition(blockOrPos) {
+    const pos = blockOrPos?.position || blockOrPos;
+    if (!pos) {
         return null;
     }
-    let cursor = 1;
+    return {
+        x: Math.floor(pos.x),
+        y: Math.floor(pos.y),
+        z: Math.floor(pos.z),
+    };
+}
+
+function offsetCoord(coord, dx = 0, dy = 0, dz = 0) {
+    return coord
+        ? { x: coord.x + dx, y: coord.y + dy, z: coord.z + dz }
+        : null;
+}
+
+function blockLookupPosition(coord) {
+    return coord
+        ? new Vec3(Math.floor(coord.x), Math.floor(coord.y), Math.floor(coord.z))
+        : null;
+}
+
+function distanceSquared(left, right) {
+    if (!left || !right) {
+        return Number.POSITIVE_INFINITY;
+    }
+    const dx = left.x - right.x;
+    const dy = left.y - right.y;
+    const dz = left.z - right.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+function defaultTreeLogNames() {
+    return [
+        'oak_log',
+        'birch_log',
+        'spruce_log',
+        'jungle_log',
+        'acacia_log',
+        'dark_oak_log',
+        'mangrove_log',
+        'cherry_log',
+    ];
+}
+
+function defaultTreeLeafNames() {
+    return [
+        'oak_leaves',
+        'birch_leaves',
+        'spruce_leaves',
+        'jungle_leaves',
+        'acacia_leaves',
+        'dark_oak_leaves',
+        'mangrove_leaves',
+        'cherry_leaves',
+    ];
+}
+
+function normalizeNameList(value, fallback = []) {
+    if (Array.isArray(value)) {
+        return value.map(normalizeLabelTarget).filter(Boolean);
+    }
+    if (typeof value === 'string' && value.trim()) {
+        return value.split(/[,\s|]+/).map(normalizeLabelTarget).filter(Boolean);
+    }
+    return fallback;
+}
+
+function findLowestTreeLogPin(bot, options = {}) {
+    const logNames = new Set(normalizeNameList(options.log_blocks || options.logBlocks, defaultTreeLogNames()));
+    const leafNames = new Set(normalizeNameList(options.leaf_blocks || options.leafBlocks, defaultTreeLeafNames()));
+    const searchRange = Number.parseInt(options.search_range || options.searchRange || 32, 10) || 32;
+    const count = Number.parseInt(options.count || 256, 10) || 256;
+    const origin = blockPosition(bot?.entity?.position) || { x: 0, y: 0, z: 0 };
+    const getBlockNameAt = (coord) => {
+        try {
+            return normalizeLabelTarget(bot?.blockAt?.(blockLookupPosition(coord))?.name || '');
+        } catch {
+            return '';
+        }
+    };
+    const nearbyLeafCount = (coord) => {
+        let leaves = 0;
+        for (let dx = -2; dx <= 2; dx += 1) {
+            for (let dy = -2; dy <= 3; dy += 1) {
+                for (let dz = -2; dz <= 2; dz += 1) {
+                    if (dx === 0 && dy === 0 && dz === 0) {
+                        continue;
+                    }
+                    if (leafNames.has(getBlockNameAt(offsetCoord(coord, dx, dy, dz)))) {
+                        leaves += 1;
+                    }
+                }
+            }
+        }
+        return leaves;
+    };
+    const descendToLowestSameLog = (coord) => {
+        let current = coord;
+        let guard = 0;
+        while (guard < 16) {
+            const below = offsetCoord(current, 0, -1, 0);
+            if (!logNames.has(getBlockNameAt(below))) {
+                break;
+            }
+            current = below;
+            guard += 1;
+        }
+        return current;
+    };
+
+    const positions = bot?.findBlocks?.({
+        matching: block => logNames.has(normalizeLabelTarget(block?.name || '')),
+        maxDistance: searchRange,
+        count,
+    }) || [];
+    const candidates = positions
+        .map(position => blockPosition(position))
+        .filter(Boolean)
+        .map(coord => {
+            const lowest = descendToLowestSameLog(coord);
+            return {
+                coord: lowest,
+                leafCount: nearbyLeafCount(coord),
+                distance: distanceSquared(coord, origin),
+            };
+        })
+        .filter(candidate => candidate.leafCount > 0 || options.require_leaves === false || options.requireLeaves === false)
+        .sort((left, right) =>
+            right.leafCount - left.leafCount ||
+            left.coord.y - right.coord.y ||
+            left.distance - right.distance
+        );
+
+    return candidates[0]?.coord || null;
+}
+
+function findNearestBlockPin(bot, options = {}) {
+    const blockNames = new Set(normalizeNameList(
+        options.block_names || options.blockNames || options.block_name || options.blockName || options.blocks,
+    ));
+    if (!blockNames.size) {
+        return null;
+    }
+
+    const searchRange = Number.parseInt(options.search_range || options.searchRange || 32, 10) || 32;
+    const count = Number.parseInt(options.count || 256, 10) || 256;
+    const origin = blockPosition(bot?.entity?.position) || { x: 0, y: 0, z: 0 };
+    const positions = bot?.findBlocks?.({
+        matching: block => blockNames.has(normalizeLabelTarget(block?.name || '')),
+        maxDistance: searchRange,
+        count,
+    }) || [];
+
+    return positions
+        .map(position => blockPosition(position))
+        .filter(Boolean)
+        .sort((left, right) => distanceSquared(left, origin) - distanceSquared(right, origin))[0] || null;
+}
+
+function findVerticalLogStackPin(bot, options = {}) {
+    return analyzeVerticalLogStackPin(bot, options).pin;
+}
+
+function analyzeVerticalLogStackPin(bot, options = {}) {
+    const blockNames = new Set(normalizeNameList(
+        options.block_names ||
+        options.blockNames ||
+        options.log_blocks ||
+        options.logBlocks ||
+        options.block_name ||
+        options.blockName ||
+        options.blocks,
+    ));
+    if (!blockNames.size) {
+        return {
+            pin: null,
+            blockNames: [],
+            searchRange: 0,
+            minStackHeight: 0,
+            idealStackHeight: 0,
+            pinYOffset: 0,
+            foundCount: 0,
+            candidates: [],
+            validCandidates: [],
+            reason: 'no target block names configured',
+        };
+    }
+
+    const searchRange = Number.parseInt(options.search_range || options.searchRange || 32, 10) || 32;
+    const count = Number.parseInt(options.count || 256, 10) || 256;
+    const minStackHeight = Number.parseInt(options.min_stack_height || options.minStackHeight || 3, 10) || 3;
+    const idealStackHeight = Number.parseInt(options.ideal_stack_height || options.idealStackHeight || 4, 10) || 4;
+    const maxStackHeight = Number.parseInt(options.max_stack_height || options.maxStackHeight || 32, 10) || 32;
+    const pinYOffset = Number.parseInt(options.pin_y_offset || options.pinYOffset || 1, 10) || 1;
+    const origin = blockPosition(bot?.entity?.position) || { x: 0, y: 0, z: 0 };
+    const getBlockNameAt = (coord) => {
+        try {
+            return normalizeLabelTarget(bot?.blockAt?.(blockLookupPosition(coord))?.name || '');
+        } catch {
+            return '';
+        }
+    };
+    const isTargetLog = (coord) => blockNames.has(getBlockNameAt(coord));
+    const descendToStackBottom = (coord) => {
+        let current = coord;
+        let guard = 0;
+        while (guard < maxStackHeight) {
+            const below = offsetCoord(current, 0, -1, 0);
+            if (!isTargetLog(below)) {
+                break;
+            }
+            current = below;
+            guard += 1;
+        }
+        return current;
+    };
+    const measureStackHeight = (bottom) => {
+        let height = 0;
+        while (height < maxStackHeight && isTargetLog(offsetCoord(bottom, 0, height, 0))) {
+            height += 1;
+        }
+        return height;
+    };
+
+    const positions = bot?.findBlocks?.({
+        matching: block => blockNames.has(normalizeLabelTarget(block?.name || '')),
+        maxDistance: searchRange,
+        count,
+    }) || [];
+    const stackByBottom = new Map();
+    const seenStackBottoms = new Set();
+    const candidates = [];
+    for (const position of positions) {
+        const coord = blockPosition(position);
+        if (!coord) {
+            continue;
+        }
+        const bottom = descendToStackBottom(coord);
+        const key = coordinateKey(bottom);
+        if (!key || seenStackBottoms.has(key)) {
+            continue;
+        }
+        seenStackBottoms.add(key);
+        const height = measureStackHeight(bottom);
+        const pin = offsetCoord(bottom, 0, pinYOffset, 0);
+        const candidate = {
+            bottom,
+            pin,
+            height,
+            ideal: height >= idealStackHeight,
+            distance: distanceSquared(pin, origin),
+            valid: height >= minStackHeight && height > pinYOffset,
+            reason: height < minStackHeight
+                ? `height ${height} below required ${minStackHeight}`
+                : height <= pinYOffset
+                    ? `height ${height} does not reach pin offset ${pinYOffset}`
+                    : 'valid stack',
+        };
+        candidates.push(candidate);
+        if (!candidate.valid) {
+            continue;
+        }
+        stackByBottom.set(key, candidate);
+    }
+
+    const validCandidates = [...stackByBottom.values()]
+        .sort((left, right) =>
+            Number(right.ideal) - Number(left.ideal) ||
+            right.height - left.height ||
+            left.distance - right.distance ||
+            left.bottom.y - right.bottom.y
+        );
+    return {
+        pin: validCandidates[0]?.pin || null,
+        blockNames: [...blockNames],
+        searchRange,
+        minStackHeight,
+        idealStackHeight,
+        pinYOffset,
+        foundCount: positions.length,
+        candidates,
+        validCandidates,
+        reason: validCandidates.length
+            ? 'valid vertical stack found'
+            : positions.length
+                ? `no stack with height >=${minStackHeight} and pin offset ${pinYOffset}`
+                : `no ${[...blockNames].join(', ')} found within ${searchRange} blocks`,
+    };
+}
+
+function parseStructuredActionMemoryLine(line = '') {
+    const parts = String(line || '').trim().split(/\s+/).filter(Boolean);
+    const actionIndex = parts.indexOf('ACTION');
+    if (actionIndex < 0) {
+        return null;
+    }
+    let cursor = actionIndex + 1;
     if (parts[cursor] === 'PIN') {
         cursor += 1;
     }
@@ -409,7 +1117,31 @@ function parseStructuredActionMemoryLine(line = '') {
         }
         fields[parts[index].slice(0, eq)] = parts[index].slice(eq + 1);
     }
-    return { type, fields };
+    return {
+        type,
+        fields,
+        conditional: actionIndex > 0 && parts[0] === 'IF',
+        condition_text: actionIndex > 0 ? parts.slice(1, actionIndex).join(' ') : null,
+    };
+}
+
+function isLavaPickupTemplateAction(lines = [], index = 0) {
+    const action = parseStructuredActionMemoryLine(lines[index]);
+    if (!action || action.type !== 'use_bucket') {
+        return false;
+    }
+    if (String(action.fields.target_fluid || '').toLowerCase() === 'lava') {
+        return true;
+    }
+    const next = parseStructuredActionMemoryLine(lines[index + 1]);
+    return next?.type === 'place_fluid' && next.fields.item === 'lava_bucket';
+}
+
+function portalActionLabel(line = '', index = 0) {
+    const action = parseStructuredActionMemoryLine(line);
+    const type = action?.type ? action.type.replace(/_/g, ' ') : 'action';
+    const kind = action?.conditional ? 'condition' : 'action';
+    return `portal ${kind} ${String(index + 1).padStart(2, '0')} ${type}`;
 }
 
 function smeltOutputItem(inputItem = '') {
@@ -545,6 +1277,12 @@ export class TaskMemory {
         this.entries = [];
         this.neurons = [];
         this.memory_chunk_state = { command_counters: {} };
+        this.memory_file_mtime_ms = 0;
+        this.memory_file_reload_in_progress = false;
+        this.memory_file_watcher_started = false;
+        this.watch_external_changes = options.watchExternalChanges ?? (
+            path.resolve(this.baseDir) === path.resolve(process.cwd(), 'bots')
+        );
         this.active_task = null;
         this.embeddings_disabled = false;
         this.item_names = null;
@@ -555,6 +1293,7 @@ export class TaskMemory {
             getItemCraftingRecipes: options.getItemCraftingRecipes || getItemCraftingRecipes,
             itemRequiresCraftingTable: options.itemRequiresCraftingTable || itemRequiresCraftingTable,
             getInventoryCounts: options.getInventoryCounts || getInventoryCounts,
+            breakBlockAt: options.breakBlockAt || breakBlockAt,
         };
 
         mkdirSync(this.agentDir, { recursive: true });
@@ -568,14 +1307,15 @@ export class TaskMemory {
         if (!loaded || graphmlChanged || changed) {
             this.save();
         }
+        this.startExternalMemoryWatcher();
     }
 
     buildSeedMemory() {
         const timestamp = nowIso();
         const replay_steps = [
-            '!searchForBlock("oak_log", 511)',
-            '!collectBlocks("oak_log", 3)',
-            '!craftRecipe("oak_planks", 2)',
+            ANY_LOG_SEARCH_COMMAND,
+            `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", 3)`,
+            `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", 2)`,
             '!craftRecipe("crafting_table", 1)',
             '!craftRecipe("stick", 1)',
             '!craftRecipe("wooden_sword", 1)',
@@ -603,27 +1343,40 @@ export class TaskMemory {
         const timestamp = nowIso();
         const chain_nodes = [
             {
+                key: 'go_to_surface',
+                label: 'go to surface',
+                type: 'movement',
+                category: 'movement',
+                command: WATER_BUCKET_SURFACE_COMMAND,
+                success_condition: 'Andy reaches the highest block in a connected 3x3 clear-sky surface region before searching for lava.',
+                failure_condition: 'No reachable connected 3x3 clear-sky surface region can be reached before lava search.',
+                blue_edge_target: 'search_lava',
+                red_edge_target: 'failure',
+            },
+            {
                 key: 'search_lava',
                 label: 'search lava',
                 type: 'search',
                 category: 'search',
-                command: '!searchForBlock("lava", 511)',
+                command: `!searchForBlock("lava", ${LAVA_SEARCH_RANGE})`,
                 internal_skill: 'lava_anchor.search_lava',
-                success_condition: 'An unignored surface source lava coordinate with air above is found and stored as lava_pool_candidate.',
-                failure_condition: 'No unignored surface source lava can be found within search range.',
+                natural_language_algorithm: LAVA_SEARCH_ALGORITHM,
+                max_attempts: null,
+                success_condition: `An unignored reachable source lava coordinate with air above and a dry inspection stand is found within ${LAVA_SEARCH_RANGE} blocks and stored as lava_pool_candidate.`,
+                failure_condition: 'No unignored source lava with air above, dry stand, and reachable path can be found; retry from surface indefinitely while relocation keeps making progress.',
                 blue_edge_target: 'verify_lava_pool',
                 red_edge_target: 'move_search_again',
             },
             {
                 key: 'move_search_again',
-                label: 'move/search again',
+                label: 'move across surface/search again',
                 type: 'movement',
                 category: 'movement',
-                command: '!moveAway(100)',
+                command: LAVA_SEARCH_RETRY_COMMAND,
                 internal_skill: 'lava_anchor.move_search_again',
-                success_condition: 'Andy moves roughly 100 blocks away to search a new area.',
+                success_condition: 'Andy moves roughly 32 blocks away across the surface to search a new local lava area.',
                 failure_condition: 'Movement/search repair fails or retry limit is exceeded.',
-                blue_edge_target: 'search_lava',
+                blue_edge_target: 'go_to_surface',
                 red_edge_target: 'failure',
             },
             {
@@ -632,8 +1385,8 @@ export class TaskMemory {
                 type: 'verifier',
                 category: 'verifier',
                 internal_skill: 'lava_anchor.verify_lava_pool',
-                success_condition: 'Connected same-Y lava flood fill has at least 4 blocks and yields a valid 4-edge-lava anchor line.',
-                failure_condition: 'Connected lava pool is too small or has no valid 4-edge-lava line; scanned lava is ignored.',
+                success_condition: 'Connected same-Y lava flood fill has at least 4 blocks and yields a valid 4-edge-lava anchor line, a constructable 4-source-lava fallback strip, or a partial strip that can be completed with donor lava.',
+                failure_condition: 'Connected lava pool is too small or has no valid/constructable four-lava anchor line; scanned lava is ignored.',
                 blue_edge_target: 'go_to_nearest_safe_block',
                 red_edge_target: 'search_lava',
                 stored_outputs: ['lava_pool_candidate', 'neighbor_lava_count', 'lava_pool_blocks', 'candidate_lava_line'],
@@ -704,8 +1457,8 @@ export class TaskMemory {
                 type: 'spatial_analysis',
                 category: 'spatial-analysis',
                 internal_skill: 'lava_anchor.find_4_consecutive_edge_lava_blocks',
-                success_condition: 'Four consecutive edge lava blocks are found in a straight X/Z line.',
-                failure_condition: 'No valid 4-edge-lava line is found.',
+                success_condition: 'Four consecutive edge lava blocks are found, a four-source-lava strip is selected with support fill, or a best 3/2/1 lava run is completed with donor lava before anchor reselection.',
+                failure_condition: 'No valid or constructable four-lava line is found.',
                 blue_edge_target: 'compute_anchor_direction',
                 red_edge_target: 'search_lava',
                 stored_outputs: ['candidate_lava_line'],
@@ -761,10 +1514,10 @@ export class TaskMemory {
             {
                 key: 'store_portal_anchor_output',
                 label: 'store portal anchor output',
-                type: 'state_output',
-                category: 'state-output',
+                type: 'information-output',
+                category: 'information',
                 internal_skill: 'lava_anchor.store_portal_anchor_output',
-                success_condition: 'portal_anchor_pin and portal_anchor_rot are stored in chain context.',
+                success_condition: 'portal_anchor_pin and portal_anchor_rot are stored in chain context and emitted forward as portal placement information.',
                 failure_condition: 'pin or rot is missing.',
                 blue_edge_target: null,
                 red_edge_target: 'failure',
@@ -780,6 +1533,7 @@ export class TaskMemory {
             source_player: CURRENT_SENDER_PLACEHOLDER,
             requires: ['lava_pool'],
             subgoals: [
+                'go_to_surface',
                 'search_lava',
                 'verify_lava_pool',
                 'go_to_nearest_safe_block',
@@ -788,6 +1542,80 @@ export class TaskMemory {
             observed_steps: chain_nodes.map((node) => ({
                 command: node.command || node.internal_skill || node.label,
                 feedback: 'Curated seed node from the lava-pool anchor instruction chain.',
+                ok: true,
+            })),
+            replay_steps: chain_nodes
+                .filter(node => node.command)
+                .map(node => node.command),
+            instruction_chain_nodes: chain_nodes,
+            information_edges: [
+                {
+                    source_chain_id: FIND_PORTAL_ANCHOR_MEMORY_ID,
+                    source_node_key: 'store_portal_anchor_output',
+                    target_chain_id: PORTAL_REPLAY_MEMORY_ID,
+                    target_node_key: 'line_001',
+                    type: 'information-reference',
+                    label: 'portal anchor information',
+                    information_keys: ['portal_anchor_pin', 'portal_anchor_rot'],
+                },
+            ],
+            created_at: timestamp,
+            updated_at: timestamp,
+            replay_count: 0,
+            last_score: null,
+        };
+    }
+
+    buildFindLavaSeedMemory() {
+        const timestamp = nowIso();
+        const chain_nodes = [
+            {
+                key: 'search_lava',
+                label: 'search lava',
+                type: 'search',
+                category: 'search',
+                command: `!searchForBlock("lava", ${LAVA_SEARCH_RANGE})`,
+                internal_skill: 'lava_anchor.search_lava',
+                natural_language_algorithm: LAVA_SEARCH_ALGORITHM,
+                max_attempts: null,
+                success_condition: `An unignored reachable source lava coordinate with air above and a dry inspection stand is found within ${LAVA_SEARCH_RANGE} blocks and stored as lava_pool_candidate. This test chain stops here; it does not verify the lava pool.`,
+                failure_condition: 'No unignored source lava with air above, dry stand, and reachable path can be found; move through bounded unexplored terrain and retry indefinitely while relocation keeps making progress.',
+                blue_edge_target: null,
+                red_edge_target: 'move_search_again',
+                stored_outputs: ['lava_pool_candidate'],
+            },
+            {
+                key: 'move_search_again',
+                label: 'move across surface/search lava again',
+                type: 'movement',
+                category: 'movement',
+                command: LAVA_SEARCH_RETRY_COMMAND,
+                internal_skill: 'lava_anchor.move_search_again',
+                success_condition: 'Andy moves roughly 32 blocks using bounded novelty-driven exploration before retrying local lava search.',
+                failure_condition: 'Movement/search repair fails or retry limit is exceeded.',
+                blue_edge_target: 'search_lava',
+                red_edge_target: 'failure',
+            },
+        ];
+
+        return {
+            id: FIND_LAVA_MEMORY_ID,
+            instruction: 'FindLava',
+            goal: 'find_lava',
+            aliases: [
+                'find lava',
+                'search lava',
+                'find lava test',
+            ],
+            instruction_embedding: null,
+            source_player: CURRENT_SENDER_PLACEHOLDER,
+            requires: ['lava'],
+            subgoals: [
+                'search_lava',
+            ],
+            observed_steps: chain_nodes.map((node) => ({
+                command: node.command || node.internal_skill || node.label,
+                feedback: 'Curated seed node from the standalone lava-search exploration test chain.',
                 ok: true,
             })),
             replay_steps: chain_nodes
@@ -803,12 +1631,81 @@ export class TaskMemory {
 
     buildPortalSeedMemory() {
         const timestamp = nowIso();
-        const replay_steps = [
-            '!runChain("find portal lava anchor")',
-            '!rotatifyPortalLogFromAnchor("portal_template.txt", "tempreplay.txt")',
-            '!replayLog("tempreplay.txt")',
-            '!verifyNetherPortalNearAnchor()',
+        const chain_nodes = [
+            {
+                key: 'find_portal_lava_anchor',
+                label: 'find portal lava anchor',
+                type: 'instruction',
+                category: 'instruction',
+                command: '!runChain("find portal lava anchor")',
+                blue_edge_target: 'generate_rotated_portal_log',
+                red_edge_target: 'failure',
+            },
+            {
+                key: 'generate_rotated_portal_log',
+                label: 'generate rotated portal log',
+                type: 'system',
+                category: 'portal-replay',
+                command: `!rotatifyPortalLogFromAnchor("${PORTAL_REPLAY_TEMPLATE_FILE}", "${PORTAL_REPLAY_OUTPUT_FILE}")`,
+                blue_edge_target: 'replay_portal_actions_001_to_003',
+                red_edge_target: 'failure',
+            },
+            {
+                key: 'replay_portal_actions_001_to_003',
+                label: 'replay portal Actions 1-3',
+                type: 'system',
+                category: 'portal-replay',
+                command: `!replayLog("${PORTAL_REPLAY_OUTPUT_FILE}", "failStop=true,endLine=${PORTAL_ACTION_003_REPLAY_LINE}")`,
+                display_chain_reference: PORTAL_REPLAY_MEMORY_ID,
+                blue_edge_target: 'verify_action_003_water_flow',
+                red_edge_target: 'failure',
+            },
+            {
+                key: 'verify_action_003_water_flow',
+                label: 'verify water flowed after portal Action 3',
+                type: 'verifier',
+                category: 'portal-replay-verifier',
+                internal_skill: 'portal_replay.verify_water_flow',
+                relative_coord: PORTAL_ACTION_003_RESULT_COORD,
+                timeout_ms: PORTAL_WATER_FLOW_TIMEOUT_MS,
+                success_condition: 'Water occupies the transformed runtime result coordinate of portal Action 3.',
+                failure_condition: 'Cobblestone routes to the targeted break repair; any other state that remains after the short block-update wait routes to failure.',
+                blue_edge_target: 'replay_portal_actions_004_to_end',
+                red_edge_target: 'break_action_003_cobblestone',
+            },
+            {
+                key: 'break_action_003_cobblestone',
+                label: 'break Action 3 cobblestone',
+                type: 'system',
+                category: 'portal-replay-repair',
+                internal_skill: 'portal_replay.break_action_003_cobblestone',
+                relative_coord: PORTAL_ACTION_003_RESULT_COORD,
+                success_condition: 'Cobblestone at the transformed Action 3 coordinate is removed.',
+                failure_condition: 'The transformed coordinate is neither water nor breakable cobblestone, or cobblestone cannot be removed.',
+                blue_edge_target: 'verify_action_003_water_flow',
+                red_edge_target: 'failure',
+            },
+            {
+                key: 'replay_portal_actions_004_to_end',
+                label: 'replay portal Actions 4-end',
+                type: 'system',
+                category: 'portal-replay',
+                command: `!replayLog("${PORTAL_REPLAY_OUTPUT_FILE}", "failStop=true,startLine=${PORTAL_ACTION_004_REPLAY_LINE}")`,
+                display_chain_reference: PORTAL_REPLAY_MEMORY_ID,
+                blue_edge_target: 'verify_nether_portal',
+                red_edge_target: 'failure',
+            },
+            {
+                key: 'verify_nether_portal',
+                label: 'verify nether portal',
+                type: 'verifier',
+                category: 'verifier',
+                command: '!verifyNetherPortalNearAnchor()',
+                blue_edge_target: null,
+                red_edge_target: 'failure',
+            },
         ];
+        const replay_steps = chain_nodes.filter(node => node.command).map(node => node.command);
         return {
             id: PORTAL_SEED_MEMORY_ID,
             instruction: 'GOAL build_nether_portal_from_lava_pool',
@@ -819,7 +1716,7 @@ export class TaskMemory {
                 'water_bucket',
                 'flint_and_steel',
                 'lava_pool',
-                'portal_template.txt',
+                PORTAL_REPLAY_TEMPLATE_FILE,
             ],
             subgoals: [
                 'locate_lava_pool',
@@ -827,7 +1724,9 @@ export class TaskMemory {
                 'select_third_lava_pin',
                 'determine_pool_orientation',
                 'generate_rotated_portal_log',
-                'replay_portal_log',
+                'replay_portal_actions_001_to_003',
+                'verify_action_003_water_flow',
+                'replay_portal_actions_004_to_end',
                 'verify_nether_portal',
             ],
             observed_steps: replay_steps.map((command) => ({
@@ -836,6 +1735,99 @@ export class TaskMemory {
                 ok: true,
             })),
             replay_steps,
+            instruction_chain_nodes: chain_nodes,
+            created_at: timestamp,
+            updated_at: timestamp,
+            replay_count: 0,
+            last_score: null,
+        };
+    }
+
+    portalTemplateActionLines() {
+        const templatePaths = uniq([
+            path.join(agentLogDirectory(this.agentDir, 'functional'), PORTAL_REPLAY_TEMPLATE_FILE),
+            path.join(this.agentDir, 'logs', PORTAL_REPLAY_TEMPLATE_FILE),
+            path.resolve('bots', 'andy', 'functional logs', PORTAL_REPLAY_TEMPLATE_FILE),
+            path.resolve('bots', 'andy', 'logs', PORTAL_REPLAY_TEMPLATE_FILE),
+        ]);
+        for (const templatePath of templatePaths) {
+            if (!existsSync(templatePath)) {
+                continue;
+            }
+            try {
+                const lines = readFileSync(templatePath, 'utf8')
+                    .split(/\r?\n/)
+                    .map(line => line.trim())
+                    .filter(line => line.startsWith('ACTION ') || /^IF\s+.+\s+ACTION\s+/.test(line));
+                if (lines.length > 0) {
+                    return lines;
+                }
+            } catch {
+                // Fall back to the curated template below; the runtime replay still reads tempreplay.txt.
+            }
+        }
+        return [...PORTAL_TEMPLATE_ACTION_LINES];
+    }
+
+    buildPortalReplaySeedMemory() {
+        const timestamp = nowIso();
+        const templateLines = this.portalTemplateActionLines();
+        const chain_nodes = templateLines.map((line, index) => {
+            const parsed = parseStructuredActionMemoryLine(line);
+            const conditional = Boolean(parsed?.conditional);
+            const nextKey = index + 1 < templateLines.length
+                ? `line_${String(index + 2).padStart(3, '0')}`
+                : null;
+            return {
+                key: `line_${String(index + 1).padStart(3, '0')}`,
+                label: portalActionLabel(line, index),
+                type: conditional ? 'action-condition' : 'action',
+                category: conditional ? 'portal-replay-condition' : 'portal-replay',
+                action_lines: [line],
+                action_coordinate_mode: 'portal_template_display',
+                portal_replay_line_index: index + 1,
+                portal_replay_template_file: PORTAL_REPLAY_TEMPLATE_FILE,
+                portal_replay_output_file: PORTAL_REPLAY_OUTPUT_FILE,
+                portal_replay_source: 'display_only_template_projection',
+                visual_role: 'action-line',
+                visual_shape: conditional ? 'backward-triangle' : 'circle',
+                executable: false,
+                detail: line,
+                success_condition: conditional
+                    ? 'The IF condition is evaluated by replayLog; the ACTION executes only when the condition is met.'
+                    : 'The ACTION line is executed in sequence by the single replayLog runtime.',
+                failure_condition: 'Runtime failure is reported by the enclosing replayLog command.',
+                blue_edge_target: nextKey,
+                red_edge_target: 'failure',
+            };
+        });
+
+        return {
+            id: PORTAL_REPLAY_MEMORY_ID,
+            instruction: PORTAL_REPLAY_CHAIN_NAME,
+            goal: 'replay_portal_template_action_chain',
+            aliases: [
+                'replay portal log',
+                'portal template action chain',
+                'portal replay action chain',
+            ],
+            instruction_embedding: null,
+            source_player: CURRENT_SENDER_PLACEHOLDER,
+            requires: [
+                'portal_anchor_pin',
+                PORTAL_REPLAY_OUTPUT_FILE,
+            ],
+            subgoals: [
+                'display_conditional_portal_replay',
+            ],
+            observed_steps: chain_nodes.map((node) => ({
+                command: node.command || node.internal_skill || node.action_lines?.[0] || node.label,
+                feedback: 'Display-only node generated from the conditional portal replay template.',
+                ok: true,
+            })),
+            replay_steps: [],
+            instruction_chain_nodes: chain_nodes,
+            display_only: true,
             created_at: timestamp,
             updated_at: timestamp,
             replay_count: 0,
@@ -903,44 +1895,265 @@ export class TaskMemory {
         return chainNodes;
     }
 
+    isWaterBucketMemoryEntry(entry) {
+        return entry?.id === WATER_BUCKET_MEMORY_ID ||
+            normalizeInstructionLookup(entry?.instruction).includes('water bucket') ||
+            entry?.target_item === 'water_bucket';
+    }
+
+    placeWaterBucketSurfaceCommand(commands, { ensureRetry = true } = {}) {
+        if (!Array.isArray(commands)) {
+            return false;
+        }
+        let changed = false;
+        const bucketCommand = '!craftRecipe("bucket", 1)';
+        const legacyWaterSearchCommand = '!searchForBlock("water", 511)';
+        const waterSearchCommand = `!searchForBlock("water", ${WATER_SEARCH_RANGE})`;
+        const legacyIndex = commands.indexOf(legacyWaterSearchCommand);
+        if (legacyIndex >= 0 && !commands.includes(waterSearchCommand)) {
+            commands[legacyIndex] = waterSearchCommand;
+            changed = true;
+        }
+        let bucketIndex = commands.indexOf(bucketCommand);
+        let waterSearchIndex = commands.indexOf(waterSearchCommand);
+        if (bucketIndex < 0 || waterSearchIndex < 0 || bucketIndex > waterSearchIndex) {
+            return changed;
+        }
+
+        let currentIndex = commands.indexOf(WATER_BUCKET_SURFACE_COMMAND);
+        bucketIndex = commands.indexOf(bucketCommand);
+        waterSearchIndex = commands.indexOf(waterSearchCommand);
+        let surfaceAlreadyPlaced = currentIndex > bucketIndex && currentIndex < waterSearchIndex;
+        if (currentIndex >= 0 && !surfaceAlreadyPlaced) {
+            commands.splice(currentIndex, 1);
+            changed = true;
+            currentIndex = -1;
+            bucketIndex = commands.indexOf(bucketCommand);
+            waterSearchIndex = commands.indexOf(waterSearchCommand);
+            surfaceAlreadyPlaced = false;
+        }
+
+        bucketIndex = commands.indexOf(bucketCommand);
+        waterSearchIndex = commands.indexOf(waterSearchCommand);
+        if (bucketIndex < 0 || waterSearchIndex < 0 || bucketIndex > waterSearchIndex) {
+            return changed;
+        }
+        if (!surfaceAlreadyPlaced) {
+            commands.splice(waterSearchIndex, 0, WATER_BUCKET_SURFACE_COMMAND);
+            changed = true;
+            waterSearchIndex += 1;
+        }
+        if (ensureRetry) {
+            let retryIndex = commands.indexOf(WATER_SEARCH_RETRY_COMMAND);
+            if (retryIndex >= 0 && retryIndex !== waterSearchIndex + 1) {
+                commands.splice(retryIndex, 1);
+                changed = true;
+                if (retryIndex < waterSearchIndex) {
+                    waterSearchIndex -= 1;
+                }
+                retryIndex = -1;
+            }
+            if (retryIndex < 0) {
+                commands.splice(waterSearchIndex + 1, 0, WATER_SEARCH_RETRY_COMMAND);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    ensureWaterBucketObservedSurfaceStep(entry) {
+        if (!Array.isArray(entry?.observed_steps)) {
+            return false;
+        }
+        const observedCommands = entry.observed_steps.map(step => step?.command);
+        if (!this.placeWaterBucketSurfaceCommand(observedCommands, { ensureRetry: false })) {
+            return false;
+        }
+
+        const surfaceStep = {
+            command: WATER_BUCKET_SURFACE_COMMAND,
+            feedback: 'Curated water-bucket task memory step; move to surface before searching for water with a dry bucket stand.',
+            ok: true,
+        };
+        const existingIndex = entry.observed_steps.findIndex(step => step?.command === WATER_BUCKET_SURFACE_COMMAND);
+        if (existingIndex >= 0) {
+            entry.observed_steps.splice(existingIndex, 1);
+        }
+        const waterSearchIndex = entry.observed_steps.findIndex(step => {
+            const command = step?.command;
+            if (command === '!searchForBlock("water", 511)') {
+                step.command = `!searchForBlock("water", ${WATER_SEARCH_RANGE})`;
+            }
+            return step?.command === `!searchForBlock("water", ${WATER_SEARCH_RANGE})`;
+        });
+        const insertAt = waterSearchIndex >= 0 ? waterSearchIndex : entry.observed_steps.length;
+        entry.observed_steps.splice(insertAt, 0, surfaceStep);
+        return true;
+    }
+
+    waterBucketSpecKey(command = '', index = 0) {
+        if (command === WATER_BUCKET_SURFACE_COMMAND) return 'go_to_surface';
+        if (command === WATER_SEARCH_RETRY_COMMAND) return 'move_search_water_again';
+        if (command === `!searchForBlock("water", ${WATER_SEARCH_RANGE})`) return 'search_surface_water';
+        if (command === '!useOn("bucket", "water")') return 'use_on_bucket_water';
+        const unit = commandToMemoryUnit(command);
+        return safeChainNodeKey(unit.label || `step_${index + 1}`);
+    }
+
+    buildWaterBucketStructuredSpecs(entry) {
+        const replaySteps = Array.isArray(entry.replay_steps) ? entry.replay_steps : [];
+        if (!replaySteps.includes(WATER_BUCKET_SURFACE_COMMAND)) {
+            return [];
+        }
+        const happyPathCommands = replaySteps.filter(command => command !== WATER_SEARCH_RETRY_COMMAND);
+        const specs = happyPathCommands.map((command, index) => {
+            const spec = this.replayStepToStructuredSpec(command, index, happyPathCommands);
+            spec.key = this.waterBucketSpecKey(command, index);
+            spec.memory_signal = {
+                ...(spec.memory_signal || {}),
+                graph_canonicalize: true,
+            };
+            return spec;
+        });
+
+        for (let index = 0; index < specs.length; index += 1) {
+            specs[index].blue_edge_target = specs[index + 1]?.key || null;
+            specs[index].red_edge_target = 'failure';
+        }
+
+        const searchIndex = specs.findIndex(spec => spec.command === `!searchForBlock("water", ${WATER_SEARCH_RANGE})`);
+        if (searchIndex >= 0) {
+            const searchSpec = specs[searchIndex];
+            const retrySpec = this.replayStepToStructuredSpec(WATER_SEARCH_RETRY_COMMAND, searchIndex + 1, happyPathCommands);
+            retrySpec.key = 'move_search_water_again';
+            retrySpec.label = 'move across surface/search water again';
+            retrySpec.type = 'movement';
+            retrySpec.category = 'movement';
+            retrySpec.success_condition = 'Andy moves 32 blocks using bounded novelty-driven exploration before returning to surface and retrying water search.';
+            retrySpec.failure_condition = 'Movement/search repair fails or retry limit is exceeded.';
+            retrySpec.blue_edge_target = 'go_to_surface';
+            retrySpec.red_edge_target = 'failure';
+            retrySpec.memory_signal = {
+                ...(retrySpec.memory_signal || {}),
+                graph_canonicalize: true,
+            };
+            searchSpec.label = 'search water';
+            searchSpec.type = 'search';
+            searchSpec.category = 'search';
+            searchSpec.detail = 'Find source water that can be collected from an existing dry stand without swimming or being submerged.';
+            searchSpec.natural_language_algorithm = WATER_SEARCH_ALGORITHM;
+            searchSpec.max_attempts = WATER_SEARCH_MAX_ATTEMPTS;
+            searchSpec.success_condition = 'A source-water block with reachable dry bucket stand, visibility/click reach, and a dry path is selected.';
+            searchSpec.failure_condition = `No source-water block can be collected from an existing dry reachable stand within ${WATER_SEARCH_RANGE} blocks; retry from surface until waterSearchAttempts reaches ${WATER_SEARCH_MAX_ATTEMPTS}.`;
+            searchSpec.red_edge_target = retrySpec.key;
+            specs.splice(searchIndex + 1, 0, retrySpec);
+        }
+        return specs;
+    }
+
+    ensureWaterBucketStructuredSurfaceStep(entry) {
+        const specs = this.buildWaterBucketStructuredSpecs(entry);
+        if (!specs.length) {
+            return false;
+        }
+        const existingCommands = entry.instruction_chain_nodes
+            && Array.isArray(entry.instruction_chain_nodes)
+            ? entry.instruction_chain_nodes
+            .map(spec => this.sleepSpecCommand(spec))
+            .filter(Boolean)
+            : [];
+        if (
+            existingCommands.length === specs.length &&
+            existingCommands.every((command, index) => command === this.sleepSpecCommand(specs[index])) &&
+            JSON.stringify(entry.instruction_chain_nodes) === JSON.stringify(specs)
+        ) {
+            return false;
+        }
+        entry.instruction_chain_nodes = specs;
+        entry.sleep_structured = true;
+        return true;
+    }
+
+    ensureWaterBucketSurfaceStep() {
+        let changed = false;
+        for (const entry of this.entries) {
+            if (!this.isWaterBucketMemoryEntry(entry)) {
+                continue;
+            }
+            let entryChanged = false;
+            if (this.placeWaterBucketSurfaceCommand(entry.replay_steps)) {
+                entryChanged = true;
+            }
+            if (this.ensureWaterBucketObservedSurfaceStep(entry)) {
+                entryChanged = true;
+            }
+            if (this.ensureWaterBucketStructuredSurfaceStep(entry)) {
+                entryChanged = true;
+            }
+            if (entryChanged) {
+                entry.updated_at = nowIso();
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     buildCraftingTableSeedMemory() {
         const timestamp = nowIso();
         const chain_nodes = [
             {
-                key: 'collect_oak_log',
-                label: 'collect oak log x1',
-                type: 'collect',
+                key: 'search_any_log',
+                label: 'search any usable log',
+                type: 'search',
+                category: 'search',
+                command: ANY_LOG_SEARCH_COMMAND,
+                success_condition: 'Resolve any_log through minecraft:logs, bind selected_log_type and selected_plank_type, and navigate near the selected log cluster.',
+                failure_condition: `No usable log from minecraft:logs can be found within ${ANY_LOG_SEARCH_RANGE} blocks.`,
+                blue_edge_target: 'collect_logs',
+                red_edge_target: 'failure',
+                stored_outputs: ['selected_log_type', 'selected_plank_type', 'selected_log_coord', 'selected_cluster_id'],
+            },
+            {
+                key: 'collect_logs',
+                label: 'collect logs x1',
+                type: 'upstream-bound-command',
                 category: 'collect',
-                command: '!collectBlocks("oak_log", 1)',
-                block_to_break: 'oak_log',
-                verify_item: 'oak_log',
-                output_item: 'oak_log',
+                command: `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", 1)`,
+                command_template: `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", 1)`,
+                binding_key: 'selected_log_type',
+                block_to_break: 'log',
+                verify_item: 'log',
+                output_item: 'log',
+                output_family: 'logs',
                 target_item: 'log',
                 target_count: 1,
                 required_quantity: 1,
                 signal_mode_supported: ['P', 'S'],
-                success_condition: 'inventory oak_log gained >= 1 or inventory has a usable log',
-                failure_condition: 'oak_log collection cannot verify a usable log after attempts/repairs.',
-                blue_edge_target: 'craft_oak_planks',
-                red_edge_target: 'failure',
-                stored_outputs: ['oak_log'],
+                success_condition: 'inventory logs gained >= 1 or inventory has a usable log family member',
+                failure_condition: 'selected_log_type is missing/stale or log collection cannot verify a usable log after attempts/repairs.',
+                blue_edge_target: 'craft_planks',
+                red_edge_target: 'search_any_log',
+                stored_outputs: ['log'],
             },
             {
-                key: 'craft_oak_planks',
-                label: 'craft oak planks x4',
-                type: 'craft',
+                key: 'craft_planks',
+                label: 'craft planks x4',
+                type: 'upstream-bound-command',
                 category: 'craft',
-                command: '!craftRecipe("oak_planks", 4)',
-                output_item: 'oak_planks',
+                command: `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", 4)`,
+                command_template: `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", 4)`,
+                binding_key: 'selected_plank_type',
+                output_item: 'planks',
+                output_family: 'planks',
                 target_item: 'planks',
                 target_count: 4,
                 required_quantity: 4,
                 signal_mode_supported: ['P', 'S'],
-                success_condition: 'inventory oak_planks >= 4 or inventory increased by 4; any compatible planks satisfy the generic plank requirement.',
-                failure_condition: 'oak_planks target is not verified after crafting or repair attempts fail.',
+                success_condition: 'inventory planks >= 4 or plank-family inventory increased by 4.',
+                failure_condition: 'selected_plank_type is missing or plank-family target is not verified after crafting/repair attempts.',
                 blue_edge_target: 'craft_crafting_table',
-                red_edge_target: 'failure',
-                stored_outputs: ['oak_planks'],
+                red_edge_target: 'search_any_log',
+                stored_outputs: ['planks'],
             },
             {
                 key: 'craft_crafting_table',
@@ -972,8 +2185,9 @@ export class TaskMemory {
             source_player: CURRENT_SENDER_PLACEHOLDER,
             requires: ['log', 'planks'],
             subgoals: [
-                'collect_oak_log',
-                'craft_oak_planks',
+                'search_any_log',
+                'collect_logs',
+                'craft_planks',
                 'craft_crafting_table',
             ],
             observed_steps: chain_nodes.map((node) => ({
@@ -996,17 +2210,28 @@ export class TaskMemory {
         const craftNode = (key, label, item, count, next) => ({
             key,
             label,
-            type: 'craft',
+            type: item === 'planks' ? 'upstream-bound-command' : 'craft',
             category: 'craft',
-            command: `!craftRecipe("${item}", ${count})`,
+            command: item === 'planks'
+                ? `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", ${count})`
+                : `!craftRecipe("${item}", ${count})`,
+            command_template: item === 'planks'
+                ? `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", ${count})`
+                : null,
+            binding_key: item === 'planks' ? 'selected_plank_type' : null,
             output_item: item,
+            output_family: item === 'planks' ? 'planks' : null,
             target_item: item,
             required_quantity: count,
             signal_mode_supported: ['P', 'S'],
-            success_condition: `inventory ${item} increased by ${count} or contains at least ${count}`,
-            failure_condition: `inventory ${item} target is not verified after crafting or repair attempts fail.`,
+            success_condition: item === 'planks'
+                ? `inventory planks increased by ${count} or contains at least ${count}`
+                : `inventory ${item} increased by ${count} or contains at least ${count}`,
+            failure_condition: item === 'planks'
+                ? 'selected_plank_type is missing or plank-family target is not verified after crafting or repair attempts fail.'
+                : `inventory ${item} target is not verified after crafting or repair attempts fail.`,
             blue_edge_target: next,
-            red_edge_target: 'failure',
+            red_edge_target: item === 'planks' ? 'search_any_log' : 'failure',
             stored_outputs: [item],
         });
         const searchNode = (key, label, block, next) => ({
@@ -1014,32 +2239,48 @@ export class TaskMemory {
             label,
             type: 'search',
             category: 'search',
-            command: `!searchForBlock("${block}", 511)`,
-            success_condition: `A usable ${block} source block is found.`,
-            failure_condition: `No reachable ${block} source is found.`,
+            command: block === 'any_log' ? ANY_LOG_SEARCH_COMMAND : `!searchForBlock("${block}", 511)`,
+            success_condition: block === 'any_log'
+                ? 'Resolve any_log through minecraft:logs, bind selected_log_type and selected_plank_type, and navigate near the selected log cluster.'
+                : `A usable ${block} source block is found.`,
+            failure_condition: block === 'any_log'
+                ? `No usable log from minecraft:logs can be found within ${ANY_LOG_SEARCH_RANGE} blocks.`
+                : `No reachable ${block} source is found.`,
             blue_edge_target: next,
             red_edge_target: 'failure',
+            stored_outputs: block === 'any_log' ? ['selected_log_type', 'selected_plank_type', 'selected_log_coord', 'selected_cluster_id'] : [],
         });
         const collectNode = (key, label, block, count, next) => ({
             key,
             label,
-            type: 'collect',
+            type: block === 'log' ? 'upstream-bound-command' : 'collect',
             category: 'collect',
-            command: `!collectBlocks("${block}", ${count})`,
+            command: block === 'log'
+                ? `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", ${count})`
+                : `!collectBlocks("${block}", ${count})`,
+            command_template: block === 'log'
+                ? `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", ${count})`
+                : null,
+            binding_key: block === 'log' ? 'selected_log_type' : null,
             block_to_break: block,
             verify_item: block === 'stone' ? 'cobblestone' : block,
+            output_family: block === 'log' ? 'logs' : null,
             target_count: count,
             required_quantity: count,
             signal_mode_supported: ['P', 'S'],
-            success_condition: `inventory ${block === 'stone' ? 'cobblestone' : block} gained >= ${count}`,
-            failure_condition: 'collect macro cannot verify required inventory gain after attempts/repairs.',
+            success_condition: block === 'log'
+                ? `inventory logs gained >= ${count}`
+                : `inventory ${block === 'stone' ? 'cobblestone' : block} gained >= ${count}`,
+            failure_condition: block === 'log'
+                ? 'selected_log_type is missing/stale or log collection cannot verify required family inventory gain.'
+                : 'collect macro cannot verify required inventory gain after attempts/repairs.',
             blue_edge_target: next,
-            red_edge_target: 'failure',
+            red_edge_target: block === 'log' ? 'search_any_log' : 'failure',
         });
         const chain_nodes = [
-            searchNode('search_acacia_log', 'search acacia log', 'acacia_log', 'collect_acacia_log'),
-            collectNode('collect_acacia_log', 'collect acacia log x3', 'acacia_log', 3, 'craft_acacia_planks'),
-            craftNode('craft_acacia_planks', 'craft acacia planks x3', 'acacia_planks', 3, 'craft_crafting_table'),
+            searchNode('search_any_log', 'search any usable log', 'any_log', 'collect_logs'),
+            collectNode('collect_logs', 'collect logs x3', 'log', 3, 'craft_planks'),
+            craftNode('craft_planks', 'craft planks x3', 'planks', 3, 'craft_crafting_table'),
             craftNode('craft_crafting_table', 'craft crafting table x1', 'crafting_table', 1, 'craft_stick'),
             craftNode('craft_stick', 'craft stick x1', 'stick', 1, 'craft_wooden_pickaxe'),
             craftNode('craft_wooden_pickaxe', 'craft wooden pickaxe x1', 'wooden_pickaxe', 1, 'search_stone'),
@@ -1088,17 +2329,28 @@ export class TaskMemory {
         const craftNode = (key, label, item, count, next) => ({
             key,
             label,
-            type: 'craft',
+            type: item === 'planks' ? 'upstream-bound-command' : 'craft',
             category: 'craft',
-            command: `!craftRecipe("${item}", ${count})`,
+            command: item === 'planks'
+                ? `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", ${count})`
+                : `!craftRecipe("${item}", ${count})`,
+            command_template: item === 'planks'
+                ? `!craftRecipe("${SELECTED_PLANK_TYPE_PLACEHOLDER}", ${count})`
+                : null,
+            binding_key: item === 'planks' ? 'selected_plank_type' : null,
             output_item: item,
+            output_family: item === 'planks' ? 'planks' : null,
             target_item: item,
             required_quantity: count,
             signal_mode_supported: ['P', 'S'],
-            success_condition: `inventory ${item} increased by ${count} or contains at least ${count}`,
-            failure_condition: `inventory ${item} target is not verified after crafting or repair attempts fail.`,
+            success_condition: item === 'planks'
+                ? `inventory planks increased by ${count} or contains at least ${count}`
+                : `inventory ${item} increased by ${count} or contains at least ${count}`,
+            failure_condition: item === 'planks'
+                ? 'selected_plank_type is missing or plank-family target is not verified after crafting or repair attempts fail.'
+                : `inventory ${item} target is not verified after crafting or repair attempts fail.`,
             blue_edge_target: next,
-            red_edge_target: 'failure',
+            red_edge_target: item === 'planks' ? 'search_any_log' : 'failure',
             stored_outputs: [item],
         });
         const searchNode = (key, label, block, next) => ({
@@ -1106,32 +2358,48 @@ export class TaskMemory {
             label,
             type: 'search',
             category: 'search',
-            command: `!searchForBlock("${block}", 511)`,
-            success_condition: `A usable ${block} source block is found.`,
-            failure_condition: `No reachable ${block} source is found.`,
+            command: block === 'any_log' ? ANY_LOG_SEARCH_COMMAND : `!searchForBlock("${block}", 511)`,
+            success_condition: block === 'any_log'
+                ? 'Resolve any_log through minecraft:logs, bind selected_log_type and selected_plank_type, and navigate near the selected log cluster.'
+                : `A usable ${block} source block is found.`,
+            failure_condition: block === 'any_log'
+                ? `No usable log from minecraft:logs can be found within ${ANY_LOG_SEARCH_RANGE} blocks.`
+                : `No reachable ${block} source is found.`,
             blue_edge_target: next,
             red_edge_target: 'failure',
+            stored_outputs: block === 'any_log' ? ['selected_log_type', 'selected_plank_type', 'selected_log_coord', 'selected_cluster_id'] : [],
         });
         const collectNode = (key, label, block, count, next) => ({
             key,
             label,
-            type: 'collect',
+            type: block === 'log' ? 'upstream-bound-command' : 'collect',
             category: 'collect',
-            command: `!collectBlocks("${block}", ${count})`,
+            command: block === 'log'
+                ? `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", ${count})`
+                : `!collectBlocks("${block}", ${count})`,
+            command_template: block === 'log'
+                ? `!collectBlocks("${SELECTED_LOG_TYPE_PLACEHOLDER}", ${count})`
+                : null,
+            binding_key: block === 'log' ? 'selected_log_type' : null,
             block_to_break: block,
             verify_item: block === 'stone' ? 'cobblestone' : block === 'iron_ore' ? 'raw_iron' : block,
+            output_family: block === 'log' ? 'logs' : null,
             target_count: count,
             required_quantity: count,
             signal_mode_supported: ['P', 'S'],
-            success_condition: `inventory ${block === 'stone' ? 'cobblestone' : block === 'iron_ore' ? 'raw_iron' : block} gained >= ${count}`,
-            failure_condition: 'collect macro cannot verify required inventory gain after attempts/repairs.',
+            success_condition: block === 'log'
+                ? `inventory logs gained >= ${count}`
+                : `inventory ${block === 'stone' ? 'cobblestone' : block === 'iron_ore' ? 'raw_iron' : block} gained >= ${count}`,
+            failure_condition: block === 'log'
+                ? 'selected_log_type is missing/stale or log collection cannot verify required family inventory gain.'
+                : 'collect macro cannot verify required inventory gain after attempts/repairs.',
             blue_edge_target: next,
-            red_edge_target: 'failure',
+            red_edge_target: block === 'log' ? 'search_any_log' : 'failure',
         });
         const chain_nodes = [
-            searchNode('search_acacia_log', 'search acacia log', 'acacia_log', 'collect_acacia_log'),
-            collectNode('collect_acacia_log', 'collect acacia log x5', 'acacia_log', 5, 'craft_acacia_planks'),
-            craftNode('craft_acacia_planks', 'craft acacia planks x3', 'acacia_planks', 3, 'craft_crafting_table'),
+            searchNode('search_any_log', 'search any usable log', 'any_log', 'collect_logs'),
+            collectNode('collect_logs', 'collect logs x5', 'log', 5, 'craft_planks'),
+            craftNode('craft_planks', 'craft planks x3', 'planks', 3, 'craft_crafting_table'),
             craftNode('craft_crafting_table', 'craft crafting table x1', 'crafting_table', 1, 'craft_stick'),
             craftNode('craft_stick', 'craft stick x1', 'stick', 1, 'craft_wooden_pickaxe'),
             craftNode('craft_wooden_pickaxe', 'craft wooden pickaxe x1', 'wooden_pickaxe', 1, 'search_stone'),
@@ -1157,7 +2425,28 @@ export class TaskMemory {
                 red_edge_target: 'failure',
                 stored_outputs: ['iron_ingot'],
             },
-            searchNode('search_gravel', 'search gravel', 'gravel', 'collect_gravel_once'),
+            {
+                ...searchNode('search_gravel', 'search gravel', 'gravel', 'collect_gravel_once'),
+                command: `!searchForBlock("gravel", ${GRAVEL_SEARCH_RANGE})`,
+                internal_skill: 'flint_loop.search_gravel',
+                natural_language_algorithm: GRAVEL_SEARCH_ALGORITHM,
+                max_attempts: GRAVEL_SEARCH_MAX_ATTEMPTS,
+                success_condition: `A reachable exposed gravel cluster is found within ${GRAVEL_SEARCH_RANGE} blocks with a safe dry mining spot and path.`,
+                failure_condition: `No loaded gravel candidate has an accessible face, safe dry stand, line of sight, and reachable path; retry from surface until gravelSearchAttempts reaches ${GRAVEL_SEARCH_MAX_ATTEMPTS}.`,
+                red_edge_target: 'move_search_gravel_again',
+                stored_outputs: ['gravelSearchAttempts'],
+            },
+            {
+                key: 'move_search_gravel_again',
+                label: 'move/search gravel again',
+                type: 'movement',
+                category: 'movement',
+                command: GRAVEL_SEARCH_RETRY_COMMAND,
+                success_condition: 'Andy moves 24 blocks across the surface before retrying gravel candidate evaluation.',
+                failure_condition: 'Movement/search repair fails or retry limit is exceeded.',
+                blue_edge_target: 'go_to_surface_for_gravel',
+                red_edge_target: 'failure',
+            },
             {
                 key: 'collect_gravel_once',
                 label: 'collect gravel x1',
@@ -1209,10 +2498,27 @@ export class TaskMemory {
             signal_mode_supported: ['P', 'S'],
             success_condition: 'inventory contains stone_shovel; if missing, the craft a stone shovel chain succeeds and inventory is re-verified.',
             failure_condition: 'stone_shovel is still missing after the craft a stone shovel chain, or no shovel chain can execute.',
-            blue_edge_target: 'search_gravel',
+            blue_edge_target: 'go_to_surface_for_gravel',
             red_edge_target: 'failure',
             stored_outputs: ['stone_shovel'],
         });
+        this.insertNodeBefore(chain_nodes, 'search_gravel', {
+            key: 'go_to_surface_for_gravel',
+            label: 'go to surface for gravel',
+            type: 'movement',
+            category: 'movement',
+            command: '!goToSurface()',
+            signal_mode_supported: ['P', 'S'],
+            success_condition: 'Andy reaches a connected 3x3 clear-sky surface region before searching for gravel.',
+            failure_condition: 'No reachable connected 3x3 clear-sky surface region can be reached before gravel search.',
+            blue_edge_target: 'search_gravel',
+            red_edge_target: 'failure',
+        });
+        const gravelRetryNode = chain_nodes.find(node => node.key === 'move_search_gravel_again');
+        if (gravelRetryNode) {
+            gravelRetryNode.blue_edge_target = 'go_to_surface_for_gravel';
+            gravelRetryNode.success_edge_target = 'go_to_surface_for_gravel';
+        }
         const replay_steps = chain_nodes
             .filter(node => node.command)
             .map(node => node.command);
@@ -1357,10 +2663,21 @@ export class TaskMemory {
 
     mergeSeedMemory() {
         let changed = false;
+        const comparableSeedEntry = (entry) => {
+            const comparable = { ...entry };
+            delete comparable.created_at;
+            delete comparable.updated_at;
+            delete comparable.instruction_embedding;
+            delete comparable.replay_count;
+            delete comparable.last_score;
+            return comparable;
+        };
         for (const seed of [
             this.buildSeedMemory(),
             this.buildFindPortalAnchorSeedMemory(),
+            this.buildFindLavaSeedMemory(),
             this.buildPortalSeedMemory(),
+            this.buildPortalReplaySeedMemory(),
             this.buildCraftingTableSeedMemory(),
             this.buildStoneShovelSeedMemory(),
             this.buildFlintAndSteelSeedMemory(),
@@ -1377,7 +2694,7 @@ export class TaskMemory {
             if (existing.sleep_structured || existing.sleep_chunkized) {
                 continue;
             }
-            this.entries[existingIndex] = {
+            const nextEntry = {
                 ...seed,
                 instruction_embedding: existing.instruction === seed.instruction
                     ? existing.instruction_embedding ?? seed.instruction_embedding
@@ -1387,7 +2704,9 @@ export class TaskMemory {
                 created_at: existing.created_at || seed.created_at,
                 memory_chunk_state: existing.memory_chunk_state || seed.memory_chunk_state,
             };
-            changed = changed || JSON.stringify(existing.replay_steps) !== JSON.stringify(seed.replay_steps);
+            changed = changed ||
+                JSON.stringify(comparableSeedEntry(existing)) !== JSON.stringify(comparableSeedEntry(nextEntry));
+            this.entries[existingIndex] = nextEntry;
         }
         return changed;
     }
@@ -1414,6 +2733,9 @@ export class TaskMemory {
         }
 
         for (const chainId of chainIds) {
+            if (isSyntheticLatestSessionChainId(chainId)) {
+                continue;
+            }
             const existingIndex = this.entries.findIndex(entry => entry?.id === chainId);
             if (existingIndex >= 0 && !this.entries[existingIndex]?.graphml_imported) {
                 continue;
@@ -1460,6 +2782,9 @@ export class TaskMemory {
     }
 
     buildRuntimeEntryFromGraphML(graph, chainId) {
+        if (isSyntheticLatestSessionChainId(chainId)) {
+            return null;
+        }
         const instructionNodeId = `agent:${this.agent.name}:instruction:${chainId}`;
         const instructionNode = graph.nodes.get(instructionNodeId);
         if (!instructionNode || instructionNode.type !== 'instruction') {
@@ -1544,10 +2869,18 @@ export class TaskMemory {
             return {
                 key,
                 label: node.label || key,
+                name: node.name || node.label || key,
                 type: node.type || node.category || 'skill',
                 category: node.category || node.type || 'skill',
                 command: isCommand ? rawCommand : undefined,
-                internal_skill: rawCommand && !isCommand ? rawCommand : undefined,
+                internal_skill: node.internalSkill || (rawCommand && !isCommand ? rawCommand : undefined),
+                action_lines: node.actionLines || [],
+                action_coordinate_mode: node.actionCoordinateMode || undefined,
+                pin_source: node.pinSource || undefined,
+                pin_output: node.pinOutput || undefined,
+                pin_finder: node.pinFinder || undefined,
+                natural_language_algorithm: node.naturalLanguageAlgorithm || undefined,
+                semantic_text: node.semanticText || undefined,
                 executable: node.executable || Boolean(rawCommand),
                 success_condition: node.detail || 'GraphML runtime node completed.',
                 failure_condition: 'GraphML runtime node failed or did not satisfy its success condition.',
@@ -1620,9 +2953,30 @@ export class TaskMemory {
             changed = true;
         }
 
+        const filteredEntries = this.entries.filter((entry) => !isSyntheticLatestSessionEntry(entry));
+        if (filteredEntries.length !== this.entries.length) {
+            this.entries = filteredEntries;
+            changed = true;
+        }
+
+        if (this.ensureWaterBucketSurfaceStep()) {
+            changed = true;
+        }
+
         if (this.mergeSeedMemory()) {
             changed = true;
         }
+        for (const entry of this.entries) {
+            const explicitOrigin = String(entry?.origin || '').trim().toLowerCase();
+            const origin = ['human', 'codex'].includes(explicitOrigin)
+                ? explicitOrigin
+                : (entry?.chain_type === 'hippocampal_proposal' || entry?.hippocampal_proposal ? 'codex' : 'human');
+            if (entry.origin !== origin) {
+                entry.origin = origin;
+                changed = true;
+            }
+        }
+        this.memory_file_mtime_ms = this.getMemoryFileMtime();
         return !changed;
     }
 
@@ -1638,11 +2992,52 @@ export class TaskMemory {
             },
         };
         writeFileSync(this.memory_fp, JSON.stringify(data, null, 2), 'utf8');
+        this.memory_file_mtime_ms = this.getMemoryFileMtime();
         try {
             refreshStaticMemoryGraphAsset();
         } catch (snapshotError) {
             console.warn('Failed to refresh static memory graph asset:', snapshotError.message);
         }
+    }
+
+    getMemoryFileMtime() {
+        try {
+            return statSync(this.memory_fp).mtimeMs;
+        } catch {
+            return 0;
+        }
+    }
+
+    reloadExternalMemoryIfChanged() {
+        if (this.memory_file_reload_in_progress) {
+            return false;
+        }
+
+        const current_mtime = this.getMemoryFileMtime();
+        if (!current_mtime || current_mtime <= this.memory_file_mtime_ms) {
+            return false;
+        }
+
+        this.memory_file_reload_in_progress = true;
+        try {
+            this.load();
+            this.rebuildNeurons();
+            console.log(`[TaskMemory] Reloaded external memory update from ${this.memory_fp}`);
+            return true;
+        } finally {
+            this.memory_file_reload_in_progress = false;
+        }
+    }
+
+    startExternalMemoryWatcher() {
+        if (!this.watch_external_changes || this.memory_file_watcher_started) {
+            return;
+        }
+
+        this.memory_file_watcher_started = true;
+        watchFile(this.memory_fp, { interval: 500, persistent: false }, () => {
+            this.reloadExternalMemoryIfChanged();
+        });
     }
 
     startTask(source_player, instruction) {
@@ -1712,6 +3107,10 @@ export class TaskMemory {
             'pathfinding stopped',
             'no chain matched',
             '[run_chain] aborted',
+            '[replay_abort]',
+            'replayaborterror',
+            'replay aborted',
+            'trusted code execution failed',
         ];
         if (hard_failures.some(pattern => normalized.includes(pattern))) {
             return false;
@@ -1903,7 +3302,12 @@ export class TaskMemory {
         }
 
         try {
-            return await embedding_model.embed(text);
+            const timeout_ms = taskMemoryEmbeddingTimeoutMs();
+            return await withTaskMemoryTimeout(
+                embedding_model.embed(text),
+                timeout_ms,
+                `Task memory embedding timed out after ${timeout_ms}ms`,
+            );
         } catch (error) {
             console.warn('Task memory embedding failed, falling back to word overlap:', error.message);
             this.embeddings_disabled = true;
@@ -2025,7 +3429,10 @@ export class TaskMemory {
 
     buildEntryConnections(entry) {
         const connections = new Set();
-        const target_item = this.extractTargetItem(entry.instruction, entry.replay_steps);
+        const explicitTarget = normalizeLabelTarget(entry?.target_item || '');
+        const target_item = explicitTarget && !explicitTarget.includes('{{')
+            ? explicitTarget
+            : this.extractTargetItem(entry.instruction, entry.replay_steps);
         const item_family = this.getItemFamily(target_item);
         const material_tag = this.getMaterialTag(target_item);
         const replay_steps = entry.replay_steps || [];
@@ -2148,6 +3555,15 @@ export class TaskMemory {
             }
         }
 
+        for (const concept_id of BASE_CONCEPT_WEB_IDS) {
+            if (!neuron_map[concept_id]) {
+                neuron_map[concept_id] = {
+                    ...this.createNeuron(concept_id),
+                    connections: new Set(),
+                };
+            }
+        }
+
         this.neurons = Object.values(neuron_map)
             .map(neuron => ({
                 ...neuron,
@@ -2213,7 +3629,7 @@ export class TaskMemory {
             type: 'failure',
             category: 'failure',
             raw_command: null,
-            detail: 'Default failure node. Outputs failed in chat/log.',
+            detail: 'Default failure node. Decodes known failure reasons, runs deterministic repair chains, and returns S-signal to the failed source node when repair succeeds.',
             incoming_edges: uniq(incoming_ids),
             outgoing_edges: [],
             success_edges: [],
@@ -2232,8 +3648,8 @@ export class TaskMemory {
             shared: false,
             shared_with: [],
             chain_id: entry.id,
-            success_condition: 'The failure node outputs failed.',
-            failure_condition: 'n/a',
+            success_condition: 'Known failure reason is repaired and the source node is retried by S-signal.',
+            failure_condition: 'Unknown reason, repair failure, or more than 3 signals from the same source routes to final failure.',
             stored_outputs: [],
         };
     }
@@ -2309,8 +3725,38 @@ export class TaskMemory {
             }
 
             const command = spec.command || null;
+            const type = spec.type || spec.category || 'skill';
+            const actionLines = nodeActionLines(spec);
+            const isActionNode = isActionNodeType({ ...spec, type });
+            const isPinFinderNode = isPinFinderNodeType({ ...spec, type });
+            const isSemanticNode = isSemanticNodeType({ ...spec, type });
             const payload = command
                 ? this.buildExecutablePayloadFromCommand(command, spec.label)
+                : isActionNode
+                    ? {
+                        executable: spec.executable !== false && actionLines.length > 0,
+                        executable_commands: [],
+                        skills: spec.executable === false ? [] : [{ command: 'action_node.replay_actions', args: [] }],
+                        non_executable_reason: spec.executable === false
+                            ? 'Display-only replay-log projection; replayLog owns execution.'
+                            : actionLines.length
+                                ? null
+                            : 'Action node has no ACTION lines.',
+                    }
+                : isPinFinderNode
+                    ? {
+                        executable: true,
+                        executable_commands: [],
+                        skills: [{ command: 'pin_finder.execute', args: [] }],
+                        non_executable_reason: null,
+                    }
+                : isSemanticNode
+                    ? {
+                        executable: true,
+                        executable_commands: [],
+                        skills: [{ command: 'semantic.observe', args: [] }],
+                        non_executable_reason: null,
+                    }
                 : {
                     executable: spec.executable !== false,
                     executable_commands: [],
@@ -2324,11 +3770,35 @@ export class TaskMemory {
                 id: node_id,
                 visual_node_id: `agent:${this.agent.name}:chain-node:${entry.id}:${key}`,
                 label: spec.label || key,
-                name: spec.label || key,
-                type: spec.type || spec.category || 'skill',
-                category: spec.category || spec.type || 'skill',
+                name: spec.name || spec.label || key,
+                key,
+                type,
+                category: spec.category || type,
                 raw_command: command,
+                command_template: spec.command_template || spec.commandTemplate || (String(command || '').includes('{{') ? command : null),
+                last_resolved_command: spec.last_resolved_command || spec.lastResolvedCommand || null,
+                binding_key: spec.binding_key || spec.bindingKey || null,
                 detail: spec.detail || spec.success_condition || spec.label || key,
+                semantic_text: spec.semantic_text || spec.semanticText || null,
+                action_lines: actionLines,
+                action_coordinate_mode: spec.action_coordinate_mode || spec.coordinate_mode || spec.actionCoordinateMode || null,
+                portal_replay_line_index: spec.portal_replay_line_index || spec.portalReplayLineIndex || null,
+                portal_replay_segment_end_line: spec.portal_replay_segment_end_line || spec.portalReplaySegmentEndLine || null,
+                portal_replay_template_file: spec.portal_replay_template_file || spec.portalReplayTemplateFile || null,
+                portal_replay_output_file: spec.portal_replay_output_file || spec.portalReplayOutputFile || null,
+                portal_replay_source: spec.portal_replay_source || spec.portalReplaySource || null,
+                display_chain_reference: spec.display_chain_reference || spec.displayChainReference || null,
+                visual_role: spec.visual_role || spec.visualRole || null,
+                visual_shape: spec.visual_shape || spec.visualShape || null,
+                target_fluid: spec.target_fluid || spec.targetFluid || null,
+                relative_coord: spec.relative_coord || spec.relativeCoord || null,
+                pin_source: spec.pin_source || spec.pinSource || null,
+                pin_output: spec.pin_output || spec.pinOutput ||
+                    (typeof spec.stores_pin === 'string' ? spec.stores_pin : null) ||
+                    (typeof spec.storesPin === 'string' ? spec.storesPin : null),
+                stores_pin: Boolean(spec.stores_pin || spec.storesPin || spec.pin_output || spec.pinOutput),
+                pin_finder: spec.pin_finder || spec.pinFinder || null,
+                natural_language_algorithm: spec.natural_language_algorithm || spec.algorithm_description || spec.algorithm || null,
                 incoming_edges: uniq(incoming.filter(Boolean)),
                 outgoing_edges: success_id ? [success_id] : [],
                 success_edges: success_id ? [success_id] : [],
@@ -2354,6 +3824,7 @@ export class TaskMemory {
                 fail_condition: spec.fail_condition || spec.failure_condition || null,
                 stored_outputs: spec.stored_outputs || [],
                 output_item: spec.output_item || spec.outputItem || null,
+                output_family: spec.output_family || spec.outputFamily || null,
                 required_quantity: spec.required_quantity || spec.requiredQuantity || spec.target_count || spec.targetCount || null,
                 target_item: spec.target_item || spec.targetItem || spec.output_item || spec.outputItem || null,
                 block_to_break: spec.block_to_break || spec.blockToBreak || null,
@@ -2409,6 +3880,9 @@ export class TaskMemory {
                 type: unit.category || 'skill',
                 category: unit.category || 'skill',
                 raw_command: command,
+                command_template: String(command || '').includes('{{') ? command : null,
+                last_resolved_command: null,
+                binding_key: collect_macro?.bindingKey || craft_macro?.bindingKey || null,
                 detail: unit.detail,
                 incoming_edges: [previous_id],
                 outgoing_edges: next_id ? [next_id] : [],
@@ -2429,6 +3903,7 @@ export class TaskMemory {
                 chain_id: entry.id,
                 block_to_break: collect_macro?.blockToBreak || null,
                 verify_item: collect_macro?.verifyItem || null,
+                output_family: collect_macro?.outputFamily || craft_macro?.outputFamily || null,
                 target_count: collect_macro?.targetCount || null,
                 pure_command: collect_macro?.pureActionCommand || null,
                 output_item: craft_macro?.item || smelt_macro?.outputItem || null,
@@ -2481,6 +3956,7 @@ export class TaskMemory {
     }
 
     resolveChainEntry(instruction_name) {
+        this.reloadExternalMemoryIfChanged();
         const requested = String(instruction_name || '').trim();
         const normalized = normalizeInstructionLookup(requested);
         const candidates = this.entries
@@ -2649,11 +4125,13 @@ export class TaskMemory {
         const collect = parseCollectMacroNode({ raw_command: command, label: unit.label });
         const craft = parseCraftMacroNode({ raw_command: command, label: unit.label });
         const smelt = parseSmeltMacroNode(command);
+        const surfaceStep = command === WATER_BUCKET_SURFACE_COMMAND;
         return {
             key,
             label: unit.label,
-            type: unit.category || 'skill',
-            category: unit.category || 'skill',
+            type: surfaceStep ? 'movement' : unit.category || 'skill',
+            category: surfaceStep ? 'movement' : unit.category || 'skill',
+            detail: surfaceStep ? unit.detail : null,
             command,
             block_to_break: collect?.blockToBreak || null,
             verify_item: collect?.verifyItem || null,
@@ -2662,9 +4140,13 @@ export class TaskMemory {
             output_item: craft?.item || smelt?.outputItem || null,
             target_item: craft?.item || smelt?.outputItem || collect?.verifyItem || null,
             required_quantity: craft?.targetCount || smelt?.targetCount || collect?.targetCount || null,
-            success_condition: collect?.successCondition || null,
-            failure_condition: collect?.failCondition || 'Node fails if its explicit success condition cannot be satisfied.',
-            signal_mode_supported: (collect || craft || smelt) ? ['P', 'S'] : [],
+            success_condition: surfaceStep
+                ? 'Andy is standing on the highest block in a valid connected 3x3 clear-sky surface region.'
+                : collect?.successCondition || null,
+            failure_condition: surfaceStep
+                ? 'No reachable connected 3x3 clear-sky surface region can be reached.'
+                : collect?.failCondition || 'Node fails if its explicit success condition cannot be satisfied.',
+            signal_mode_supported: (surfaceStep || collect || craft || smelt) ? ['P', 'S'] : [],
             blue_edge_target: nextKey,
             red_edge_target: 'failure',
         };
@@ -3901,7 +5383,7 @@ export class TaskMemory {
     }
 
     sleepMemoryLogPaths(timestamp) {
-        const logDir = path.join(this.agentDir, 'logs');
+        const logDir = agentLogDirectory(this.agentDir, 'other');
         mkdirSync(logDir, { recursive: true });
         const stamp = fileTimestamp(timestamp);
         return {
@@ -4186,36 +5668,119 @@ export class TaskMemory {
     }
 
     createChainRunLogger(entry, nodes, requester, options = {}) {
-        const log_dir = path.join(this.agentDir, 'logs');
+        const log_dir = agentLogDirectory(this.agentDir, 'instruction');
+        const debug_log_dir = agentLogDirectory(this.agentDir, 'debug');
         mkdirSync(log_dir, { recursive: true });
+        mkdirSync(debug_log_dir, { recursive: true });
 
         const started_at = nowIso();
         const safe_instruction = safeLogFileName(entry.instruction || entry.id || 'chain');
-        const log_path = path.join(log_dir, `chain_${safe_instruction}_${fileTimestamp(started_at)}.txt`);
+        const log_name = `chain_${safe_instruction}_${fileTimestamp(started_at)}.txt`;
+        const log_path = path.join(log_dir, log_name);
+        const debug_log_path = path.join(debug_log_dir, log_name);
         writeFileSync(log_path, '', 'utf8');
+        writeFileSync(debug_log_path, '', 'utf8');
 
         const seen_feedback = new Set();
         const verbose = Boolean(options.verbose ?? settings.verbose_chain_logs);
         const mirror_to_chat = options.mirrorToChat ?? settings.mirror_chain_logs_to_chat !== false;
         const chat_max_length = Number.parseInt(settings.chain_log_chat_max_length || 240, 10);
-        const append = (line = '', append_options = {}) => {
-            if (append_options.verbose && !verbose) {
-                return;
-            }
-            appendFileSync(log_path, `${line}\n`, 'utf8');
-            if (mirror_to_chat && append_options.mirror !== false && !append_options.verbose) {
-                this.mirrorChainLogToChat(line, Number.isFinite(chat_max_length) ? chat_max_length : 240);
+        let chain_depth = 0;
+        let root_header_written = false;
+        let root_header_label = '';
+        const writeConcise = (formatted_line, append_options = {}) => {
+            appendFileSync(log_path, `${formatted_line}\n`, 'utf8');
+            if (mirror_to_chat && append_options.mirror !== false) {
+                this.mirrorChainLogToChat(formatted_line, Number.isFinite(chat_max_length) ? chat_max_length : 240);
             }
         };
+        const appendForScope = (scope, line = '', append_options = {}) => {
+            const normalized_line = normalizeChainLogLine(line);
+            const indent_depth = Number.isFinite(append_options.indentDepth)
+                ? Math.max(0, append_options.indentDepth)
+                : chainLogIndentDepth(normalized_line, chain_depth);
+            const formatted_line = `${CHAIN_LOG_INDENT.repeat(indent_depth)}${normalized_line}`;
+            const tag = chainLogTag(normalized_line);
+            appendFileSync(debug_log_path, `${formatted_line}\n`, 'utf8');
+
+            if (!append_options.verbose && scope?.currentNode) {
+                scope.nodeEvents.push({ normalizedLine: normalized_line, formattedLine: formatted_line, tag });
+            }
+
+            const is_root_header = tag === 'NODE' && chain_depth === 0 && !root_header_written;
+            const is_trace_event = tag === 'P' || tag === 'P+' || tag === 'S_START' || tag === 'SIGNAL';
+            if (append_options.concise || is_root_header || is_trace_event) {
+                if (is_root_header) {
+                    root_header_written = true;
+                    root_header_label = scope?.currentNode?.label || '';
+                }
+                writeConcise(formatted_line, append_options);
+            }
+        };
+        const appendFailureBundleForScope = (scope, node, reason = '') => {
+            if (!scope || scope.failureBundleWritten) {
+                return;
+            }
+            scope.failureBundleWritten = true;
+            const events = scope.nodeEvents || [];
+            const lastEvent = tag => [...events].reverse().find(event => event.tag === tag);
+            const failedState = [...events].reverse().find(event =>
+                event.tag === 'STATE' && /^\[STATE\]\s+"FAIL\b/.test(event.normalizedLine)
+            );
+            const node_depth = chain_depth;
+            const detail_depth = chain_depth + 1;
+            const failed_node_label = node?.label || scope.currentNode?.label || 'unknown';
+            if (node_depth !== 0 || failed_node_label !== root_header_label) {
+                writeConcise(`${CHAIN_LOG_INDENT.repeat(node_depth)}[NODE] ${quoteLogValue(failed_node_label)}`);
+            }
+            for (const tag of ['COMMAND', 'OUTPUT']) {
+                const event = lastEvent(tag);
+                if (event) {
+                    writeConcise(`${CHAIN_LOG_INDENT.repeat(detail_depth)}${event.normalizedLine}`);
+                }
+            }
+            const state_line = failedState?.normalizedLine || `[STATE] ${quoteLogValue(`FAIL ${cleanLogText(reason || 'node did not reach SUCCESS')}`)}`;
+            writeConcise(`${CHAIN_LOG_INDENT.repeat(detail_depth)}${state_line}`);
+        };
+        const createScope = () => ({
+            currentNode: null,
+            nodeEvents: [],
+            failureBundleWritten: false,
+        });
+        const root_scope = createScope();
+        const append = (line = '', append_options = {}) => {
+            appendForScope(root_scope, line, append_options);
+        };
         const appendVerbose = (line = '') => {
-            append(line, { verbose: true, mirror: false });
+            appendForScope(root_scope, line, { verbose: true, mirror: false });
         };
         const logger = {
             logPath: log_path,
+            debugLogPath: debug_log_path,
             startedAt: started_at,
             verbose,
+            _scope: root_scope,
+            _seenFeedback: seen_feedback,
+            _appendForScope: appendForScope,
+            _appendFailureBundleForScope: appendFailureBundleForScope,
             append,
             appendVerbose,
+            beginNode(node) {
+                root_scope.currentNode = node;
+                root_scope.nodeEvents = [];
+                root_scope.failureBundleWritten = false;
+            },
+            flushFailureBundle(node, reason = '') {
+                appendFailureBundleForScope(root_scope, node, reason);
+            },
+            appendSubchainStart(line) {
+                append(line, { mirror: false });
+                chain_depth += 1;
+            },
+            appendSubchainEnd(line) {
+                chain_depth = Math.max(0, chain_depth - 1);
+                append(line, { mirror: false });
+            },
             appendCommandFeedback(command, feedback, success = null) {
                 const cleaned_feedback = cleanLogText(feedback);
                 const dedupe_key = `${this.currentCommandKey || command}\n${cleaned_feedback}`;
@@ -4223,8 +5788,8 @@ export class TaskMemory {
                     return;
                 }
                 seen_feedback.add(dedupe_key);
-                append(`[CHAIN_OUTPUT] ${quoteLogValue(cleaned_feedback || 'no output')}`);
-                appendVerbose(`[CHAIN_OUTPUT_DEBUG] command=${quoteLogValue(command)} success=${success == null ? 'unknown' : success} feedback=${quoteLogValue(cleaned_feedback || 'no output')}`);
+                appendForScope(root_scope, `[CHAIN_OUTPUT] ${quoteLogValue(cleaned_feedback || 'no output')}`);
+                appendForScope(root_scope, `[CHAIN_OUTPUT_DEBUG] command=${quoteLogValue(command)} success=${success == null ? 'unknown' : success} feedback=${quoteLogValue(cleaned_feedback || 'no output')}`, { verbose: true, mirror: false });
             },
         };
 
@@ -4253,6 +5818,61 @@ export class TaskMemory {
         return logger;
     }
 
+    createNestedChainRunLogger(parent_logger, entry, nodes, requester) {
+        const root_logger = parent_logger.rootLogger || parent_logger;
+        const started_at = nowIso();
+        const scope = {
+            currentNode: null,
+            nodeEvents: [],
+            failureBundleWritten: false,
+        };
+        const logger = {
+            logPath: root_logger.logPath,
+            debugLogPath: root_logger.debugLogPath,
+            startedAt: started_at,
+            verbose: root_logger.verbose,
+            rootLogger: root_logger,
+            parentLogger: parent_logger,
+            isNestedChainRun: true,
+            chainId: entry.id,
+            chainInstruction: entry.instruction,
+            _scope: scope,
+            append(line = '', append_options = {}) {
+                root_logger._appendForScope(scope, line, append_options);
+            },
+            appendVerbose(line = '') {
+                root_logger._appendForScope(scope, line, { verbose: true, mirror: false });
+            },
+            beginNode(node) {
+                scope.currentNode = node;
+                scope.nodeEvents = [];
+                scope.failureBundleWritten = false;
+            },
+            flushFailureBundle(node, reason = '') {
+                root_logger._appendFailureBundleForScope(scope, node, reason);
+            },
+            appendCommandFeedback(command, feedback, success = null) {
+                const cleaned_feedback = cleanLogText(feedback);
+                const dedupe_key = `${this.currentCommandKey || command}\n${cleaned_feedback}`;
+                if (root_logger._seenFeedback?.has(dedupe_key)) {
+                    return;
+                }
+                root_logger._seenFeedback?.add(dedupe_key);
+                root_logger._appendForScope(scope, `[CHAIN_OUTPUT] ${quoteLogValue(cleaned_feedback || 'no output')}`);
+                root_logger._appendForScope(scope, `[CHAIN_OUTPUT_DEBUG] command=${quoteLogValue(command)} success=${success == null ? 'unknown' : success} feedback=${quoteLogValue(cleaned_feedback || 'no output')}`, { verbose: true, mirror: false });
+            },
+        };
+
+        root_logger.appendSubchainStart([
+            '[CHAIN_SUBCHAIN_START]',
+            `chain=${quoteLogValue(entry.instruction)}`,
+            `chain_id=${quoteLogValue(entry.id)}`,
+            `requester=${quoteLogValue(requester || 'unknown')}`,
+            `node_count=${nodes.length}`,
+        ].join(' '));
+        return logger;
+    }
+
     finishChainRunLog(logger, result, started_at_ms, details = {}) {
         if (!logger || logger.finished) {
             return;
@@ -4260,6 +5880,24 @@ export class TaskMemory {
         logger.finished = true;
         const duration_ms = Date.now() - started_at_ms;
         const success = result === 'success';
+        if (logger.isNestedChainRun) {
+            const parts = [
+                '[CHAIN_SUBCHAIN_END]',
+                `chain=${quoteLogValue(logger.chainInstruction || logger.chainId || 'unknown')}`,
+                `chain_id=${quoteLogValue(logger.chainId || 'unknown')}`,
+                `result=${result}`,
+                `success=${success}`,
+                `duration_ms=${duration_ms}`,
+            ];
+            if (details.failed_node) {
+                parts.push(`failed_node=${quoteLogValue(details.failed_node)}`);
+            }
+            if (details.reason) {
+                parts.push(`reason=${quoteLogValue(details.reason)}`);
+            }
+            logger.rootLogger.appendSubchainEnd(parts.join(' '));
+            return;
+        }
         const detail_parts = [
             `[CHAIN_RUN_END] result=${result}`,
             `success=${success}`,
@@ -4357,6 +5995,30 @@ export class TaskMemory {
         };
     }
 
+    getEquivalentInventoryVerification(item_name) {
+        const normalized = normalizeBindingItemName(item_name);
+        const family = familyDisplayName(normalized);
+        if (!family) {
+            return this.getInventoryVerification(normalized);
+        }
+        const exact = this.getInventoryVerification(normalized);
+        const count = this.getEquivalentInventoryCount(normalized);
+        const held_name = exact.held === 'none' ? this.getInventoryItemName(this.getHeldInventoryItem()) : exact.held;
+        const held_count = family && (
+            (family === 'logs' && isLogFamilyInventoryName(held_name)) ||
+            (family === 'planks' && isPlankFamilyInventoryName(held_name))
+        )
+            ? this.getInventoryItemCount(this.getHeldInventoryItem())
+            : exact.held_count;
+        return {
+            ...exact,
+            count,
+            held_count,
+            held: held_name || 'none',
+            family,
+        };
+    }
+
     getObservedInventoryItemNames() {
         const names = new Set();
         for (const name of Object.keys(this.getInventorySnapshot())) {
@@ -4391,29 +6053,29 @@ export class TaskMemory {
             if (feedback_success) {
                 await delay(read === 0 ? 25 : 75);
             }
-            latest = this.getInventoryVerification(item_name);
-            logger.append(`[CRAFT_VERIFY] target=${normalizeLabelTarget(item_name)} before=${before_count} after=${latest.count} held=${latest.held}`);
+            latest = this.getEquivalentInventoryVerification(item_name);
+            logger.append(`[CRAFT_VERIFY] target=${normalizeBindingItemName(item_name)} before=${before_count} after=${latest.count} held=${latest.held}`);
             const gained = Math.max(0, latest.count - initial_count);
             if (gained >= target_count || latest.count >= target_count || !feedback_success) {
                 break;
             }
         }
-        return latest || this.getInventoryVerification(item_name);
+        return latest || this.getEquivalentInventoryVerification(item_name);
     }
 
     getEquivalentInventoryCount(item_name) {
-        const normalized = normalizeLabelTarget(item_name);
+        const normalized = familyCanonicalItem(item_name);
         if (!normalized) {
             return 0;
         }
-        if (normalized === 'log' || normalized.endsWith('_log')) {
+        if (isLogFamilyInventoryName(normalized)) {
             return this.getObservedInventoryItemNames()
-                .filter(item => item.endsWith('_log'))
+                .filter(item => isLogFamilyInventoryName(item))
                 .reduce((sum, item) => sum + this.getInventoryCount(item), 0);
         }
-        if (normalized === 'planks' || normalized.endsWith('_planks')) {
+        if (isPlankFamilyInventoryName(normalized)) {
             return this.getObservedInventoryItemNames()
-                .filter(item => item.endsWith('_planks'))
+                .filter(item => isPlankFamilyInventoryName(item))
                 .reduce((sum, item) => sum + this.getInventoryCount(item), 0);
         }
         if (normalized === 'stone') {
@@ -4437,31 +6099,181 @@ export class TaskMemory {
         if (reason) {
             parts.push(cleanLogText(reason));
         }
-        logger.append(`[CHAIN_NODE_STATE] ${quoteLogValue(parts.join(' '))}`);
+        logger.append(`[STATE] ${quoteLogValue(parts.join(' '))}`);
+    }
+
+    appendNodeDetailLines(logger, node, kind, detailLines = []) {
+        const lines = (detailLines || [])
+            .map(line => cleanLogText(line).trim())
+            .filter(Boolean);
+        if (!lines.length) {
+            return;
+        }
+        lines.forEach((line, index) => {
+            logger.append(
+                `[NODE_DETAIL] node=${quoteLogValue(node.label)} kind=${quoteLogValue(kind)} line=${String(index + 1).padStart(2, '0')} text=${quoteLogValue(line)}`,
+                { mirror: false },
+            );
+        });
+    }
+
+    splitNodeAlgorithmText(value = '') {
+        return String(value || '')
+            .split(/\n+|(?<=\.)\s+/)
+            .map(line => line.replace(/\.$/, '').trim())
+            .filter(Boolean);
+    }
+
+    pinFinderAlgorithmLogLines(node, finder = {}, kind = '') {
+        const blockNames = normalizeNameList(
+            finder.block_names ||
+            finder.blockNames ||
+            finder.log_blocks ||
+            finder.logBlocks ||
+            finder.block_name ||
+            finder.blockName ||
+            finder.blocks,
+            ['target block'],
+        );
+        const searchRange = finder.search_range || finder.searchRange || 32;
+        const output = String(node.pin_output || 'last_pin').trim();
+
+        if ([
+            'tree.vertical_log_stack_second_from_bottom',
+            'tree.vertical_log_stack_pin',
+            'block.vertical_stack_second_from_bottom',
+            'vertical_log_stack_second_from_bottom',
+        ].includes(kind)) {
+            const minHeight = finder.min_stack_height || finder.minStackHeight || 3;
+            const idealHeight = finder.ideal_stack_height || finder.idealStackHeight || 4;
+            const pinYOffset = finder.pin_y_offset || finder.pinYOffset || 1;
+            return [
+                `pin_finder kind: ${kind}`,
+                `Search for ${blockNames.join(', ')} within ${searchRange} blocks.`,
+                'Group matching logs by x/z and measure consecutive vertical y+1 stacks.',
+                `Prefer stacks with at least ${idealHeight} logs; require at least ${minHeight}.`,
+                'Choose the best stack by ideal height, taller height, then nearest pin.',
+                `Store the coordinate bottom+${pinYOffset}Y as ${output}.`,
+            ];
+        }
+
+        if (['block.nearest', 'nearest_block', 'block_nearest'].includes(kind)) {
+            return [
+                `pin_finder kind: ${kind}`,
+                `Search for ${blockNames.join(', ')} within ${searchRange} blocks.`,
+                'Sort matching blocks by distance from Andy.',
+                `Store the nearest coordinate as ${output}.`,
+            ];
+        }
+
+        if ([
+            'tree.lowest_log_in_leaf_cluster',
+            'tree.lowest_log_near_leaf_cluster',
+            'lowest_log_in_leaf_cluster',
+        ].includes(kind)) {
+            return [
+                `pin_finder kind: ${kind}`,
+                `Search nearby logs within ${searchRange} blocks.`,
+                'Score candidate logs by nearby leaf count.',
+                'Descend each selected log column to the lowest connected log.',
+                `Store the best lowest log as ${output}.`,
+            ];
+        }
+
+        return [
+            `pin_finder kind: ${kind || 'unknown'}`,
+            ...this.splitNodeAlgorithmText(node.natural_language_algorithm || node.detail || ''),
+            `Store result as ${output}.`,
+        ].filter(Boolean);
+    }
+
+    appendVerticalLogStackDiagnostics(logger, node, kind, analysis) {
+        if (!analysis) {
+            return;
+        }
+        logger.append([
+            `[PIN_SCAN] node=${quoteLogValue(node.label)}`,
+            `kind=${quoteLogValue(kind)}`,
+            `found_blocks=${analysis.foundCount}`,
+            `candidate_stacks=${analysis.candidates.length}`,
+            `valid_stacks=${analysis.validCandidates.length}`,
+            `search_range=${analysis.searchRange}`,
+            `min_stack_height=${analysis.minStackHeight}`,
+            `ideal_stack_height=${analysis.idealStackHeight}`,
+            `pin_y_offset=${analysis.pinYOffset}`,
+            `reason=${quoteLogValue(analysis.reason)}`,
+        ].join(' '), { mirror: false });
+
+        const candidates = [...analysis.candidates]
+            .sort((left, right) =>
+                Number(right.valid) - Number(left.valid) ||
+                right.height - left.height ||
+                left.distance - right.distance ||
+                left.bottom.y - right.bottom.y
+            );
+        const maxLogged = 12;
+        candidates.slice(0, maxLogged).forEach((candidate) => {
+            logger.append([
+                `[PIN_CANDIDATE] node=${quoteLogValue(node.label)}`,
+                `bottom=${coordinateText(candidate.bottom)}`,
+                `height=${candidate.height}`,
+                `pin=${coordinateText(candidate.pin)}`,
+                `ideal=${Boolean(candidate.ideal)}`,
+                `status=${candidate.valid ? 'valid' : 'rejected'}`,
+                `distance_sq=${Number.isFinite(candidate.distance) ? Math.round(candidate.distance * 1000) / 1000 : 'unknown'}`,
+                `reason=${quoteLogValue(candidate.reason)}`,
+            ].join(' '), { mirror: false });
+        });
+        if (candidates.length > maxLogged) {
+            logger.append(
+                `[PIN_CANDIDATE] node=${quoteLogValue(node.label)} omitted=${candidates.length - maxLogged} reason=${quoteLogValue('candidate log limit')}`,
+                { mirror: false },
+            );
+        }
     }
 
     appendChainSignal(logger, node, next_node) {
         if (!next_node) {
             return;
         }
-        logger.append(`[CHAIN_SIGNAL] fired_blue_dotted_edge from=${quoteLogValue(node.label)} to=${quoteLogValue(next_node.label)}`);
+        logger.append(`[SIGNAL] ${quoteLogValue(node.label)} → ${quoteLogValue(next_node.label)} ✔`);
     }
 
-    appendFailureSignal(logger, node, failure_node) {
+    appendFailureSignal(logger, node, failure_node, reason = '') {
+        logger.flushFailureBundle?.(node, reason);
         if (!failure_node) {
             return;
         }
-        logger.append(`[CHAIN_SIGNAL] fired_red_dotted_edge from=${quoteLogValue(node.label)} to=${quoteLogValue(failure_node.label)}`);
+        logger.append(`[SIGNAL] ${quoteLogValue(node.label)} → ${quoteLogValue(failure_node.label)} ✘`);
     }
 
     appendSignalIn(logger, node, signal) {
-        logger.append(`[CHAIN_SIGNAL_IN] node=${quoteLogValue(node.label)} signal=${signal}`);
+        logger.append(`[SIGNAL_IN] ${quoteLogValue(node.label)} ← ${signal}`);
+    }
+
+    nodeCommand(node) {
+        return String(
+            node?.raw_command ||
+            node?.rawCommand ||
+            node?.command ||
+            node?.executable_commands?.[0] ||
+            node?.executableCommands?.[0] ||
+            ''
+        ).trim();
+    }
+
+    isGoToSurfaceNode(node) {
+        const parsed = parseChainCommand(this.nodeCommand(node));
+        return parsed?.commandName === '!goToSurface';
     }
 
     nodeSignalModes(node) {
         const explicit = normalizeSignalModes(node?.signal_mode_supported || node?.signalModeSupported);
         if (explicit.length) {
             return explicit;
+        }
+        if (this.isGoToSurfaceNode(node)) {
+            return ['P', 'S'];
         }
         if (!node?.executable) {
             return [];
@@ -4501,6 +6313,27 @@ export class TaskMemory {
         return typeof parsed.args?.[0] === 'string' && parsed.args[0].trim()
             ? parsed.args[0].trim()
             : null;
+    }
+
+    evaluateGoToSurfacePSignal(logger) {
+        let atSurface = false;
+        try {
+            atSurface = isAtSurfacePatch(this.agent?.bot);
+        } catch {
+            atSurface = false;
+        }
+        if (atSurface) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'p_signal already at valid connected 3x3 surface region');
+            return {
+                state: CHAIN_NODE_STATES.SUCCESS,
+                reason: 'p_signal already at valid connected 3x3 surface region',
+            };
+        }
+        this.appendNodeState(logger, CHAIN_NODE_STATES.REQUIRES_ACTION, 'p_signal needs connected 3x3 clear-sky surface region');
+        return {
+            state: CHAIN_NODE_STATES.REQUIRES_ACTION,
+            reason: 'p_signal needs connected 3x3 clear-sky surface region',
+        };
     }
 
     inventoryPrecheckTarget(node) {
@@ -4602,6 +6435,9 @@ export class TaskMemory {
         if (node.internal_skill === 'flint_loop.verify_flint') {
             return this.evaluateFlintVerifierPSignal(node, logger);
         }
+        if (this.isGoToSurfaceNode(node)) {
+            return this.evaluateGoToSurfacePSignal(logger);
+        }
 
         const calledChain = this.parseRunChainTarget(node.raw_command || node.executable_commands?.[0] || '');
         if (calledChain) {
@@ -4688,6 +6524,7 @@ export class TaskMemory {
                 output: craftMacro.item,
                 count: craftMacro.targetCount,
                 type: 'craft',
+                outputFamily: craftMacro.outputFamily || '',
             };
         }
 
@@ -4709,6 +6546,7 @@ export class TaskMemory {
                 output: collectMacro.verifyItem,
                 count: collectMacro.targetCount,
                 type: 'collect',
+                outputFamily: collectMacro.outputFamily || '',
             };
         }
 
@@ -4765,17 +6603,26 @@ export class TaskMemory {
         }
 
         const inventory = this.getEquivalentInventoryCount(target.item);
-        const verification = this.getInventoryVerification(target.item);
+        const verification = this.getEquivalentInventoryVerification(target.item);
         let satisfied = inventory >= target.count;
         let satisfiedText = satisfied ? 'true' : 'false';
         if (!satisfied && target.partialItem && this.hasEquivalentInventory(target.partialItem, target.count)) {
             satisfiedText = 'partial';
         }
+        const outputFamily = target.outputFamily || '';
+        const context = this.getChainContext();
+        const boundType = outputFamily === 'logs'
+            ? context.selected_log_type || ''
+            : outputFamily === 'planks'
+                ? context.selected_plank_type || ''
+                : '';
 
         return {
             node,
             type: target.type || node.type || 'resource',
             output: target.output || target.item,
+            outputFamily,
+            boundType,
             item: target.item,
             target: target.count,
             inventory,
@@ -4787,18 +6634,60 @@ export class TaskMemory {
 
     logChainPScanRecord(logger, record) {
         const parts = [
-            '[CHAIN_P_SCAN]',
+            '[P_DEBUG]',
             `node=${quoteLogValue(record.node.label)}`,
             `type=${record.type}`,
-            `output=${record.output}`,
-            `target=${record.target}`,
-            `inventory=${record.inventory}`,
         ];
+        if (record.outputFamily) {
+            parts.push(`output_family=${record.outputFamily}`);
+            if (record.boundType) {
+                parts.push(`bound_type=${record.boundType}`);
+            }
+            parts.push(`family_inventory=${record.inventory}`);
+        } else {
+            parts.push(`output=${record.output}`);
+            parts.push(`target=${record.target}`);
+            parts.push(`inventory=${record.inventory}`);
+        }
+        if (record.outputFamily) {
+            parts.push(`target=${record.target}`);
+        }
         if (record.held) {
             parts.push('held=true');
         }
         parts.push(`satisfied=${record.satisfiedText}`);
-        logger.append(parts.join(' '));
+        logger.appendVerbose(parts.join(' '));
+    }
+
+    formatChainPScanToken(record) {
+        const parts = [quoteLogValue(record.node.label)];
+        if (!record.satisfied && (record.inventory > 0 || record.satisfiedText === 'partial')) {
+            parts.push(`${record.inventory}/${record.target}`);
+        }
+        parts.push(record.satisfied ? '✔' : '✘');
+        return parts.join(' ');
+    }
+
+    appendCompactChainPScan(logger, records = []) {
+        const tokens = records.map(record => this.formatChainPScanToken(record));
+        if (!tokens.length) {
+            logger.append('[P] none');
+            return;
+        }
+
+        let tag = '[P]';
+        let current = `${tag} ${tokens[0]}`;
+        for (const token of tokens.slice(1)) {
+            const candidate = `${current} · ${token}`;
+            if (candidate.length <= CHAIN_LOG_CHAT_SAFE_LENGTH) {
+                current = candidate;
+                continue;
+            }
+            logger.append(current);
+            tag = '[P+]';
+            current = `${tag} ${token}`;
+        }
+        logger.append(current);
     }
 
     applyChainPScanStartOverride(entry, nodes, scan) {
@@ -4821,14 +6710,15 @@ export class TaskMemory {
                 return this.findChainNodeByKeyOrLabel(nodes, ['craft_crafting_table', 'craft crafting table x1']);
             }
             if (this.hasEquivalentInventory('log', 1)) {
-                return this.findChainNodeByKeyOrLabel(nodes, ['craft_oak_planks', 'craft oak planks x4']);
+                return this.findChainNodeByKeyOrLabel(nodes, ['craft_planks', 'craft planks x4', 'craft_oak_planks', 'craft oak planks x4']);
             }
-            return this.findChainNodeByKeyOrLabel(nodes, ['collect_oak_log', 'collect oak log x1']);
+            return this.findChainNodeByKeyOrLabel(nodes, ['search_any_log', 'search any usable log', 'collect_logs', 'collect logs x1', 'collect_oak_log', 'collect oak log x1']);
         }
 
         if (target === 'water_bucket' || /\bwater bucket\b/.test(normalizeInstructionLookup(entry.instruction))) {
             if (this.hasEquivalentInventory('bucket', 1)) {
-                return this.findChainNodeByKeyOrLabel(nodes, ['search_water', 'search water', 'use on bucket water']);
+                return this.findChainNodeByKeyOrLabel(nodes, ['go_to_surface', 'go to surface']) ||
+                    this.findChainNodeByKeyOrLabel(nodes, ['search_surface_water', 'search surface water', 'search_pond', 'search pond', 'search_water', 'search water', 'use on bucket water']);
             }
             if (this.hasEquivalentInventory('iron_ingot', 3)) {
                 return this.findChainNodeByKeyOrLabel(nodes, ['craft_bucket', 'craft bucket x1']);
@@ -4849,7 +6739,7 @@ export class TaskMemory {
             }
             if (hasIronIngot && !hasFlint) {
                 return this.hasEquivalentInventory('stone_shovel', 1)
-                    ? this.findChainNodeByKeyOrLabel(nodes, ['search_gravel', 'search gravel', 'collect_gravel_once', 'collect gravel x1'])
+                    ? this.findChainNodeByKeyOrLabel(nodes, ['go_to_surface_for_gravel', 'go to surface for gravel', 'search_gravel', 'search gravel'])
                     : this.findChainNodeByKeyOrLabel(nodes, ['craft_stone_shovel', 'craft a stone shovel']);
             }
             if (!hasIronIngot) {
@@ -4880,10 +6770,7 @@ export class TaskMemory {
         }
 
         const verification = Boolean(options.verification);
-        if (options.emitSignalIn !== false) {
-            this.appendSignalIn(logger, instructionNode, 'P');
-        }
-        logger.append(`[CHAIN_P_SCAN_START] chain=${quoteLogValue(entry.instruction)} target=${quoteLogValue(target || 'unknown')}`);
+        logger.appendVerbose(`[P_START_DEBUG] chain=${quoteLogValue(entry.instruction)} target=${quoteLogValue(target || 'unknown')} verification=${verification}`);
 
         let lastSuccessNode = null;
         const records = [];
@@ -4898,6 +6785,7 @@ export class TaskMemory {
                 lastSuccessNode = node;
             }
         }
+        this.appendCompactChainPScan(logger, records);
 
         const finalRecord = target ? [...records].reverse().find(record => record.item === target) : null;
         const finalTargetRequired = finalRecord?.target || 1;
@@ -4905,10 +6793,8 @@ export class TaskMemory {
         if (finalTargetSatisfied) {
             const satisfiedFinalRecord = finalRecord?.satisfied ? finalRecord : null;
             const finalNode = satisfiedFinalRecord?.node || lastSuccessNode || null;
-            const endPrefix = verification
-                ? '[CHAIN_P_SCAN_END] result=satisfied generated_s_signal=false'
-                : '[CHAIN_P_SCAN_END]';
-            logger.append(`${endPrefix} last_success_node=${quoteLogValue(finalNode?.label || 'target satisfied')} start_s_signal_at="none"`);
+            logger.appendVerbose('[P_END] complete ✔');
+            logger.appendVerbose(`[P_END_DEBUG] result=satisfied generated_s_signal=false last_success_node=${quoteLogValue(finalNode?.label || 'target satisfied')} start_s_signal_at="none"`);
             return {
                 complete: true,
                 reason: `p_scan inventory already satisfies ${target}`,
@@ -4929,13 +6815,11 @@ export class TaskMemory {
         });
         const startNode = overrideStartNode || genericStartNode;
 
-        const endPrefix = verification
-            ? `[CHAIN_P_SCAN_END] result=unsatisfied generated_s_signal=${startNode ? 'true' : 'false'}`
-            : '[CHAIN_P_SCAN_END]';
-        logger.append(`${endPrefix} last_success_node=${quoteLogValue(lastSuccessNode?.label || 'none')} start_s_signal_at=${quoteLogValue(startNode?.label || 'none')}`);
-        if (startNode && !verification) {
-            this.appendSignalIn(logger, startNode, 'S');
+        if (!verification && startNode) {
+            logger.append(`[S_START] ${quoteLogValue(startNode.label)}`);
         }
+        logger.appendVerbose(`[P_END] start=${quoteLogValue(startNode?.label || 'none')}`);
+        logger.appendVerbose(`[P_END_DEBUG] result=unsatisfied generated_s_signal=${!verification && startNode ? 'true' : 'false'} last_success_node=${quoteLogValue(lastSuccessNode?.label || 'none')} start_s_signal_at=${quoteLogValue(startNode?.label || 'none')}`);
         return {
             complete: false,
             reason: 'p_scan selected first unmet dependency',
@@ -4953,10 +6837,10 @@ export class TaskMemory {
 
     firstWoodInfrastructureStartNode(nodes) {
         if (!this.hasEquivalentInventory('planks', 4) && !this.hasEquivalentInventory('log', 1)) {
-            return this.chainNodeByKey(nodes, 'collect_acacia_log');
+            return this.chainNodeByKey(nodes, 'search_any_log') || this.chainNodeByKey(nodes, 'collect_logs') || this.chainNodeByKey(nodes, 'collect_acacia_log');
         }
         if (!this.hasEquivalentInventory('planks', 4)) {
-            return this.chainNodeByKey(nodes, 'craft_acacia_planks');
+            return this.chainNodeByKey(nodes, 'craft_planks') || this.chainNodeByKey(nodes, 'craft_acacia_planks');
         }
         if (!this.hasEquivalentInventory('crafting_table', 1)) {
             return this.chainNodeByKey(nodes, 'craft_crafting_table');
@@ -4966,16 +6850,16 @@ export class TaskMemory {
                 return this.chainNodeByKey(nodes, 'craft_stick');
             }
             return this.hasEquivalentInventory('log', 1)
-                ? this.chainNodeByKey(nodes, 'craft_acacia_planks')
-                : this.chainNodeByKey(nodes, 'collect_acacia_log');
+                ? this.chainNodeByKey(nodes, 'craft_planks') || this.chainNodeByKey(nodes, 'craft_acacia_planks')
+                : this.chainNodeByKey(nodes, 'search_any_log') || this.chainNodeByKey(nodes, 'collect_logs') || this.chainNodeByKey(nodes, 'collect_acacia_log');
         }
         if (!this.hasEquivalentInventory('wooden_pickaxe', 1)) {
             if (this.hasEquivalentInventory('planks', 3)) {
                 return this.chainNodeByKey(nodes, 'craft_wooden_pickaxe');
             }
             return this.hasEquivalentInventory('log', 1)
-                ? this.chainNodeByKey(nodes, 'craft_acacia_planks')
-                : this.chainNodeByKey(nodes, 'collect_acacia_log');
+                ? this.chainNodeByKey(nodes, 'craft_planks') || this.chainNodeByKey(nodes, 'craft_acacia_planks')
+                : this.chainNodeByKey(nodes, 'search_any_log') || this.chainNodeByKey(nodes, 'collect_logs') || this.chainNodeByKey(nodes, 'collect_acacia_log');
         }
         return null;
     }
@@ -5124,7 +7008,7 @@ export class TaskMemory {
         }
         else if (hasIronIngot && !hasFlint) {
             startNode = this.hasEquivalentInventory('stone_shovel', 1)
-                ? this.chainNodeByKey(nodes, 'collect_gravel_once')
+                ? this.chainNodeByKey(nodes, 'go_to_surface_for_gravel') || this.chainNodeByKey(nodes, 'search_gravel')
                 : this.chainNodeByKey(nodes, 'craft_stone_shovel');
         }
         else {
@@ -5165,15 +7049,22 @@ export class TaskMemory {
         const placeholderResult = this.resolveRuntimeCommandPlaceholders(command);
         const resolvedCommand = placeholderResult.command;
         if (placeholderResult.missing.length) {
-            const reason = `missing runtime command placeholder ${placeholderResult.missing.join(', ')}`;
+            const missingBindings = placeholderResult.missing
+                .map(item => String(item || '').replace(/^\$?/, '').replace(/^chainContext\./, ''))
+                .join(', ');
+            const reason = `missing upstream binding ${missingBindings}`;
             lines.push(`[RUN_CHAIN] executing command=${command}`);
             lines.push(`[RUN_CHAIN] command_feedback=failure`);
             logger.append(`[CHAIN_COMMAND] ${quoteLogValue(command)}`);
-            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason, {
+                missing_binding: missingBindings,
+            });
             return {
                 command,
                 feedback: reason,
                 feedbackSuccess: false,
+                missingBinding: true,
+                missingBindings: placeholderResult.missing,
             };
         }
         const command_started_at = nowIso();
@@ -5194,6 +7085,9 @@ export class TaskMemory {
 
         const feedback_success = this.isSuccessfulFeedback(feedback);
         logger.appendCommandFeedback(resolvedCommand, feedback, feedback_success);
+        if (feedback_success) {
+            this.captureUpstreamBinding(resolvedCommand, feedback, logger);
+        }
         logger.currentCommandKey = null;
         if (!options.suppressResultLog) {
             logger.appendVerbose(`[CHAIN_RESULT] index=${index} command=${quoteLogValue(resolvedCommand)} feedback_success=${feedback_success} end=${nowIso()}`);
@@ -5207,7 +7101,13 @@ export class TaskMemory {
     }
 
     async repairCollectNode(index, macro, reason, logger, lines, repairAttempt) {
-        const search_command = `!searchForBlock("${macro.blockToBreak}", 511)`;
+        const isBoundLogMacro = macro.bindingKey === 'selected_log_type' || macro.blockToBreak === 'log';
+        if (isBoundLogMacro) {
+            this.clearSelectedLogBinding(logger, reason || 'bound log collect repair');
+        }
+        const search_command = isBoundLogMacro
+            ? ANY_LOG_SEARCH_COMMAND
+            : `!searchForBlock("${macro.blockToBreak}", 511)`;
         logger.appendVerbose(`[CHAIN_REPAIR] reason=${quoteLogValue(reason)} action=${quoteLogValue(search_command)} repair_attempt=${repairAttempt}`);
         this.appendNodeState(logger, CHAIN_NODE_STATES.REPAIR, `${reason}; searching again`, {
             repair_attempt: repairAttempt,
@@ -5274,7 +7174,7 @@ export class TaskMemory {
     async executeCollectMacroNode(node, index, nodes, requester, logger, lines) {
         const macro = parseCollectMacroNode(node);
         const thresholds = chainThresholdsForTarget(macro.targetCount);
-        const initial_count = this.getInventoryCount(macro.verifyItem);
+        const initial_count = this.getEquivalentInventoryCount(macro.verifyItem);
         const required_inventory_count = this.collectTargetForMode(macro, initial_count);
         let current_count = initial_count;
         let progress = this.collectProgressForMode(macro, initial_count, current_count);
@@ -5309,11 +7209,19 @@ export class TaskMemory {
         }
 
         for (let attempt = 1; attempt <= thresholds.maxAttempts; attempt++) {
-            const before_count = this.getInventoryCount(macro.verifyItem);
+            const before_count = this.getEquivalentInventoryCount(macro.verifyItem);
             const command = this.substituteReplayStep(macro.pureActionCommand, requester);
             logger.appendVerbose(`[CHAIN_COLLECT_ATTEMPT] attempt=${attempt} command=${quoteLogValue(command)}`);
             const result = await this.executeChainCommand(index, command, logger, lines);
-            const after_count = this.getInventoryCount(macro.verifyItem);
+            if (result.missingBinding) {
+                return {
+                    state: CHAIN_NODE_STATES.FAIL,
+                    reason: result.feedback,
+                    failedCommand: command,
+                    failureTarget: node.failure_edge_target || node.red_edge_target || null,
+                };
+            }
+            const after_count = this.getEquivalentInventoryCount(macro.verifyItem);
             current_count = after_count;
             progress = this.collectProgressForMode(macro, initial_count, current_count);
             logger.appendVerbose(`[CHAIN_COLLECT_INVENTORY] verify_item=${macro.verifyItem} before=${before_count} after=${after_count} progress=${progress}/${macro.targetCount}`);
@@ -5428,7 +7336,7 @@ export class TaskMemory {
                 };
             }
 
-            const current_count = this.getInventoryCount(requirement.item);
+            const current_count = this.getEquivalentInventoryCount(requirement.item);
             const needed = Math.max(0, requirement.count - current_count);
             if (needed <= 0) {
                 continue;
@@ -5466,7 +7374,7 @@ export class TaskMemory {
     async executeCraftMacroNode(node, index, nodes, requester, logger, lines) {
         const macro = parseCraftMacroNode(node);
         const thresholds = chainThresholdsForTarget(macro.targetCount);
-        const initial_count = this.getInventoryCount(macro.item);
+        const initial_count = this.getEquivalentInventoryCount(macro.item);
         let repair_attempts = 0;
         let last_feedback = '';
         const command = this.substituteReplayStep(macro.command, requester);
@@ -5474,8 +7382,16 @@ export class TaskMemory {
         logger.appendVerbose(`[CHAIN_CRAFT_START] item=${macro.item} target=${macro.targetCount} initial=${initial_count}`);
 
         for (let attempt = 1; attempt <= thresholds.maxAttempts; attempt++) {
-            const before_count = this.getInventoryCount(macro.item);
+            const before_count = this.getEquivalentInventoryCount(macro.item);
             const result = await this.executeChainCommand(index, command, logger, lines);
+            if (result.missingBinding) {
+                return {
+                    state: CHAIN_NODE_STATES.FAIL,
+                    reason: result.feedback,
+                    failedCommand: command,
+                    failureTarget: node.failure_edge_target || node.red_edge_target || null,
+                };
+            }
             last_feedback = result.feedback;
             const verification = await this.verifyCraftInventoryAfterCommand(
                 macro.item,
@@ -5597,6 +7513,12 @@ export class TaskMemory {
         const command = this.substituteReplayStep(raw_command, requester);
         const result = await this.executeChainCommand(index, command, logger, lines);
         if (result.feedbackSuccess) {
+            if (node.stores_pin || node.pin_output) {
+                const coord = parseFirstCoordinateTriple(result.feedback);
+                if (coord) {
+                    this.storeChainPin(node, coord, logger, 'command_feedback');
+                }
+            }
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'command feedback completed without failure markers');
             return {
                 state: CHAIN_NODE_STATES.SUCCESS,
@@ -5605,11 +7527,462 @@ export class TaskMemory {
         }
 
         const reason = result.feedback || 'command reported failure';
+        if (/^!searchForBlock\("?(any_log|any_logs|log|logs)"?/i.test(command)) {
+            this.clearSelectedLogBinding(logger, 'upstream log search failed');
+        }
         this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
         return {
             state: CHAIN_NODE_STATES.FAIL,
             reason,
             failedCommand: command,
+        };
+    }
+
+    storeChainPin(node, coord, logger = null, source = 'node') {
+        if (!coord) {
+            return null;
+        }
+        const context = this.getChainContext();
+        context.pins ||= {};
+        const pin = {
+            x: Math.floor(coord.x),
+            y: Math.floor(coord.y),
+            z: Math.floor(coord.z),
+        };
+        context.last_pin = pin;
+        context.last_action_coord = pin;
+        const keys = uniq([
+            node.key,
+            node.pin_output,
+            node.stores_pin === true ? null : node.stores_pin,
+            node.label,
+        ].map(value => typeof value === 'string' ? safeChainNodeKey(value) : value));
+        keys.forEach((key) => {
+            if (key) {
+                context.pins[key] = pin;
+            }
+        });
+        logger?.append?.(`[CHAIN_PIN] source=${quoteLogValue(source)} node=${quoteLogValue(node.label || node.key || 'unknown')} pin=${coordinateText(pin)} keys=${quoteLogValue(keys.join(','))}`);
+        return pin;
+    }
+
+    resolvePinSource(pinSource = null) {
+        const context = this.getChainContext();
+        context.pins ||= {};
+        if (pinSource && typeof pinSource === 'object') {
+            const direct = pinSource.coord || pinSource.pin || pinSource;
+            if (Number.isFinite(Number(direct.x)) && Number.isFinite(Number(direct.y)) && Number.isFinite(Number(direct.z))) {
+                return {
+                    x: Number(direct.x),
+                    y: Number(direct.y),
+                    z: Number(direct.z),
+                };
+            }
+            if (pinSource.path) {
+                return this.resolvePinSource(pinSource.path);
+            }
+        }
+
+        const raw = String(pinSource || 'last_pin')
+            .trim()
+            .replace(/^\$/, '')
+            .replace(/^chainContext\./, '');
+        const directCoord = parseFirstCoordinateTriple(raw);
+        if (directCoord) {
+            return directCoord;
+        }
+        if (!raw || ['last_pin', 'lastPin', 'previous_pin', 'previousPin'].includes(raw)) {
+            return context.last_pin || context.last_action_coord || null;
+        }
+        if (raw === 'portal_anchor_pin') {
+            return context.portal_anchor_pin || this.agent.portal_lava_anchor?.pin || null;
+        }
+        if (raw.startsWith('pins.')) {
+            return context.pins[safeChainNodeKey(raw.slice('pins.'.length))] || null;
+        }
+        if (raw.startsWith('pin.')) {
+            return context.pins[safeChainNodeKey(raw.slice('pin.'.length))] || null;
+        }
+        return context.pins[safeChainNodeKey(raw)] || this.resolveContextPath(raw) || null;
+    }
+
+    portalReplayLogCandidates(node = {}) {
+        const outputFile = node.portal_replay_output_file || PORTAL_REPLAY_OUTPUT_FILE;
+        return uniq([
+            this.agent.portal_replay_log?.outputPath,
+            path.join(agentLogDirectory(this.agentDir, 'functional'), outputFile),
+            path.join(this.agentDir, 'logs', outputFile),
+        ].filter(Boolean));
+    }
+
+    readPortalGeneratedActionLine(node = {}) {
+        const lineIndex = Number.parseInt(node.portal_replay_line_index || node.portalReplayLineIndex || 0, 10);
+        if (!Number.isInteger(lineIndex) || lineIndex <= 0) {
+            return {
+                ok: false,
+                reason: 'portal replay action node is missing a valid line index',
+            };
+        }
+
+        const candidates = this.portalReplayLogCandidates(node);
+        const logPath = candidates.find(candidate => existsSync(candidate));
+        if (!logPath) {
+            return {
+                ok: false,
+                reason: `generated portal replay log not found (${candidates.join(', ') || 'no candidates'})`,
+            };
+        }
+
+        const actionLines = readFileSync(logPath, 'utf8')
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(line => line.startsWith('ACTION '));
+        if (lineIndex > actionLines.length) {
+            return {
+                ok: false,
+                reason: `generated portal replay log ${path.basename(logPath)} has ${actionLines.length} ACTION lines; missing line ${lineIndex}`,
+            };
+        }
+
+        const line = actionLines[lineIndex - 1];
+        const parsed = parseStructuredActionMemoryLine(line);
+        if (!parsed) {
+            return {
+                ok: false,
+                reason: `generated portal replay line ${lineIndex} is not replayable`,
+            };
+        }
+
+        return {
+            ok: true,
+            reason: `generated portal replay line ${lineIndex} from ${path.basename(logPath)}`,
+            lines: [line],
+            pin: null,
+            logPath,
+            lineIndex,
+            actionCount: actionLines.length,
+        };
+    }
+
+    isPortalGeneratedActionNode(node = {}) {
+        return actionNodeCoordinateMode(node) === 'portal_generated_line' || Boolean(node.portal_replay_line_index);
+    }
+
+    portalReplayFailureLine(feedback = '') {
+        const text = String(feedback || '');
+        const lineMatch = text.match(/\bREPLAY_ABORT\b[^\n]*\bline=(\d+)/i) ||
+            text.match(/\[REPLAY_ABORT\][^\n]*\bline=(\d+)/i);
+        if (lineMatch) {
+            return Number.parseInt(lineMatch[1], 10);
+        }
+        const indexMatch = text.match(/\bREPLAY_ABORT\b[^\n]*\bindex=(\d+)/i) ||
+            text.match(/\[REPLAY_ABORT\][^\n]*\bindex=(\d+)/i);
+        if (indexMatch) {
+            return Number.parseInt(indexMatch[1], 10) + 1;
+        }
+        return null;
+    }
+
+    portalActionNodeByLine(nodes = [], lineNumber = null) {
+        const parsed = Number.parseInt(lineNumber, 10);
+        if (!Number.isInteger(parsed) || parsed <= 0) {
+            return null;
+        }
+        return nodes.find(candidate =>
+            Number.parseInt(candidate.portal_replay_line_index || candidate.portalReplayLineIndex || 0, 10) === parsed
+        ) || null;
+    }
+
+    buildActionNodeLogLines(node) {
+        const lines = nodeActionLines(node);
+        if (!lines.length) {
+            return {
+                ok: false,
+                reason: 'action node has no ACTION lines',
+                lines: [],
+                pin: null,
+            };
+        }
+
+        const mode = actionNodeCoordinateMode(node);
+        if (this.isPortalGeneratedActionNode(node)) {
+            return this.readPortalGeneratedActionLine(node);
+        }
+
+        const usesRelativePin = mode.includes('relative') || Boolean(node.pin_source) || lines.some(actionLineHasRelativeCoordinate);
+        const pin = usesRelativePin ? this.resolvePinSource(node.pin_source || 'last_pin') : null;
+        if (usesRelativePin && !pin) {
+            return {
+                ok: false,
+                reason: `missing pin source ${node.pin_source || 'last_pin'}`,
+                lines: [],
+                pin: null,
+            };
+        }
+
+        if (usesRelativePin && lines.some(line => /^ACTION\s+PIN\s+/.test(line))) {
+            const transformed = rotatifyRelativeActionLog(lines.join('\n'), {
+                pinResult: coordinateText(pin),
+                rot: 0,
+            });
+            if (!transformed.actionCount) {
+                return {
+                    ok: false,
+                    reason: 'relative ACTION template could not be anchored to its pin',
+                    lines: [],
+                    pin,
+                };
+            }
+            return {
+                ok: true,
+                reason: `relative action log pinned at ${coordinateText(pin)}`,
+                lines: transformed.previewLines,
+                pin,
+            };
+        }
+
+        return {
+            ok: true,
+            reason: usesRelativePin ? `relative action log pinned at ${coordinateText(pin)}` : 'absolute action log',
+            lines: usesRelativePin
+                ? lines.map(line => translateActionLineRelativeToPin(line, pin))
+                : lines.map(actionLineWithoutPinMarker),
+            pin,
+        };
+    }
+
+    actionNodeLogFileName(node) {
+        const chain = safeLogFileName(node.chain_id || 'chain');
+        const key = safeLogFileName(node.key || node.label || 'action');
+        return `chain_action_${chain}_${key}_${fileTimestamp()}.txt`;
+    }
+
+    writeActionNodeLog(node, lines) {
+        const logsDir = agentLogDirectory(this.agentDir, 'functional');
+        mkdirSync(logsDir, { recursive: true });
+        const filename = this.actionNodeLogFileName(node);
+        const filePath = path.join(logsDir, filename);
+        writeFileSync(filePath, `${lines.join('\n')}\n`, 'utf8');
+        return { filename, filePath };
+    }
+
+    lastActionResultCoord(lines = []) {
+        for (let index = lines.length - 1; index >= 0; index -= 1) {
+            const action = parseStructuredActionMemoryLine(lines[index]);
+            const coord = parseActionCoordinate(action?.fields?.result_coord || '');
+            if (coord) {
+                return coord;
+            }
+        }
+        return null;
+    }
+
+    storePortalLavaPickupFailureContext(node, actionLines = [], logger = null) {
+        if (node.target_fluid !== 'lava' && !actionLines.some((line) => {
+            const action = parseStructuredActionMemoryLine(line);
+            return action?.type === 'use_bucket' && action.fields.target_fluid === 'lava';
+        })) {
+            return null;
+        }
+
+        const coord = this.lastActionResultCoord(actionLines);
+        if (!coord) {
+            logger?.append?.(`[CHAIN_PORTAL_REPLAY] lava_pickup_failed node=${quoteLogValue(node.label)} coord=missing`);
+            return null;
+        }
+
+        const context = this.getChainContext();
+        context.portal_lava_pickup_x = coord.x;
+        context.portal_lava_pickup_y = coord.y;
+        context.portal_lava_pickup_z = coord.z;
+        context.portal_lava_pickup_coord_text = coordinateText(coord);
+        context.portal_lava_pickup_coord = coord;
+        logger?.append?.(`[CHAIN_PORTAL_REPLAY] lava_pickup_failed node=${quoteLogValue(node.label)} coord=${coordinateText(coord)}`);
+        return coord;
+    }
+
+    portalReplayCommand(node, built) {
+        const startLine = Number.parseInt(node.portal_replay_line_index || node.portalReplayLineIndex || 0, 10);
+        const segmentEndLine = Number.parseInt(node.portal_replay_segment_end_line || node.portalReplaySegmentEndLine || 0, 10);
+        const endLine = Number.isInteger(segmentEndLine) && segmentEndLine >= startLine
+            ? Math.min(segmentEndLine, built.actionCount || segmentEndLine)
+            : null;
+        const options = [`failStop=true`, `startLine=${startLine}`];
+        if (endLine) {
+            options.push(`endLine=${endLine}`);
+        }
+        const replayFile = path.basename(built.logPath || node.portal_replay_output_file || PORTAL_REPLAY_OUTPUT_FILE);
+        return {
+            command: `!replayLog("${replayFile}", "${options.join(',')}")`,
+            startLine,
+            endLine,
+        };
+    }
+
+    async executePortalGeneratedActionNode(node, index, nodes, logger, lines) {
+        const templateLines = nodeActionLines(node);
+        this.appendNodeDetailLines(logger, node, 'action', templateLines);
+        const built = this.readPortalGeneratedActionLine(node);
+        if (!built.ok) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, built.reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason: built.reason,
+            };
+        }
+
+        const replay = this.portalReplayCommand(node, built);
+        logger.append([
+            '[CHAIN_PORTAL_REPLAY]',
+            `node=${quoteLogValue(node.label)}`,
+            `replay_file=${quoteLogValue(path.basename(built.logPath))}`,
+            `start_line=${replay.startLine}`,
+            replay.endLine ? `end_line=${replay.endLine}` : 'end_line=end',
+        ].join(' '));
+        const result = await this.executeChainCommand(index, replay.command, logger, lines, { suppressResultLog: true });
+        if (!result.feedbackSuccess) {
+            const failedLine = this.portalReplayFailureLine(result.feedback) || replay.startLine;
+            const failedNode = this.portalActionNodeByLine(nodes, failedLine) || node;
+            const failedBuilt = failedNode === node ? built : this.readPortalGeneratedActionLine(failedNode);
+            const failedLines = failedBuilt.ok ? failedBuilt.lines : built.lines;
+            const reason = cleanLogText(result.feedback || `portal replay failed at line ${failedLine}`);
+            logger.append(`[CHAIN_PORTAL_REPLAY] failed_line=${failedLine} failed_node=${quoteLogValue(failedNode.label)} reason=${quoteLogValue(reason)}`);
+            this.storePortalLavaPickupFailureContext(failedNode, failedLines, logger);
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
+                failedCommand: result.command,
+                failedNode,
+                failureTarget: failedNode.failure_edge_target || failedNode.red_edge_target || null,
+            };
+        }
+
+        const lastCoord = this.lastActionResultCoord(built.lines);
+        if (lastCoord) {
+            this.storeChainPin(node, lastCoord, logger, 'action_result_coord');
+        }
+        const segmentText = replay.endLine
+            ? `${replay.startLine}-${replay.endLine}`
+            : `${replay.startLine}-end`;
+        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `replayed generated ACTION lines ${segmentText}`);
+        return {
+            state: CHAIN_NODE_STATES.SUCCESS,
+            reason: `replayed generated ACTION lines ${segmentText}`,
+            completeChain: !replay.endLine,
+        };
+    }
+
+    async executeActionNode(node, index, nodes, logger, lines) {
+        if (this.isPortalGeneratedActionNode(node)) {
+            return this.executePortalGeneratedActionNode(node, index, nodes, logger, lines);
+        }
+
+        const templateLines = nodeActionLines(node);
+        this.appendNodeDetailLines(logger, node, 'action', templateLines);
+        const built = this.buildActionNodeLogLines(node);
+        if (!built.ok) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, built.reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason: built.reason,
+            };
+        }
+
+        const { filename, filePath } = this.writeActionNodeLog(node, built.lines);
+        logger.append(`[CHAIN_ACTION_LOG] node=${quoteLogValue(node.label)} file=${quoteLogValue(filePath)} action_count=${built.lines.length}`);
+        if (built.pin) {
+            logger.append(`[CHAIN_ACTION_PIN] node=${quoteLogValue(node.label)} pin=${coordinateText(built.pin)} source=${quoteLogValue(node.pin_source || 'last_pin')}`);
+        }
+        const result = await this.executeChainCommand(index, `!replayLog("${filename}", "failStop=true")`, logger, lines, { suppressResultLog: true });
+        if (!result.feedbackSuccess) {
+            const reason = cleanLogText(result.feedback || 'action node replay failed');
+            this.storePortalLavaPickupFailureContext(node, built.lines, logger);
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
+                failedCommand: result.command,
+                failureTarget: node.failure_edge_target || node.red_edge_target || null,
+            };
+        }
+
+        const lastCoord = this.lastActionResultCoord(built.lines);
+        if (lastCoord) {
+            this.storeChainPin(node, lastCoord, logger, 'action_result_coord');
+        }
+        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `replayed ${built.lines.length} ACTION line${built.lines.length === 1 ? '' : 's'}`);
+        return {
+            state: CHAIN_NODE_STATES.SUCCESS,
+            reason: `replayed ${built.lines.length} ACTION lines`,
+        };
+    }
+
+    executeSemanticNode(node, logger) {
+        const text = node.semantic_text || node.detail || node.label || '';
+        logger.append(`[CHAIN_SEMANTIC] node=${quoteLogValue(node.label)} text=${quoteLogValue(text)}`);
+        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'semantic node observed');
+        return {
+            state: CHAIN_NODE_STATES.SUCCESS,
+            reason: 'semantic node observed',
+        };
+    }
+
+    executePinFinderNode(node, logger) {
+        const finder = typeof node.pin_finder === 'string'
+            ? { kind: node.pin_finder }
+            : (node.pin_finder || {});
+        const kind = String(finder.kind || finder.name || finder.type || node.internal_skill || '').trim();
+        this.appendNodeDetailLines(logger, node, 'algorithm', this.pinFinderAlgorithmLogLines(node, finder, kind));
+        let pin = null;
+        let verticalLogStackAnalysis = null;
+        if ([
+            'tree.lowest_log_in_leaf_cluster',
+            'tree.lowest_log_near_leaf_cluster',
+            'lowest_log_in_leaf_cluster',
+        ].includes(kind)) {
+            pin = findLowestTreeLogPin(this.agent.bot, finder);
+        } else if ([
+            'block.nearest',
+            'nearest_block',
+            'block_nearest',
+        ].includes(kind)) {
+            pin = findNearestBlockPin(this.agent.bot, finder);
+        } else if ([
+            'tree.vertical_log_stack_second_from_bottom',
+            'tree.vertical_log_stack_pin',
+            'block.vertical_stack_second_from_bottom',
+            'vertical_log_stack_second_from_bottom',
+        ].includes(kind)) {
+            verticalLogStackAnalysis = analyzeVerticalLogStackPin(this.agent.bot, finder);
+            pin = verticalLogStackAnalysis.pin;
+            this.appendVerticalLogStackDiagnostics(logger, node, kind, verticalLogStackAnalysis);
+        } else {
+            const reason = kind
+                ? `unknown pin_finder kind ${kind}`
+                : 'pin_finder node is missing a kind';
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
+            };
+        }
+
+        if (!pin) {
+            const reason = `pin_finder ${kind} found no pin`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
+            };
+        }
+
+        this.storeChainPin(node, pin, logger, `pin_finder:${kind}`);
+        logger.append(`[CHAIN_PIN_FINDER] kind=${quoteLogValue(kind)} algorithm=${quoteLogValue(node.natural_language_algorithm || node.detail || '')} pin=${coordinateText(pin)}`);
+        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `pin=${coordinateText(pin)}`);
+        return {
+            state: CHAIN_NODE_STATES.SUCCESS,
+            reason: `pin found at ${coordinateText(pin)}`,
         };
     }
 
@@ -5772,9 +8145,101 @@ export class TaskMemory {
         return value;
     }
 
+    selectedLogBindingFromFeedback(command = '', feedback = '') {
+        const parsed = parseChainCommand(command);
+        const target = normalizeBindingItemName(parsed?.args?.[0] || '');
+        if (parsed?.commandName !== '!searchForBlock' || !['any_log', 'any_logs', 'log', 'logs'].includes(target)) {
+            return null;
+        }
+
+        const botBinding = this.agent.bot?._mindcraftSelectedLogBinding;
+        const feedbackText = String(feedback || '');
+        const selectedLogType = normalizeBindingItemName(
+            botBinding?.selected_log_type ||
+            feedbackText.match(/\bselected_log_type=([a-z0-9_]+)/i)?.[1] ||
+            feedbackText.match(/\bSelected log type ([a-z0-9_]+)/i)?.[1] ||
+            feedbackText.match(/\bFound ([a-z0-9_]+) at/i)?.[1] ||
+            '',
+        );
+        if (!selectedLogType || !isLogFamilyInventoryName(selectedLogType)) {
+            return null;
+        }
+
+        const selectedPlankType = normalizeBindingItemName(
+            botBinding?.selected_plank_type ||
+            feedbackText.match(/\bselected_plank_type=([a-z0-9_]+)/i)?.[1] ||
+            logTypeToPlankType(selectedLogType),
+        );
+        const coord = botBinding?.selected_log_coord || parseFirstCoordinateTriple(feedbackText) || null;
+        const clusterId = botBinding?.selected_cluster_id ||
+            feedbackText.match(/\bselected_cluster_id=([^\s.]+)/i)?.[1] ||
+            (coord ? `${selectedLogType}@[${coord.x},${coord.y},${coord.z}]` : selectedLogType);
+
+        return {
+            selected_log_type: selectedLogType,
+            selected_plank_type: selectedPlankType,
+            selected_log_coord: coord,
+            selected_cluster_id: clusterId,
+        };
+    }
+
+    bindSelectedLogType(binding, logger = null, source = 'search') {
+        if (!binding?.selected_log_type) {
+            return null;
+        }
+        const context = this.getChainContext();
+        context.selected_log_type = binding.selected_log_type;
+        context.selected_plank_type = binding.selected_plank_type || logTypeToPlankType(binding.selected_log_type);
+        context.selected_log_coord = binding.selected_log_coord || null;
+        context.selected_cluster_id = binding.selected_cluster_id || binding.selected_log_type;
+        logger?.append?.([
+            '[CHAIN_BINDING]',
+            `source=${quoteLogValue(source)}`,
+            `selected_log_type=${quoteLogValue(context.selected_log_type)}`,
+            `selected_plank_type=${quoteLogValue(context.selected_plank_type || 'unknown')}`,
+            `selected_cluster_id=${quoteLogValue(context.selected_cluster_id || 'unknown')}`,
+        ].join(' '));
+        return context;
+    }
+
+    clearSelectedLogBinding(logger = null, reason = 'clear') {
+        const context = this.getChainContext();
+        if (!context.selected_log_type && !context.selected_plank_type && !context.selected_log_coord && !context.selected_cluster_id) {
+            return;
+        }
+        context.selected_log_type = null;
+        context.selected_plank_type = null;
+        context.selected_log_coord = null;
+        context.selected_cluster_id = null;
+        if (this.agent.bot?._mindcraftSelectedLogBinding) {
+            delete this.agent.bot._mindcraftSelectedLogBinding;
+        }
+        logger?.append?.(`[CHAIN_BINDING_CLEAR] reason=${quoteLogValue(reason)}`);
+    }
+
+    captureUpstreamBinding(command = '', feedback = '', logger = null) {
+        const binding = this.selectedLogBindingFromFeedback(command, feedback);
+        if (!binding) {
+            return null;
+        }
+        return this.bindSelectedLogType(binding, logger, command);
+    }
+
     resolveRuntimeCommandPlaceholders(command = '') {
         const missing = [];
-        const resolved = String(command || '').replace(/\$(chainContext|stm)(?:\.[A-Za-z0-9_]+)+/g, (token) => {
+        const withMustache = String(command || '').replace(/\{\{([A-Za-z0-9_.]+)\}\}/g, (token, pathExpression) => {
+            const context = this.getChainContext();
+            if (pathExpression === 'selected_plank_type' && !context.selected_plank_type && context.selected_log_type) {
+                context.selected_plank_type = logTypeToPlankType(context.selected_log_type);
+            }
+            const value = this.resolveContextPath(pathExpression);
+            if (value == null || typeof value === 'object' || value === '') {
+                missing.push(pathExpression);
+                return token;
+            }
+            return String(value);
+        });
+        const resolved = withMustache.replace(/\$(chainContext|stm)(?:\.[A-Za-z0-9_]+)+/g, (token) => {
             const value = this.resolveContextPath(token.slice(1));
             if (value == null || typeof value === 'object') {
                 missing.push(token);
@@ -5807,9 +8272,10 @@ export class TaskMemory {
         context.lava_surface_block = null;
         context.lava_pool_safe_position = null;
         context.edge_lava_blocks = [];
+        context.maxLavaSearchAttempts = LAVA_SEARCH_MAX_ATTEMPTS;
         this.agent.portal_lava_anchor = null;
         if (logger) {
-            logger.append('[CHAIN_CONTEXT_RESET] lavaSearchAttempts=0 ignoredLavaCoords=0');
+            logger.append(`[CHAIN_CONTEXT_RESET] lavaSearchAttempts=0 maxLavaSearchAttempts=${formatAttemptLimit(LAVA_SEARCH_MAX_ATTEMPTS)} ignoredLavaCoords=0`);
         }
         return context;
     }
@@ -5818,8 +8284,10 @@ export class TaskMemory {
         const context = this.getChainContext();
         context.flintAttempts = 0;
         context.maxFlintAttempts = maxAttempts;
+        context.gravelSearchAttempts = 0;
+        context.maxGravelSearchAttempts = GRAVEL_SEARCH_MAX_ATTEMPTS;
         if (logger) {
-            logger.append(`[CHAIN_CONTEXT_RESET] flintAttempts=0 maxFlintAttempts=${maxAttempts}`);
+            logger.append(`[CHAIN_CONTEXT_RESET] flintAttempts=0 maxFlintAttempts=${maxAttempts} gravelSearchAttempts=0 maxGravelSearchAttempts=${GRAVEL_SEARCH_MAX_ATTEMPTS}`);
         }
         return context;
     }
@@ -5851,6 +8319,55 @@ export class TaskMemory {
             attempted: true,
             equipped: false,
             feedback: result.feedback,
+        };
+    }
+
+    async executeGravelSearchNode(node, index, logger, lines) {
+        const context = this.getChainContext();
+        const maxAttempts = this.getNodeMaxAttempts(node, context.maxGravelSearchAttempts || GRAVEL_SEARCH_MAX_ATTEMPTS);
+        context.maxGravelSearchAttempts = maxAttempts;
+        const attempts = Number.parseInt(context.gravelSearchAttempts || 0, 10) || 0;
+        if (attempts >= maxAttempts) {
+            const reason = `usable gravel not found after ${maxAttempts} local surface search attempts`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
+                failureTarget: this.chainNodeId({ id: node.chain_id }, 'failure'),
+            };
+        }
+
+        context.gravelSearchAttempts = attempts + 1;
+        const command = node.raw_command || `!searchForBlock("gravel", ${GRAVEL_SEARCH_RANGE})`;
+        logger.append(`[CHAIN_SEARCH] target=gravel range=${GRAVEL_SEARCH_RANGE} attempt=${context.gravelSearchAttempts}/${maxAttempts}`);
+        const result = await this.executeChainCommand(index, command, logger, lines);
+        if (result.feedbackSuccess) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'usable gravel found within local surface search radius', {
+                attempt: `${context.gravelSearchAttempts}/${maxAttempts}`,
+                range: GRAVEL_SEARCH_RANGE,
+            });
+            return {
+                state: CHAIN_NODE_STATES.SUCCESS,
+                reason: 'usable gravel found within local surface search radius',
+            };
+        }
+
+        const rawReason = cleanLogText(result.feedback || 'no usable gravel found');
+        const finalFailure = context.gravelSearchAttempts >= maxAttempts;
+        const reason = finalFailure
+            ? `usable gravel not found after ${maxAttempts} local surface search attempts`
+            : `usable gravel not found in local surface search attempt ${context.gravelSearchAttempts}/${maxAttempts}; relocating before retry`;
+        this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason, {
+            range: GRAVEL_SEARCH_RANGE,
+            feedback: rawReason,
+        });
+        return {
+            state: CHAIN_NODE_STATES.FAIL,
+            reason,
+            failedCommand: command,
+            failureTarget: finalFailure
+                ? this.chainNodeId({ id: node.chain_id }, 'failure')
+                : node.red_edge_target || node.failure_edge_target,
         };
     }
 
@@ -5998,10 +8515,14 @@ export class TaskMemory {
         for (const candidate of candidates.slice(0, 12)) {
             this.appendLavaDebug(logger, [
                 `[LAVA_POOL] candidate_line=${candidate.lineText}`,
+                candidate.method ? `method=${candidate.method}` : null,
                 `anchor_direction=${candidate.anchorDirection}`,
                 `helper_direction=${candidate.helperDirection}`,
                 `pin=${candidate.pinText}`,
                 candidate.safeStandText ? `safe_stand=${candidate.safeStandText}` : null,
+                candidate.supportFillText ? `support_fill=[${candidate.supportFillText}]` : null,
+                candidate.missingLavaText ? `missing_lava=[${candidate.missingLavaText}]` : null,
+                candidate.donorLavaText ? `donor_lava=[${candidate.donorLavaText}]` : null,
                 `rot=${candidate.rot}`,
                 `valid=${candidate.valid}`,
                 `score=${candidate.score}`,
@@ -6017,6 +8538,521 @@ export class TaskMemory {
             }
             this.appendLavaDebug(logger, `[LAVA_POOL] rot=${chosen.rot}`);
         }
+    }
+
+    choosePortalSupportBlockItem() {
+        const preferred = [
+            'dirt',
+            'cobblestone',
+            'stone',
+            'grass_block',
+            'netherrack',
+            'deepslate',
+            'andesite',
+            'granite',
+            'diorite',
+        ];
+        return preferred.find(item => this.getInventoryCount(item) > 0) || null;
+    }
+
+    isPortalSupportBlock(block) {
+        if (!block) {
+            return false;
+        }
+        if (['air', 'cave_air', 'void_air', 'water', 'lava', 'fire', 'magma_block'].includes(block.name)) {
+            return false;
+        }
+        if (block.boundingBox) {
+            return block.boundingBox !== 'empty';
+        }
+        return true;
+    }
+
+    async materializeLavaAnchorSupport(candidate, logger) {
+        const coords = (candidate?.supportFillCoords || []).filter(Boolean);
+        if (!coords.length) {
+            return {
+                success: true,
+                reason: 'support side already solid enough',
+            };
+        }
+
+        const item = this.choosePortalSupportBlockItem();
+        if (!item) {
+            return {
+                success: false,
+                reason: 'no solid inventory block available for lava anchor support fill',
+            };
+        }
+
+        this.appendLavaDebug(logger, `[LAVA_POOL] support_fill_item=${item} coords=[${coords.map(formatPin).join(',')}]`);
+        for (const coord of coords) {
+            const block = this.agent.bot?.blockAt?.(new Vec3(coord.x, coord.y, coord.z));
+            if (this.isPortalSupportBlock(block)) {
+                this.appendLavaDebug(logger, `[LAVA_POOL] support_fill_skip coord=${formatPin(coord)} block=${block.name}`);
+                continue;
+            }
+            try {
+                const placed = await placeBlock(this.agent.bot, item, coord.x, coord.y, coord.z, 'top');
+                if (!placed) {
+                    return {
+                        success: false,
+                        reason: `failed to place ${item} at ${formatPin(coord)}`,
+                    };
+                }
+                this.appendLavaDebug(logger, `[LAVA_POOL] support_fill_placed coord=${formatPin(coord)} item=${item}`);
+            } catch (error) {
+                return {
+                    success: false,
+                    reason: `support fill threw at ${formatPin(coord)}: ${error.message}`,
+                };
+            }
+        }
+
+        return {
+            success: true,
+            reason: `filled ${coords.length} support coordinate${coords.length === 1 ? '' : 's'} with ${item}`,
+        };
+    }
+
+    isPortalAnchorAirClear(block) {
+        return !block || ['air', 'cave_air', 'void_air'].includes(block.name);
+    }
+
+    getBlockAtCoord(coord) {
+        return this.agent.bot?.blockAt?.(new Vec3(coord.x, coord.y, coord.z)) || null;
+    }
+
+    parsePortalRelativeCoord(value) {
+        if (Array.isArray(value) && value.length >= 3) {
+            return {
+                x: Number.parseInt(value[0], 10) || 0,
+                y: Number.parseInt(value[1], 10) || 0,
+                z: Number.parseInt(value[2], 10) || 0,
+            };
+        }
+        const parsed = parseInlineCoordinate(String(value || ''), { relative: true });
+        if (parsed) {
+            return parsed;
+        }
+        return { x: 0, y: 0, z: 0 };
+    }
+
+    rotatePortalRelativeCoord(coord, rot = 0) {
+        const normalized = ((Number.parseInt(rot, 10) % 360) + 360) % 360;
+        switch (normalized) {
+            case 90:
+                return { x: -coord.z, y: coord.y, z: coord.x };
+            case 180:
+                return { x: -coord.x, y: coord.y, z: -coord.z };
+            case 270:
+                return { x: coord.z, y: coord.y, z: -coord.x };
+            case 0:
+            default:
+                return { ...coord };
+        }
+    }
+
+    resolvePortalRelativeCoord(relativeCoord) {
+        const context = this.getChainContext();
+        const pin = context.portal_anchor_pin || this.agent.portal_lava_anchor?.pin || this.agent.portal_replay_log?.anchor?.pin || null;
+        const rot = context.portal_anchor_rot ?? this.agent.portal_lava_anchor?.rot ?? this.agent.portal_replay_log?.anchor?.rot ?? 0;
+        if (!pin) {
+            return {
+                ok: false,
+                reason: 'missing portal anchor pin',
+            };
+        }
+        const relative = this.parsePortalRelativeCoord(relativeCoord);
+        const rotated = this.rotatePortalRelativeCoord(relative, rot);
+        return {
+            ok: true,
+            relative,
+            rot,
+            coord: {
+                x: Math.floor(pin.x + rotated.x),
+                y: Math.floor(pin.y + rotated.y),
+                z: Math.floor(pin.z + rotated.z),
+            },
+        };
+    }
+
+    executePortalReplayVerifyAirNode(node, logger) {
+        const resolved = this.resolvePortalRelativeCoord(node.relative_coord || PORTAL_AIR_CLEARANCE_COORDS[0]);
+        if (!resolved.ok) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, resolved.reason);
+            return this.lavaAnchorFail(resolved.reason, null, node.red_edge_target || node.failure_edge_target);
+        }
+
+        const context = this.getChainContext();
+        context.portal_clearance_x = resolved.coord.x;
+        context.portal_clearance_y = resolved.coord.y;
+        context.portal_clearance_z = resolved.coord.z;
+        context.portal_clearance_coord_text = coordinateText(resolved.coord);
+        context.portal_clearance_coord = resolved.coord;
+        logger.append([
+            '[CHAIN_PORTAL_CLEARANCE]',
+            `relative=${coordinateText(resolved.relative)}`,
+            `rot=${resolved.rot}`,
+            `coord=${coordinateText(resolved.coord)}`,
+        ].join(' '));
+
+        const block = this.getBlockAtCoord(resolved.coord);
+        if (this.isPortalAnchorAirClear(block)) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `air clear at ${coordinateText(resolved.coord)}`);
+            return this.lavaAnchorSuccess(`air clear at ${coordinateText(resolved.coord)}`);
+        }
+
+        const reason = `portal clearance blocked by ${block?.name || 'unknown'} at ${coordinateText(resolved.coord)}`;
+        this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+        return this.lavaAnchorFail(reason, null, node.red_edge_target || node.failure_edge_target);
+    }
+
+    executePortalReplayVerifyNotCobblestoneNode(node, logger) {
+        const resolved = this.resolvePortalRelativeCoord(node.relative_coord || PORTAL_ACTION_003_RESULT_COORD);
+        if (!resolved.ok) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, resolved.reason);
+            return this.lavaAnchorFail(resolved.reason, null, node.red_edge_target || node.failure_edge_target);
+        }
+
+        const context = this.getChainContext();
+        context.portal_cobblestone_x = resolved.coord.x;
+        context.portal_cobblestone_y = resolved.coord.y;
+        context.portal_cobblestone_z = resolved.coord.z;
+        context.portal_cobblestone_coord_text = coordinateText(resolved.coord);
+        context.portal_cobblestone_coord = resolved.coord;
+        logger.append([
+            '[CHAIN_PORTAL_COBBLESTONE_CHECK]',
+            `relative=${coordinateText(resolved.relative)}`,
+            `rot=${resolved.rot}`,
+            `coord=${coordinateText(resolved.coord)}`,
+        ].join(' '));
+
+        const block = this.getBlockAtCoord(resolved.coord);
+        if (block?.name === 'cobblestone') {
+            const reason = `portal action 03 left cobblestone at ${coordinateText(resolved.coord)}`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return this.lavaAnchorFail(reason, null, node.red_edge_target || node.failure_edge_target);
+        }
+
+        const reason = `no cobblestone at ${coordinateText(resolved.coord)} (${block?.name || 'missing'})`;
+        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, reason);
+        return this.lavaAnchorSuccess(reason);
+    }
+
+    async waitForPortalBlockState(coord, targetNames, timeoutMs = PORTAL_WATER_FLOW_TIMEOUT_MS) {
+        const bot = this.agent.bot;
+        const targets = new Set(targetNames);
+        const readName = () => this.getBlockAtCoord(coord)?.name || 'missing';
+        const initial = readName();
+        if (targets.has(initial) || typeof bot?.on !== 'function' || timeoutMs <= 0) {
+            return initial;
+        }
+
+        return await new Promise((resolve) => {
+            let settled = false;
+            let timer = null;
+            const removeListener = () => {
+                if (typeof bot.off === 'function') bot.off('blockUpdate', onBlockUpdate);
+                else if (typeof bot.removeListener === 'function') bot.removeListener('blockUpdate', onBlockUpdate);
+            };
+            const finish = (name) => {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                removeListener();
+                resolve(name);
+            };
+            const onBlockUpdate = (oldBlock, newBlock) => {
+                const changed = newBlock?.position || oldBlock?.position || null;
+                if (!changed || Math.floor(changed.x) !== coord.x || Math.floor(changed.y) !== coord.y || Math.floor(changed.z) !== coord.z) {
+                    return;
+                }
+                const name = readName();
+                if (targets.has(name)) finish(name);
+            };
+            bot.on('blockUpdate', onBlockUpdate);
+            const afterSubscribe = readName();
+            if (targets.has(afterSubscribe)) {
+                finish(afterSubscribe);
+                return;
+            }
+            timer = setTimeout(() => finish(readName()), timeoutMs);
+        });
+    }
+
+    async executePortalReplayVerifyWaterFlowNode(node, logger) {
+        const resolved = this.resolvePortalRelativeCoord(node.relative_coord || PORTAL_ACTION_003_RESULT_COORD);
+        if (!resolved.ok) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, resolved.reason);
+            return this.lavaAnchorFail(resolved.reason, null, this.chainNodeId({ id: node.chain_id }, 'failure'));
+        }
+
+        const context = this.getChainContext();
+        context.portal_action_003_coord = resolved.coord;
+        const timeoutMs = Math.max(0, Number.parseInt(node.timeout_ms ?? PORTAL_WATER_FLOW_TIMEOUT_MS, 10));
+        const observed = await this.waitForPortalBlockState(resolved.coord, ['water', 'cobblestone'], timeoutMs);
+        logger.append([
+            '[CHAIN_PORTAL_WATER_CHECK]',
+            `relative=${coordinateText(resolved.relative)}`,
+            `rot=${resolved.rot}`,
+            `coord=${coordinateText(resolved.coord)}`,
+            `observed=${observed}`,
+        ].join(' '));
+
+        if (observed === 'water') {
+            const reason = `water flowed into portal Action 3 coordinate ${coordinateText(resolved.coord)}`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, reason);
+            return this.lavaAnchorSuccess(reason);
+        }
+        if (observed === 'cobblestone') {
+            const reason = `portal Action 3 coordinate became cobblestone at ${coordinateText(resolved.coord)}`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return this.lavaAnchorFail(reason, null, node.red_edge_target || node.failure_edge_target);
+        }
+
+        const reason = `water did not flow into portal Action 3 coordinate ${coordinateText(resolved.coord)} after ${timeoutMs}ms; observed ${observed}`;
+        this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+        return this.lavaAnchorFail(reason, null, this.chainNodeId({ id: node.chain_id }, 'failure'));
+    }
+
+    async executePortalReplayBreakAction003CobblestoneNode(node, logger) {
+        const resolved = this.resolvePortalRelativeCoord(node.relative_coord || PORTAL_ACTION_003_RESULT_COORD);
+        if (!resolved.ok) {
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, resolved.reason);
+            return this.lavaAnchorFail(resolved.reason, null, node.red_edge_target || node.failure_edge_target);
+        }
+
+        const before = this.getBlockAtCoord(resolved.coord)?.name || 'missing';
+        if (before === 'water') {
+            const reason = `water already occupies portal Action 3 coordinate ${coordinateText(resolved.coord)}`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, reason);
+            return this.lavaAnchorSuccess(reason);
+        }
+        if (before !== 'cobblestone') {
+            const reason = `cannot repair portal Action 3 coordinate ${coordinateText(resolved.coord)}; expected cobblestone, observed ${before}`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return this.lavaAnchorFail(reason, null, node.red_edge_target || node.failure_edge_target);
+        }
+
+        const broken = await this.helpers.breakBlockAt(this.agent.bot, resolved.coord.x, resolved.coord.y, resolved.coord.z);
+        const observed = this.getBlockAtCoord(resolved.coord)?.name || 'missing';
+        logger.append(`[CHAIN_PORTAL_COBBLESTONE_REPAIR] coord=${coordinateText(resolved.coord)} broken=${Boolean(broken)} observed=${observed}`);
+        if (broken || observed !== 'cobblestone') {
+            const reason = `removed cobblestone from portal Action 3 coordinate ${coordinateText(resolved.coord)}`;
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, reason);
+            return this.lavaAnchorSuccess(reason);
+        }
+
+        const reason = `failed to remove cobblestone from portal Action 3 coordinate ${coordinateText(resolved.coord)}`;
+        this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+        return this.lavaAnchorFail(reason, null, node.red_edge_target || node.failure_edge_target);
+    }
+
+    async collectLavaBucketForAnchorFill(candidate, usedDonorKeys, logger, lines, index) {
+        if (this.hasEquivalentInventory('lava_bucket', 1)) {
+            return {
+                success: true,
+                reason: 'already holding lava_bucket',
+            };
+        }
+
+        const donors = (candidate?.donorLavaCoords || []).filter(coord => !usedDonorKeys.has(lavaCoordKey(coord)));
+        for (const donor of donors) {
+            const block = this.getBlockAtCoord(donor);
+            if (!isLavaSourceBlock(block)) {
+                this.appendLavaDebug(logger, `[LAVA_POOL] lava_fill_donor_skip coord=${formatPin(donor)} block=${block?.name || 'missing'}`);
+                usedDonorKeys.add(lavaCoordKey(donor));
+                continue;
+            }
+            try {
+                this.appendLavaDebug(logger, `[LAVA_POOL] lava_fill_collect_donor coord=${formatPin(donor)}`);
+                const used = await useToolOnBlock(this.agent.bot, 'bucket', block);
+                usedDonorKeys.add(lavaCoordKey(donor));
+                if (used || this.hasEquivalentInventory('lava_bucket', 1)) {
+                    return {
+                        success: true,
+                        reason: `collected donor lava at ${formatPin(donor)}`,
+                    };
+                }
+            } catch (error) {
+                usedDonorKeys.add(lavaCoordKey(donor));
+                this.appendLavaDebug(logger, `[LAVA_POOL] lava_fill_donor_error coord=${formatPin(donor)} reason=${quoteLogValue(error.message)}`);
+            }
+        }
+
+        return {
+            success: false,
+            reason: donors.length
+                ? 'failed to collect donor lava outside projected strip for lava fill'
+                : 'no donor source lava outside projected strip for lava fill',
+        };
+    }
+
+    async materializeLavaAnchorSourceStrip(candidate, logger, lines, index) {
+        const coords = (candidate?.missingLavaCoords || []).filter(Boolean);
+        if (!coords.length) {
+            return {
+                success: true,
+                reason: 'source lava strip already complete',
+            };
+        }
+
+        this.appendLavaDebug(logger, [
+            `[LAVA_POOL] lava_fill_plan`,
+            `present=[${candidate.presentLineText || ''}]`,
+            `missing=[${coords.map(formatPin).join(',')}]`,
+            candidate.donorLavaText ? `donors=[${candidate.donorLavaText}]` : 'donors=[]',
+        ].join(' '));
+
+        const usedDonorKeys = new Set();
+        for (const coord of coords) {
+            const existing = this.getBlockAtCoord(coord);
+            if (isLavaSourceBlock(existing)) {
+                this.appendLavaDebug(logger, `[LAVA_POOL] lava_fill_skip coord=${formatPin(coord)} block=lava`);
+                continue;
+            }
+            if (existing && !this.isPortalAnchorAirClear(existing)) {
+                this.appendLavaDebug(logger, `[LAVA_POOL] lava_fill_clear coord=${formatPin(coord)} block=${existing.name}`);
+                try {
+                    const cleared = await breakBlockAt(this.agent.bot, coord.x, coord.y, coord.z);
+                    if (!cleared && !this.isPortalAnchorAirClear(this.getBlockAtCoord(coord))) {
+                        return {
+                            success: false,
+                            reason: `failed to clear ${existing.name} at ${formatPin(coord)} before lava fill`,
+                        };
+                    }
+                } catch (error) {
+                    return {
+                        success: false,
+                        reason: `clearing ${formatPin(coord)} threw: ${error.message}`,
+                    };
+                }
+            }
+
+            const lava = await this.collectLavaBucketForAnchorFill(candidate, usedDonorKeys, logger, lines, index);
+            if (!lava.success) {
+                return lava;
+            }
+            try {
+                const placed = await placeBlock(this.agent.bot, 'lava', coord.x, coord.y, coord.z, 'top');
+                if (!placed && !isLavaSourceBlock(this.getBlockAtCoord(coord))) {
+                    return {
+                        success: false,
+                        reason: `failed to place lava at ${formatPin(coord)}`,
+                    };
+                }
+                this.appendLavaDebug(logger, `[LAVA_POOL] lava_fill_placed coord=${formatPin(coord)} reason=${quoteLogValue(lava.reason)}`);
+            } catch (error) {
+                return {
+                    success: false,
+                    reason: `placing lava at ${formatPin(coord)} threw: ${error.message}`,
+                };
+            }
+        }
+
+        return {
+            success: true,
+            reason: `filled ${coords.length} missing lava coordinate${coords.length === 1 ? '' : 's'}`,
+        };
+    }
+
+    selectLavaAnchorCandidate(bot, lavaPool) {
+        const edgeLava = identifyEdgeLava(bot, lavaPool);
+        const edgeCandidates = findFourEdgeLavaLineCandidates(bot, edgeLava);
+        const edgeChosen = edgeCandidates.find(candidate => candidate.valid) || null;
+        if (edgeChosen) {
+            return {
+                edgeLava,
+                candidates: edgeCandidates,
+                chosen: edgeChosen,
+                fallback: false,
+            };
+        }
+
+        const fallbackCandidates = findFourSourceLavaLineCandidates(bot, lavaPool);
+        if (fallbackCandidates.length) {
+            return {
+                edgeLava,
+                candidates: [...edgeCandidates, ...fallbackCandidates],
+                chosen: fallbackCandidates[0],
+                fallback: true,
+                construction: false,
+            };
+        }
+        const constructionCandidates = findConstructableSourceLavaLineCandidates(bot, lavaPool);
+        return {
+            edgeLava,
+            candidates: [...edgeCandidates, ...fallbackCandidates, ...constructionCandidates],
+            chosen: constructionCandidates[0] || null,
+            fallback: constructionCandidates.length > 0,
+            construction: constructionCandidates.length > 0,
+        };
+    }
+
+    async materializeLavaAnchorFallbacks(selection, fallbackStart, logger, lines, index, context) {
+        let currentSelection = selection;
+        let chosen = currentSelection.chosen;
+
+        if (currentSelection.construction && chosen?.method === 'partial-source-strip-lava-fill') {
+            const fill = await this.materializeLavaAnchorSourceStrip(chosen, logger, lines, index);
+            if (!fill.success) {
+                return {
+                    success: false,
+                    reason: fill.reason,
+                    selection: currentSelection,
+                    chosen,
+                };
+            }
+            this.appendLavaDebug(logger, `[LAVA_POOL] partial_strip_ready reason=${quoteLogValue(fill.reason)}`);
+            const seed = (chosen.line || []).find(pos => isLavaSourceBlock(this.getBlockAtCoord(pos)))
+                || chosen.line?.[0]
+                || fallbackStart;
+            const refreshedPool = floodFillLavaPool(this.agent.bot, seed, { maxBlocks: 512 });
+            context.lava_pool_blocks = refreshedPool.length ? refreshedPool : context.lava_pool_blocks;
+            currentSelection = this.selectLavaAnchorCandidate(this.agent.bot, context.lava_pool_blocks || []);
+            context.edge_lava_blocks = currentSelection.edgeLava;
+            context.portal_anchor_candidates = currentSelection.candidates;
+            chosen = currentSelection.chosen;
+            this.appendLavaDebug(logger, `[LAVA_POOL] partial_strip_rerun_edge_lava_count=${currentSelection.edgeLava.length}`);
+            this.appendLavaCandidateDebug(logger, currentSelection.candidates, chosen);
+            if (currentSelection.construction && chosen?.method === 'partial-source-strip-lava-fill') {
+                return {
+                    success: false,
+                    reason: 'partial lava strip fill did not produce a four-lava anchor line',
+                    selection: currentSelection,
+                    chosen,
+                };
+            }
+        }
+
+        if (currentSelection.fallback && chosen?.method === 'source-strip-support-fill') {
+            const fill = await this.materializeLavaAnchorSupport(chosen, logger);
+            if (!fill.success) {
+                return {
+                    success: false,
+                    reason: fill.reason,
+                    selection: currentSelection,
+                    chosen,
+                };
+            }
+            this.appendLavaDebug(logger, `[LAVA_POOL] fallback_support_ready reason=${quoteLogValue(fill.reason)}`);
+            const refreshedPool = floodFillLavaPool(this.agent.bot, chosen.line?.[0] || fallbackStart, { maxBlocks: 512 });
+            context.lava_pool_blocks = refreshedPool.length ? refreshedPool : context.lava_pool_blocks;
+            currentSelection = this.selectLavaAnchorCandidate(this.agent.bot, context.lava_pool_blocks || []);
+            context.edge_lava_blocks = currentSelection.edgeLava;
+            context.portal_anchor_candidates = currentSelection.candidates;
+            chosen = currentSelection.chosen || chosen;
+            this.appendLavaDebug(logger, `[LAVA_POOL] fallback_rerun_edge_lava_count=${currentSelection.edgeLava.length}`);
+            this.appendLavaCandidateDebug(logger, currentSelection.candidates, chosen);
+        }
+
+        return {
+            success: Boolean(chosen),
+            reason: chosen ? 'lava anchor fallback materialized' : 'no valid 4-lava anchor line in scanned pool',
+            selection: currentSelection,
+            chosen,
+        };
     }
 
     appendLavaDebug(logger, text) {
@@ -6068,6 +9104,30 @@ export class TaskMemory {
         };
     }
 
+    failureSourceSignalKey(context = {}) {
+        return [
+            context.chain_id || context.chain_name || 'unknown-chain',
+            context.source_node_id || context.failed_node || 'unknown-node',
+        ].join('::');
+    }
+
+    recordFailureSourceSignal(counts, context = {}, logger = null) {
+        if (!counts || !context) {
+            return 1;
+        }
+        const key = this.failureSourceSignalKey(context);
+        const nextCount = (counts.get(key) || 0) + 1;
+        counts.set(key, nextCount);
+        logger?.append?.([
+            '[FAILURE_NODE]',
+            `source_signal_count=${nextCount}`,
+            `limit=${FAILURE_SOURCE_SIGNAL_LIMIT}`,
+            `chain=${quoteLogValue(context.chain_name)}`,
+            `source_node=${quoteLogValue(context.failed_node)}`,
+        ].join(' '));
+        return nextCount;
+    }
+
     decodeFailureContext(context = {}) {
         const text = [
             context.raw_reason,
@@ -6086,7 +9146,7 @@ export class TaskMemory {
             return {
                 reasonType: 'missing_or_unusable_crafting_table',
                 repairCommands: ['!craftRecipe("crafting_table", 1)'],
-                preferredGraphChain: 'retrieve crafting table location',
+                preferredGraphChain: 'craft crafting table',
                 requirements,
             };
         }
@@ -6206,12 +9266,29 @@ export class TaskMemory {
         };
     }
 
-    async runMissingCraftingTableRepair(decoded, logger, lines = []) {
-        const graphChainName = decoded.preferredGraphChain || 'retrieve crafting table location';
-        const resolvedGraphChain = this.resolveChainEntry(graphChainName);
-        if (resolvedGraphChain.entry) {
+    async runMissingCraftingTableRepair(decoded, logger, lines = [], context = {}) {
+        const graphChainNames = uniq([
+            decoded.preferredGraphChain,
+            'craft crafting table',
+        ]);
+        const currentChainKey = normalizeInstructionLookup(context?.chain_name || '');
+
+        for (const graphChainName of graphChainNames) {
+            const resolvedGraphChain = this.resolveChainEntry(graphChainName);
+            if (!resolvedGraphChain.entry) {
+                continue;
+            }
+            const targetChainKey = normalizeInstructionLookup(resolvedGraphChain.entry.instruction);
+            if (
+                (currentChainKey && targetChainKey === currentChainKey) ||
+                (context?.chain_id && resolvedGraphChain.entry.id === context.chain_id)
+            ) {
+                logger.append(`[FAILURE_NODE] skipped_self_referential_repair_chain=${quoteLogValue(resolvedGraphChain.entry.instruction)}`);
+                continue;
+            }
+
             const command = `!runChain("${resolvedGraphChain.entry.instruction}")`;
-            logger.append(`[CHAIN_SIGNAL] fired_blue_dotted_edge from="crafting node failure" to=${quoteLogValue(resolvedGraphChain.entry.instruction)}`);
+            logger.append(`[CHAIN_SIGNAL] fired_blue_dotted_edge from="Lackage" to=${quoteLogValue(resolvedGraphChain.entry.instruction)}`);
             const result = await this.executeChainCommand(-1, command, logger, lines);
             if (result.feedbackSuccess) {
                 return {
@@ -6228,22 +9305,16 @@ export class TaskMemory {
         }, logger, lines);
     }
 
-    returnPSignalAfterFailureRepair(context, logger) {
+    returnSSignalAfterFailureRepair(context, logger) {
         if (!context?.entry || !context?.nodes?.length) {
             return null;
         }
-        logger.append(`[FAILURE_NODE] repair complete, returning P-signal to chain=${quoteLogValue(context.chain_name)} source_node=${quoteLogValue(context.failed_node)}`);
-        const scan = this.evaluateChainPSignal(
-            context.entry,
-            context.nodes,
-            logger,
-            context.instructionNode || context.nodes[0],
-            context.defaultStartNode || context.nodes[1] || null,
-        );
-        return scan || {
+        logger.append(`[FAILURE_NODE] repair complete, returning S-signal to chain=${quoteLogValue(context.chain_name)} source_node=${quoteLogValue(context.failed_node)}`);
+        return {
             complete: false,
             startNode: context.sourceNode,
-            reason: 'no p_signal scan available after repair',
+            signal: 'S',
+            reason: `failure repair complete; S-signal resumes at ${context.failed_node}`,
         };
     }
 
@@ -6261,6 +9332,17 @@ export class TaskMemory {
         this.recordFailureContextForVisualizer(context, decoded);
         logger.append(`[FAILURE_NODE] received failure from=${quoteLogValue(context.failed_node)} chain=${quoteLogValue(context.chain_name)}`);
         logger.append(`[FAILURE_NODE] reason_type=${quoteLogValue(decoded.reasonType)}`);
+        const sourceSignalCount = this.recordFailureSourceSignal(options.failureSignalCounts, context, logger);
+        if (sourceSignalCount > FAILURE_SOURCE_SIGNAL_LIMIT) {
+            const reason = `failure repair signal limit exceeded for ${context.failed_node}`;
+            logger.append(`[FAILURE_NODE] final_failure_route reason=${quoteLogValue(reason)}`);
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
+                decoded,
+            };
+        }
         if (decoded.requirements?.length) {
             logger.append(`[FAILURE_NODE] missing_requirements=${quoteLogValue(decoded.requirements.map(req => `${req.item}:${req.count}`).join(', '))}`);
         }
@@ -6291,7 +9373,7 @@ export class TaskMemory {
         }
 
         const repair = decoded.reasonType === 'missing_or_unusable_crafting_table'
-            ? await this.runMissingCraftingTableRepair(decoded, logger, options.lines || [])
+            ? await this.runMissingCraftingTableRepair(decoded, logger, options.lines || [], context)
             : await this.runFailureRepairCommands(decoded, logger, options.lines || []);
         if (!repair.repaired) {
             this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, repair.reason || 'deterministic repair failed');
@@ -6303,13 +9385,23 @@ export class TaskMemory {
             };
         }
 
-        const scan = this.returnPSignalAfterFailureRepair(context, logger);
-        if (scan?.complete || !scan?.startNode) {
+        const scan = this.returnSSignalAfterFailureRepair(context, logger);
+        if (scan?.complete) {
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'failure repair satisfied source chain');
             return {
                 state: 'REPAIRED',
                 complete: true,
                 reason: 'failure repair satisfied source chain',
+                decoded,
+                scan,
+            };
+        }
+        if (!scan?.startNode) {
+            const reason = 'failure repair complete but source node is unavailable';
+            this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+            return {
+                state: CHAIN_NODE_STATES.FAIL,
+                reason,
                 decoded,
                 scan,
             };
@@ -6405,8 +9497,25 @@ export class TaskMemory {
             return this.executeDirtScaffoldNode(node, index, logger, lines);
         }
 
+        if (skill === 'portal_replay.verify_air') {
+            return this.executePortalReplayVerifyAirNode(node, logger);
+        }
+        if (skill === 'portal_replay.verify_not_cobblestone') {
+            return this.executePortalReplayVerifyNotCobblestoneNode(node, logger);
+        }
+        if (skill === 'portal_replay.verify_water_flow') {
+            return this.executePortalReplayVerifyWaterFlowNode(node, logger);
+        }
+        if (skill === 'portal_replay.break_action_003_cobblestone') {
+            return this.executePortalReplayBreakAction003CobblestoneNode(node, logger);
+        }
+
         if (skill === 'flint_loop.craft_stone_shovel') {
             return this.executeInventoryPrerequisiteNode(node, index, logger, lines, 'stone_shovel', 'craft a stone shovel');
+        }
+
+        if (skill === 'flint_loop.search_gravel') {
+            return this.executeGravelSearchNode(node, index, logger, lines);
         }
 
         if (skill === 'flint_loop.collect_gravel_once') {
@@ -6418,21 +9527,33 @@ export class TaskMemory {
         }
 
         if (skill === 'lava_anchor.search_lava') {
-            context.portal_anchor_search_attempts = (context.portal_anchor_search_attempts || 0) + 1;
-            if (context.portal_anchor_search_attempts > 4) {
-                this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'max lava search attempts exceeded');
-                return this.lavaAnchorFail('max lava search attempts exceeded', null, this.chainNodeId({ id: node.chain_id }, 'failure'));
+            const maxAttempts = LAVA_SEARCH_MAX_ATTEMPTS;
+            const finiteMaxAttempts = Number.isFinite(maxAttempts);
+            const maxAttemptsLabel = formatAttemptLimit(maxAttempts);
+            context.maxLavaSearchAttempts = maxAttempts;
+            const attempts = Number.parseInt(context.portal_anchor_search_attempts || 0, 10) || 0;
+            if (finiteMaxAttempts && attempts >= maxAttempts) {
+                const reason = `safe lava patch not found after ${maxAttempts} local surface search attempts`;
+                this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+                return this.lavaAnchorFail(reason, null, this.chainNodeId({ id: node.chain_id }, 'failure'));
             }
 
-            const command = node.raw_command || '!searchForBlock("lava", 511)';
+            // algorithm-ref:start lava_anchor.search_lava:search_command
+            context.portal_anchor_search_attempts = attempts + 1;
+            const command = node.raw_command || `!searchForBlock("lava", ${LAVA_SEARCH_RANGE})`;
+            logger.append(`[CHAIN_SEARCH] target=lava range=${LAVA_SEARCH_RANGE} attempt=${context.portal_anchor_search_attempts}/${maxAttemptsLabel} probes=surface,y-40,y=-54`);
             const result = await this.executeChainCommand(index, command, logger, lines);
             const parsedCoord = parseFirstCoordinateTriple(result.feedback);
             const parsedIgnored = parsedCoord && this.isIgnoredLavaCoord(context, parsedCoord);
+            // algorithm-ref:end lava_anchor.search_lava:search_command
             let found = null;
             if (parsedCoord && parsedIgnored) {
+                // algorithm-ref:start lava_anchor.search_lava:reject_ignored
                 this.appendNodeState(logger, CHAIN_NODE_STATES.REPEAT, 'found ignored lava; searching/moving again');
+                // algorithm-ref:end lava_anchor.search_lava:reject_ignored
             } else if (parsedCoord) {
-                found = findLavaSurfaceBlock(bot, parsedCoord, { searchRange: 48, ignored });
+                // algorithm-ref:start lava_anchor.search_lava:redirect_surface
+                found = findLavaSurfaceBlock(bot, parsedCoord, { searchRange: LAVA_SEARCH_RANGE, ignored });
                 if (found && lavaCoordKey(found) !== lavaCoordKey(parsedCoord)) {
                     this.appendLavaDebug(logger, `[LAVA_POOL] search_result_surface_redirect from=${formatPin(parsedCoord)} to=${formatPin(found)}`);
                 }
@@ -6440,41 +9561,56 @@ export class TaskMemory {
                     this.addIgnoredLavaCoords(context, [parsedCoord]);
                     this.appendNodeState(logger, CHAIN_NODE_STATES.REPEAT, 'found non-surface lava; searching/moving again');
                 }
+                // algorithm-ref:end lava_anchor.search_lava:redirect_surface
             }
-            found ||= findLavaSurfaceBlock(bot, null, { searchRange: 48, ignored: context.portal_anchor_ignored_lava });
+            found ||= findLavaSurfaceBlock(bot, null, { searchRange: LAVA_SEARCH_RANGE, ignored: context.portal_anchor_ignored_lava });
             if (!found) {
-                const reason = parsedCoord
+                const localReason = parsedCoord
                     ? (parsedIgnored ? 'found ignored lava; searching/moving again' : 'found non-surface lava; searching/moving again')
                     : 'no surface source lava coordinate found';
-                if (!parsedCoord) {
-                    this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
-                    return this.lavaAnchorFail(reason, command);
-                }
+                const finalFailure = finiteMaxAttempts && context.portal_anchor_search_attempts >= maxAttempts;
+                const reason = finalFailure
+                    ? `safe lava patch not found after ${maxAttempts} local surface search attempts`
+                    : `${localReason}; relocating before retry`;
+                this.appendNodeState(logger, finalFailure ? CHAIN_NODE_STATES.FAIL : CHAIN_NODE_STATES.REPEAT, reason, {
+                    range: LAVA_SEARCH_RANGE,
+                    feedback: cleanLogText(result.feedback || ''),
+                });
                 return {
-                    state: CHAIN_NODE_STATES.REPEAT,
+                    state: finalFailure ? CHAIN_NODE_STATES.FAIL : CHAIN_NODE_STATES.REPEAT,
                     reason,
                     failedCommand: command,
+                    failureTarget: finalFailure
+                        ? this.chainNodeId({ id: node.chain_id }, 'failure')
+                        : node.red_edge_target || node.failure_edge_target,
                 };
             }
+            // algorithm-ref:start lava_anchor.search_lava:store_candidate
             context.lava_pool_candidate = found;
             this.appendLavaDebug(logger, `[LAVA_POOL] found lava at=${formatPin(found)}`);
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `found lava at=${formatPin(found)}`);
             return this.lavaAnchorSuccess(`found lava at=${formatPin(found)}`);
+            // algorithm-ref:end lava_anchor.search_lava:store_candidate
         }
 
         if (skill === 'lava_anchor.move_search_again') {
-            const command = node.raw_command || '!moveAway(100)';
+            // algorithm-ref:start lava_anchor.move_search_again:move_away
+            const command = node.raw_command || LAVA_SEARCH_RETRY_COMMAND;
             const result = await this.executeChainCommand(index, command, logger, lines);
             if (!result.feedbackSuccess) {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, cleanLogText(result.feedback || 'move/search repair failed'));
                 return this.lavaAnchorFail(cleanLogText(result.feedback || 'move/search repair failed'), command);
             }
+            // algorithm-ref:end lava_anchor.move_search_again:move_away
+            // algorithm-ref:start lava_anchor.move_search_again:clear_candidate
             context.lava_pool_candidate = null;
-            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'moved to search a new lava area');
-            return this.lavaAnchorSuccess('moved to search a new lava area');
+            this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'moved across surface to search a new lava area');
+            return this.lavaAnchorSuccess('moved across surface to search a new lava area');
+            // algorithm-ref:end lava_anchor.move_search_again:clear_candidate
         }
 
         if (skill === 'lava_anchor.verify_lava_pool') {
+            // algorithm-ref:start lava_anchor.verify_lava_pool:verify_candidate
             const candidate = context.lava_pool_candidate;
             const verification = verifyLavaPoolCandidate(bot, candidate);
             context.lava_pool_verification = verification;
@@ -6486,13 +9622,17 @@ export class TaskMemory {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, verification.reason);
                 return this.lavaAnchorFail(verification.reason);
             }
+            // algorithm-ref:end lava_anchor.verify_lava_pool:verify_candidate
 
+            // algorithm-ref:start lava_anchor.verify_lava_pool:flood_fill
             const lavaPool = floodFillLavaPool(bot, candidate, { maxBlocks: 512 });
             context.lava_pool_blocks = lavaPool;
             context.portal_anchor_scanned_pool_coords = lavaPool.map(lavaCoordKey).filter(Boolean);
             this.appendLavaDebug(logger, `[LAVA_POOL] flood_fill_start=${formatPin(candidate)}`);
             this.appendLavaDebug(logger, `[LAVA_POOL] flood_fill_count=${lavaPool.length}`);
             this.appendLavaDebug(logger, `[LAVA_POOL] lava_blocks=${formatLavaBlockList(lavaPool)}`);
+            // algorithm-ref:end lava_anchor.verify_lava_pool:flood_fill
+            // algorithm-ref:start lava_anchor.verify_lava_pool:reject_small_pool
             if (lavaPool.length < 4) {
                 const ignoredCount = this.addIgnoredLavaCoords(context, lavaPool.length ? lavaPool : [candidate]);
                 this.appendLavaDebug(logger, `[LAVA_POOL] ignored_lava_count=${ignoredCount}`);
@@ -6500,21 +9640,30 @@ export class TaskMemory {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
                 return this.lavaAnchorFail(reason);
             }
+            // algorithm-ref:end lava_anchor.verify_lava_pool:reject_small_pool
 
-            const edgeLava = identifyEdgeLava(bot, lavaPool);
-            context.edge_lava_blocks = edgeLava;
-            this.appendLavaDebug(logger, `[LAVA_POOL] edge_lava_count=${edgeLava.length}`);
-            const candidates = findFourEdgeLavaLineCandidates(bot, edgeLava);
-            context.portal_anchor_candidates = candidates;
-            const chosen = candidates.find(candidateLine => candidateLine.valid) || null;
-            this.appendLavaCandidateDebug(logger, candidates, chosen);
+            // algorithm-ref:start lava_anchor.verify_lava_pool:edge_anchor_line
+            let selection = this.selectLavaAnchorCandidate(bot, lavaPool);
+            context.edge_lava_blocks = selection.edgeLava;
+            this.appendLavaDebug(logger, `[LAVA_POOL] edge_lava_count=${selection.edgeLava.length}`);
+            context.portal_anchor_candidates = selection.candidates;
+            let chosen = selection.chosen;
+            this.appendLavaCandidateDebug(logger, selection.candidates, chosen);
             if (!chosen) {
                 const ignoredCount = this.addIgnoredLavaCoords(context, lavaPool);
                 this.appendLavaDebug(logger, `[LAVA_POOL] ignored_lava_count=${ignoredCount}`);
-                const reason = 'no valid 4-edge-lava line in scanned pool';
+                const reason = 'no valid 4-lava anchor line in scanned pool';
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
                 return this.lavaAnchorFail(reason);
             }
+            const realized = await this.materializeLavaAnchorFallbacks(selection, candidate, logger, lines, index, context);
+            if (!realized.success || !realized.chosen || realized.chosen.method === 'partial-source-strip-lava-fill') {
+                const reason = realized.reason || 'no valid 4-lava anchor line in scanned pool';
+                this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+                return this.lavaAnchorFail(reason);
+            }
+            selection = realized.selection;
+            chosen = realized.chosen;
 
             context.portal_anchor_candidate = chosen;
             context.portal_anchor_direction = chosen.anchorDirection;
@@ -6527,9 +9676,11 @@ export class TaskMemory {
             }
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `valid lava pool anchor candidate pin=${chosen.pinText} rot=${chosen.rot}`);
             return this.lavaAnchorSuccess(`valid lava pool anchor candidate pin=${chosen.pinText} rot=${chosen.rot}`);
+            // algorithm-ref:end lava_anchor.verify_lava_pool:edge_anchor_line
         }
 
         if (skill === 'lava_anchor.go_to_nearest_safe_block') {
+            // algorithm-ref:start lava_anchor.go_to_nearest_safe_block:select_safe_stand
             const safeStand = context.portal_safe_stand || context.lava_pool_safe_position || null;
             const safe = safeStand
                 ? { feet: safeStand }
@@ -6541,6 +9692,8 @@ export class TaskMemory {
             context.lava_pool_safe_position = safe.feet;
             context.portal_safe_stand = safe.feet;
             this.appendLavaDebug(logger, `[LAVA_POOL] safe_stand=${formatPin(safe.feet)}`);
+            // algorithm-ref:end lava_anchor.go_to_nearest_safe_block:select_safe_stand
+            // algorithm-ref:start lava_anchor.go_to_nearest_safe_block:move_to_safe_stand
             const command = `!goToCoordinates(${safe.feet.x}, ${safe.feet.y}, ${safe.feet.z}, 1)`;
             const result = await this.executeChainCommand(index, command, logger, lines);
             if (!result.feedbackSuccess) {
@@ -6549,9 +9702,11 @@ export class TaskMemory {
             }
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `reached safe stand coord ${formatPin(safe.feet)}`);
             return this.lavaAnchorSuccess(`reached safe stand coord ${formatPin(safe.feet)}`);
+            // algorithm-ref:end lava_anchor.go_to_nearest_safe_block:move_to_safe_stand
         }
 
         if (skill === 'lava_anchor.find_lava_surface_block') {
+            // algorithm-ref:start lava_anchor.find_lava_surface_block:store_surface
             const surface = findLavaSurfaceBlock(bot, context.lava_pool_candidate, {
                 searchRange: 48,
                 ignored,
@@ -6563,21 +9718,28 @@ export class TaskMemory {
             context.lava_surface_block = surface;
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `surface_lava=${formatPin(surface)}`);
             return this.lavaAnchorSuccess(`surface_lava=${formatPin(surface)}`);
+            // algorithm-ref:end lava_anchor.find_lava_surface_block:store_surface
         }
 
         if (skill === 'lava_anchor.flood_fill_lava_pool_map') {
+            // algorithm-ref:start lava_anchor.flood_fill_lava_pool_map:flood_fill
             const lavaPool = floodFillLavaPool(bot, context.lava_surface_block, { maxBlocks: 512 });
+            // algorithm-ref:end lava_anchor.flood_fill_lava_pool_map:flood_fill
+            // algorithm-ref:start lava_anchor.flood_fill_lava_pool_map:store_pool
             context.lava_pool_blocks = lavaPool;
             context.portal_anchor_scanned_pool_coords = lavaPool.map(lavaCoordKey).filter(Boolean);
             this.appendLavaDebug(logger, `[LAVA_POOL] flood_fill_start=${formatPin(context.lava_surface_block)}`);
             this.appendLavaDebug(logger, `[LAVA_POOL] flood_fill_count=${lavaPool.length}`);
             this.appendLavaDebug(logger, `[LAVA_POOL] lava_blocks=${formatLavaBlockList(lavaPool)}`);
+            // algorithm-ref:end lava_anchor.flood_fill_lava_pool_map:store_pool
+            // algorithm-ref:start lava_anchor.flood_fill_lava_pool_map:reject_small
             if (lavaPool.length < 4) {
                 const ignoredCount = this.addIgnoredLavaCoords(context, lavaPool.length ? lavaPool : [context.lava_surface_block].filter(Boolean));
                 this.appendLavaDebug(logger, `[LAVA_POOL] ignored_lava_count=${ignoredCount}`);
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, `flood_fill_count=${lavaPool.length} too small`);
                 return this.lavaAnchorFail(`flood_fill_count=${lavaPool.length} too small`);
             }
+            // algorithm-ref:end lava_anchor.flood_fill_lava_pool_map:reject_small
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `flood_fill_count=${lavaPool.length}`);
             return this.lavaAnchorSuccess(`flood_fill_count=${lavaPool.length}`);
         }
@@ -6586,33 +9748,45 @@ export class TaskMemory {
             const edgeLava = identifyEdgeLava(bot, context.lava_pool_blocks || []);
             context.edge_lava_blocks = edgeLava;
             this.appendLavaDebug(logger, `[LAVA_POOL] edge_lava_count=${edgeLava.length}`);
+            // algorithm-ref:start lava_anchor.identify_edge_lava:require_edge_count
             if (edgeLava.length < 4) {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, `edge_lava_count=${edgeLava.length} too small`);
                 return this.lavaAnchorFail(`edge_lava_count=${edgeLava.length} too small`);
             }
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `edge_lava_count=${edgeLava.length}`);
             return this.lavaAnchorSuccess(`edge_lava_count=${edgeLava.length}`);
+            // algorithm-ref:end lava_anchor.identify_edge_lava:require_edge_count
         }
 
         if (skill === 'lava_anchor.find_4_consecutive_edge_lava_blocks') {
-            const candidates = findFourEdgeLavaLineCandidates(bot, context.edge_lava_blocks || []);
+            let selection = this.selectLavaAnchorCandidate(bot, context.lava_pool_blocks || []);
+            const candidates = selection.candidates;
             context.portal_anchor_candidates = candidates;
             const debug = formatLavaPoolAnchorDebug({
                 foundLava: context.lava_pool_candidate,
                 verification: context.lava_pool_verification,
                 floodFillCount: context.lava_pool_blocks?.length || 0,
-                edgeLavaCount: context.edge_lava_blocks?.length || 0,
+                edgeLavaCount: selection.edgeLava?.length || context.edge_lava_blocks?.length || 0,
                 candidates,
-                chosen: candidates.find(candidate => candidate.valid) || null,
+                chosen: selection.chosen || null,
             });
             this.appendLavaDebug(logger, debug);
-            const chosen = candidates.find(candidate => candidate.valid);
+            let chosen = selection.chosen;
             if (!chosen) {
                 const ignoredCount = this.addIgnoredLavaCoords(context, context.lava_pool_blocks?.length ? context.lava_pool_blocks : [context.lava_pool_candidate].filter(Boolean));
                 this.appendLavaDebug(logger, `[LAVA_POOL] ignored_lava_count=${ignoredCount}`);
-                this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'no valid 4-edge-lava line in scanned pool');
-                return this.lavaAnchorFail('no valid 4-edge-lava line in scanned pool');
+                this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'no valid 4-lava anchor line in scanned pool');
+                return this.lavaAnchorFail('no valid 4-lava anchor line in scanned pool');
             }
+            const realized = await this.materializeLavaAnchorFallbacks(selection, context.lava_surface_block || context.lava_pool_candidate, logger, lines, index, context);
+            if (!realized.success || !realized.chosen || realized.chosen.method === 'partial-source-strip-lava-fill') {
+                const reason = realized.reason || 'no valid 4-lava anchor line in scanned pool';
+                this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
+                return this.lavaAnchorFail(reason);
+            }
+            selection = realized.selection;
+            chosen = realized.chosen;
+            // algorithm-ref:start lava_anchor.find_4_consecutive_edge_lava_blocks:store_best
             context.portal_anchor_candidate = chosen;
             context.portal_anchor_direction = chosen.anchorDirection;
             context.portal_anchor_helper_direction = chosen.helperDirection;
@@ -6624,18 +9798,23 @@ export class TaskMemory {
             }
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `candidate_line=${chosen.lineText}`);
             return this.lavaAnchorSuccess(`candidate_line=${chosen.lineText}`);
+            // algorithm-ref:end lava_anchor.find_4_consecutive_edge_lava_blocks:store_best
         }
 
         if (skill === 'lava_anchor.compute_anchor_direction') {
+            // algorithm-ref:start lava_anchor.compute_anchor_direction:read_line
             const direction = context.portal_anchor_candidate?.anchorDirection || null;
             if (!direction) {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'missing anchor_direction');
                 return this.lavaAnchorFail('missing anchor_direction');
             }
+            // algorithm-ref:end lava_anchor.compute_anchor_direction:read_line
+            // algorithm-ref:start lava_anchor.compute_anchor_direction:store_direction
             context.portal_anchor_direction = direction;
             this.appendLavaDebug(logger, `[LAVA_POOL] anchor_direction=${direction}`);
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `anchor_direction=${direction}`);
             return this.lavaAnchorSuccess(`anchor_direction=${direction}`);
+            // algorithm-ref:end lava_anchor.compute_anchor_direction:store_direction
         }
 
         if (skill === 'lava_anchor.compute_helper_direction') {
@@ -6644,10 +9823,12 @@ export class TaskMemory {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'missing helper_direction');
                 return this.lavaAnchorFail('missing helper_direction');
             }
+            // algorithm-ref:start lava_anchor.compute_helper_direction:store_helper
             context.portal_anchor_helper_direction = helper;
             this.appendLavaDebug(logger, `[LAVA_POOL] helper_direction=${helper}`);
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `helper_direction=${helper}`);
             return this.lavaAnchorSuccess(`helper_direction=${helper}`);
+            // algorithm-ref:end lava_anchor.compute_helper_direction:store_helper
         }
 
         if (skill === 'lava_anchor.choose_pin_lava') {
@@ -6656,10 +9837,12 @@ export class TaskMemory {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'missing portal anchor pin');
                 return this.lavaAnchorFail('missing portal anchor pin');
             }
+            // algorithm-ref:start lava_anchor.choose_pin_lava:store_pin
             context.portal_anchor_pin = pin;
             this.appendLavaDebug(logger, `[LAVA_POOL] pin=${formatPin(pin)}`);
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `pin=${formatPin(pin)}`);
             return this.lavaAnchorSuccess(`pin=${formatPin(pin)}`);
+            // algorithm-ref:end lava_anchor.choose_pin_lava:store_pin
         }
 
         if (skill === 'lava_anchor.map_anchor_direction_to_rot') {
@@ -6668,19 +9851,24 @@ export class TaskMemory {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'missing portal anchor rot');
                 return this.lavaAnchorFail('missing portal anchor rot');
             }
+            // algorithm-ref:start lava_anchor.map_anchor_direction_to_rot:store_rot
             context.portal_anchor_rot = rot;
             this.appendLavaDebug(logger, `[LAVA_POOL] rot=${rot}`);
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `rot=${rot}`);
             return this.lavaAnchorSuccess(`rot=${rot}`);
+            // algorithm-ref:end lava_anchor.map_anchor_direction_to_rot:store_rot
         }
 
         if (skill === 'lava_anchor.store_portal_anchor_output') {
+            // algorithm-ref:start lava_anchor.store_portal_anchor_output:require_outputs
             const pin = context.portal_anchor_pin;
             const rot = context.portal_anchor_rot;
             if (!pin || ![0, 90, 180, 270].includes(rot)) {
                 this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, 'portal_anchor_pin or portal_anchor_rot missing');
                 return this.lavaAnchorFail('portal_anchor_pin or portal_anchor_rot missing');
             }
+            // algorithm-ref:end lava_anchor.store_portal_anchor_output:require_outputs
+            // algorithm-ref:start lava_anchor.store_portal_anchor_output:publish
             this.agent.portal_lava_anchor = {
                 pin,
                 rot,
@@ -6691,6 +9879,7 @@ export class TaskMemory {
             };
             this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, `found portal lava anchor pin=${formatPin(pin)} rot=${rot} direction=${context.portal_anchor_direction}`);
             return this.lavaAnchorSuccess(`found portal lava anchor pin=${formatPin(pin)} rot=${rot}`);
+            // algorithm-ref:end lava_anchor.store_portal_anchor_output:publish
         }
 
         const analysis = analyzeLavaPoolAnchor(bot, { start: context.lava_pool_candidate, searchRange: 48, ignored });
@@ -6704,6 +9893,18 @@ export class TaskMemory {
     }
 
     async executeChainNode(node, index, nodes, requester, logger, lines) {
+        if (isSemanticNodeType(node)) {
+            return this.executeSemanticNode(node, logger);
+        }
+
+        if (isPinFinderNodeType(node)) {
+            return this.executePinFinderNode(node, logger);
+        }
+
+        if (isActionNodeType(node)) {
+            return this.executeActionNode(node, index, nodes, logger, lines);
+        }
+
         if (node.internal_skill) {
             return this.executeLavaAnchorInternalNode(node, index, logger, lines);
         }
@@ -6764,34 +9965,44 @@ export class TaskMemory {
         const previous_chain_run = this.agent.activeChainRun;
         const previous_bot_chain_run_mode = Boolean(this.agent.bot?.chainRunMode);
         const previous_unstuck_on = this.agent.bot?.modes?.isOn?.('unstuck') ?? null;
-        const logger = this.createChainRunLogger(entry, nodes, requester, run_options);
+        const previous_explore_log_dir = this.agent.bot?._mindcraftSpatialLogDir;
+        const inherit_parent_log = Boolean(previous_chain_run && !previous_chain_run.finished);
+        const logger = inherit_parent_log
+            ? this.createNestedChainRunLogger(previous_chain_run, entry, nodes, requester)
+            : this.createChainRunLogger(entry, nodes, requester, run_options);
         const started_at_ms = Date.now();
         this.agent.running_chain = true;
         this.agent.activeChainRun = logger;
         if (this.agent.bot) {
             this.agent.bot.chainRunMode = true;
-            if (!this.agent.bot.replayMode && this.agent.bot.modes?.setOn) {
-                this.agent.bot.modes.setOn('unstuck', true);
-            }
+            this.agent.bot._mindcraftSpatialLogDir = agentLogDirectory(this.agentDir, 'spatial');
         }
-        logger.appendVerbose(`[CHAIN_MODE] chainRunMode=true replayMode=${Boolean(this.agent.bot?.replayMode)} stuck_recovery=${this.agent.bot?.replayMode ? 'suppressed_by_replayMode' : 'allowed'}`);
+        const stuck_recovery_state = this.agent.bot?.replayMode
+            ? 'suppressed_by_replayMode'
+            : (previous_unstuck_on ? 'allowed' : 'disabled');
+        logger.appendVerbose(`[CHAIN_MODE] chainRunMode=true replayMode=${Boolean(this.agent.bot?.replayMode)} stuck_recovery=${stuck_recovery_state}`);
 
         const lines = [
             `[RUN_CHAIN] chain=${entry.instruction}`,
             `[RUN_CHAIN] chain_id=${entry.id} traversal=replay_steps_order`,
             `[RUN_CHAIN] log=${logger.logPath}`,
+            `[RUN_CHAIN] debug_log=${logger.debugLogPath}`,
+            `[RUN_CHAIN] log_scope=${inherit_parent_log ? 'inherited' : 'root'}`,
         ];
 
         try {
-            const max_transitions = Math.max(24, nodes.length * 8);
+            const uses_lava_anchor = entry.id === FIND_PORTAL_ANCHOR_MEMORY_ID ||
+                entry.id === FIND_LAVA_MEMORY_ID ||
+                nodes.some(candidate => String(candidate.internal_skill || '').startsWith('lava_anchor.'));
+            const uses_flint_loop = entry.id === FLINT_AND_STEEL_MEMORY_ID ||
+                nodes.some(candidate => String(candidate.internal_skill || '').startsWith('flint_loop.'));
+            const max_transitions = uses_lava_anchor ? Number.POSITIVE_INFINITY : Math.max(24, nodes.length * 8);
             let transition_count = 0;
             let node = nodes[0] || null;
             let p_scan_s_signal_node_id = null;
             let lava_anchor_context_reset = false;
             let flint_loop_context_reset = false;
-            let failure_repair_count = 0;
-            const uses_flint_loop = entry.id === FLINT_AND_STEEL_MEMORY_ID ||
-                nodes.some(candidate => String(candidate.internal_skill || '').startsWith('flint_loop.'));
+            const failure_signal_counts_by_source = new Map();
             while (node) {
                 if (transition_count++ > max_transitions) {
                     const reason = 'max chain transitions exceeded';
@@ -6806,8 +10017,9 @@ export class TaskMemory {
                 const index = nodes.findIndex(candidate => candidate.id === node.id);
                 const node_started_at = nowIso();
                 lines.push(`[RUN_CHAIN] node=${node.label} type=${node.type}`);
+                logger.beginNode?.(node);
                 logger.append(`[CHAIN_NODE] ${quoteLogValue(node.label)}`);
-                if (!lava_anchor_context_reset && entry.id === FIND_PORTAL_ANCHOR_MEMORY_ID) {
+                if (!lava_anchor_context_reset && uses_lava_anchor) {
                     this.resetLavaAnchorContext(logger);
                     lava_anchor_context_reset = true;
                 }
@@ -6834,10 +10046,8 @@ export class TaskMemory {
                 if (!node.executable) {
                     if (node.expands_to?.length) {
                         lines.push(`[RUN_CHAIN] semantic node expands_to=${node.expands_to.join(',')}`);
-                        this.appendNodeState(logger, CHAIN_NODE_STATES.SUCCESS, 'semantic node expands to executable children');
                         const default_next_node = this.nextChainNode(nodes, index);
                         let next_node = default_next_node;
-                        this.appendChainSignal(logger, node, next_node);
                         if (node.order === 0) {
                             const p_scan_plan = this.evaluateChainPSignal(entry, nodes, logger, node, default_next_node);
                             if (p_scan_plan?.complete) {
@@ -6851,6 +10061,7 @@ export class TaskMemory {
                                 p_scan_s_signal_node_id = next_node.id;
                             }
                         }
+                        this.appendChainSignal(logger, node, next_node);
                         logger.appendVerbose(`[CHAIN_RESULT] index=${index} success=true result=semantic_expand expands_to=${quoteLogValue(node.expands_to.join(','))} end=${nowIso()}`);
                         node = next_node;
                         continue;
@@ -6862,22 +10073,24 @@ export class TaskMemory {
                     lines.push(`[RUN_CHAIN] remaining=${remaining}`);
                     this.appendNodeState(logger, CHAIN_NODE_STATES.FAIL, reason);
                     const failure_node = this.failureChainNode(nodes, node);
-                    this.appendFailureSignal(logger, node, failure_node);
+                    this.appendFailureSignal(logger, node, failure_node, reason);
                     if (failure_node) {
                         logger.append(`[CHAIN_NODE] ${quoteLogValue(failure_node.label)}`);
                         const failure_context = this.buildFailureContext(entry, nodes, node, { reason }, index);
-                        const failure_result = failure_repair_count < 2
-                            ? await this.executeFailureNode(logger, failure_context, { lines })
-                            : await this.executeFailureNode(logger);
+                        const failure_result = await this.executeFailureNode(logger, failure_context, {
+                            lines,
+                            failureSignalCounts: failure_signal_counts_by_source,
+                        });
                         if (failure_result.state === 'REPAIRED') {
-                            failure_repair_count += 1;
                             if (failure_result.complete) {
                                 node = null;
                                 continue;
                             }
                             if (failure_result.startNode) {
                                 node = failure_result.startNode;
-                                p_scan_s_signal_node_id = node.id;
+                                if (failure_result.signal !== 'S') {
+                                    p_scan_s_signal_node_id = node.id;
+                                }
                                 continue;
                             }
                         }
@@ -6910,6 +10123,7 @@ export class TaskMemory {
                 lines.push(`[RUN_CHAIN] node_state=${node_result.state}`);
 
                 if (node.type === 'failure' || node.label === 'failure') {
+                    logger.flushFailureBundle?.(node, node_result.reason || 'failed');
                     this.finishChainRunLog(logger, 'failure', started_at_ms, {
                         failed_node: node.label,
                         reason: node_result.reason || 'failed',
@@ -6918,16 +10132,19 @@ export class TaskMemory {
                 }
 
                 if (node_result.state !== CHAIN_NODE_STATES.SUCCESS) {
-                    const failure_node = this.failureChainNode(nodes, node, node_result);
-                    this.appendFailureSignal(logger, node, failure_node);
+                    const signal_node = node_result.failedNode || node;
+                    const signal_index = nodes.findIndex(candidate => candidate.id === signal_node.id);
+                    const context_index = signal_index >= 0 ? signal_index : index;
+                    const failure_node = this.failureChainNode(nodes, signal_node, node_result);
+                    this.appendFailureSignal(logger, signal_node, failure_node, node_result.reason || 'node did not reach SUCCESS');
                     if (failure_node && failure_node.label !== 'failure') {
-                        logger.appendVerbose(`[CHAIN_RESULT] index=${index} success=false result=red_edge_follow target=${quoteLogValue(failure_node.label)} reason=${quoteLogValue(node_result.reason || 'node did not reach SUCCESS')} end=${nowIso()}`);
+                        logger.appendVerbose(`[CHAIN_RESULT] index=${context_index} success=false result=red_edge_follow target=${quoteLogValue(failure_node.label)} reason=${quoteLogValue(node_result.reason || 'node did not reach SUCCESS')} end=${nowIso()}`);
                         node = failure_node;
                         continue;
                     }
 
-                    const remaining = this.getRemainingNodeLabels(nodes, index + 1);
-                    lines.push(`[RUN_CHAIN] aborted at node=${node.label}`);
+                    const remaining = this.getRemainingNodeLabels(nodes, context_index + 1);
+                    lines.push(`[RUN_CHAIN] aborted at node=${signal_node.label}`);
                     if (node_result.failedCommand) {
                         lines.push(`[RUN_CHAIN] failed_command=${node_result.failedCommand}`);
                     }
@@ -6935,19 +10152,21 @@ export class TaskMemory {
                     lines.push(`[RUN_CHAIN] remaining=${remaining}`);
                     if (failure_node) {
                         logger.append(`[CHAIN_NODE] ${quoteLogValue(failure_node.label)}`);
-                        const failure_context = this.buildFailureContext(entry, nodes, node, node_result, index);
-                        const failure_result = failure_repair_count < 2
-                            ? await this.executeFailureNode(logger, failure_context, { lines })
-                            : await this.executeFailureNode(logger);
+                        const failure_context = this.buildFailureContext(entry, nodes, signal_node, node_result, context_index);
+                        const failure_result = await this.executeFailureNode(logger, failure_context, {
+                            lines,
+                            failureSignalCounts: failure_signal_counts_by_source,
+                        });
                         if (failure_result.state === 'REPAIRED') {
-                            failure_repair_count += 1;
                             if (failure_result.complete) {
                                 node = null;
                                 continue;
                             }
                             if (failure_result.startNode) {
                                 node = failure_result.startNode;
-                                p_scan_s_signal_node_id = node.id;
+                                if (failure_result.signal !== 'S') {
+                                    p_scan_s_signal_node_id = node.id;
+                                }
                                 continue;
                             }
                         }
@@ -6956,12 +10175,18 @@ export class TaskMemory {
                     entry.updated_at = nowIso();
                     this.save();
                     this.finishChainRunLog(logger, 'failure', started_at_ms, {
-                        failed_node: node.label,
+                        failed_node: signal_node.label,
                         failed_command: node_result.failedCommand,
                         reason: node_result.reason || 'node did not reach SUCCESS',
                         remaining,
                     });
                     return lines.join('\n');
+                }
+
+                if (node_result.completeChain) {
+                    logger.appendVerbose(`[CHAIN_RESULT] index=${index} success=true result=node_complete_chain end=${nowIso()}`);
+                    node = null;
+                    continue;
                 }
 
                 const next_node = this.nextChainNode(nodes, index);
@@ -6972,6 +10197,7 @@ export class TaskMemory {
         } catch (error) {
             const reason = error?.message || String(error);
             lines.push(`[RUN_CHAIN] aborted at exception=${reason}`);
+            logger.flushFailureBundle?.(logger._scope?.currentNode, reason);
             this.finishChainRunLog(logger, 'failure', started_at_ms, {
                 reason,
                 remaining: 'unknown',
@@ -6982,6 +10208,11 @@ export class TaskMemory {
             this.agent.activeChainRun = previous_chain_run;
             if (this.agent.bot) {
                 this.agent.bot.chainRunMode = previous_bot_chain_run_mode;
+                if (previous_explore_log_dir === undefined) {
+                    delete this.agent.bot._mindcraftSpatialLogDir;
+                } else {
+                    this.agent.bot._mindcraftSpatialLogDir = previous_explore_log_dir;
+                }
                 if (previous_unstuck_on != null && !this.agent.bot.replayMode && this.agent.bot.modes?.setOn) {
                     this.agent.bot.modes.setOn('unstuck', previous_unstuck_on);
                 }
@@ -7626,17 +10857,26 @@ export class TaskMemory {
 
         try {
             for (const replay_step of replay_plan.replay_steps) {
-                const command = this.substituteReplayStep(replay_step, source_player);
+                const templatedCommand = this.substituteReplayStep(replay_step, source_player);
+                const placeholderResult = this.resolveRuntimeCommandPlaceholders(templatedCommand);
+                const command = placeholderResult.command;
                 await this.agent.history.add(this.agent.name, command);
 
                 let feedback = '';
-                try {
-                    feedback = await this.executor(this.agent, command);
-                } catch (error) {
-                    feedback = `Error executing replay step ${command}: ${error.message}`;
+                if (placeholderResult.missing.length) {
+                    feedback = `missing upstream binding ${placeholderResult.missing.join(', ')}`;
+                } else {
+                    try {
+                        feedback = await this.executor(this.agent, command);
+                    } catch (error) {
+                        feedback = `Error executing replay step ${command}: ${error.message}`;
+                    }
                 }
                 if (feedback) {
                     await this.agent.history.add('system', feedback);
+                }
+                if (this.isSuccessfulFeedback(feedback)) {
+                    this.captureUpstreamBinding(command, feedback, null);
                 }
 
                 if (!this.isSuccessfulFeedback(feedback)) {
@@ -7728,7 +10968,9 @@ export {
     CRAFTING_TABLE_MEMORY_ID,
     CURRENT_SENDER_PLACEHOLDER,
     FLINT_AND_STEEL_MEMORY_ID,
+    FIND_LAVA_MEMORY_ID,
     FIND_PORTAL_ANCHOR_MEMORY_ID,
+    PORTAL_REPLAY_MEMORY_ID,
     PORTAL_SEED_MEMORY_ID,
     SEED_MEMORY_ID,
     STONE_SHOVEL_MEMORY_ID,

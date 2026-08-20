@@ -11,6 +11,66 @@ const armorManager = plugin;
 let mc_version = settings.minecraft_version;
 let mcdata = null;
 let Item = null;
+const DEFAULT_FAST_MINING_MAX_DIG_TIME_MS = 500;
+const FAST_MINING_MODE_CAPS = new Map([
+    ['300ms', 300],
+    ['500ms', 500],
+]);
+const FAST_MINING_DEBUG_RETENTION_MS = 4000;
+const BLOCK_DIG_STATUS_NAMES = {
+    0: 'start',
+    1: 'cancel',
+    2: 'finish',
+};
+
+function parseMinecraftVersion(version) {
+    const match = String(version || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+    if (!match) {
+        return null;
+    }
+    return {
+        major: Number(match[1]),
+        minor: Number(match[2]),
+        patch: Number(match[3] || 0),
+    };
+}
+
+function isMinecraftVersionAtLeast(version, major, minor, patch = 0) {
+    const parsed = parseMinecraftVersion(version);
+    if (!parsed) {
+        return false;
+    }
+    if (parsed.major !== major) {
+        return parsed.major > major;
+    }
+    if (parsed.minor !== minor) {
+        return parsed.minor > minor;
+    }
+    return parsed.patch >= patch;
+}
+
+function verifyRuntimeRegistry(bot, data) {
+    const version = bot.version || mc_version || settings.minecraft_version;
+    if (!isMinecraftVersionAtLeast(version, 1, 21, 5)) {
+        return;
+    }
+
+    const missingFrom = [];
+    if (!data?.blocksByName?.leaf_litter) {
+        missingFrom.push('minecraft-data');
+    }
+    if (!bot.registry?.blocksByName?.leaf_litter) {
+        missingFrom.push('bot registry');
+    }
+
+    if (missingFrom.length === 0) {
+        return;
+    }
+
+    const warning = `[mcdata] Registry mismatch for Minecraft ${version}: leaf_litter is missing from ${missingFrom.join(' and ')}. Update minecraft-data/mineflayer; otherwise leaf litter may be treated as an unknown solid block.`;
+    console.warn(warning);
+    bot._mindcraftRegistryWarning = warning;
+}
 
 /**
  * @typedef {string} ItemName
@@ -119,17 +179,307 @@ export function initBot(username) {
     bot.loadPlugin(collectblock);
     bot.loadPlugin(autoEat);
     bot.loadPlugin(armorManager); // auto equip armor
+    installFastMiningDigTimeCap(bot);
+    installFastMiningDigDiagnostics(bot);
     bot.once('resourcePack', () => {
         bot.acceptResourcePack();
     });
 
     bot.once('login', () => {
+        installFastMiningDigTimeCap(bot);
         mc_version = bot.version;
         mcdata = minecraftData(mc_version);
+        verifyRuntimeRegistry(bot, mcdata);
         Item = prismarine_items(mc_version);
+    });
+    bot.once('spawn', () => {
+        installFastMiningDigTimeCap(bot);
     });
 
     return bot;
+}
+
+export function getFastMiningOptions(runtimeSettings = settings) {
+    const config = runtimeSettings.fast_mining || {};
+    const mode = normalizeFastMiningMode(config.mode);
+    if (mode === 'default') {
+        return {
+            mode,
+            enabled: false,
+            maxDigTimeMs: DEFAULT_FAST_MINING_MAX_DIG_TIME_MS,
+            requireHarvest: config.require_harvest !== false,
+            debug: config.debug === true,
+        };
+    }
+    if (FAST_MINING_MODE_CAPS.has(mode)) {
+        return {
+            mode,
+            enabled: true,
+            maxDigTimeMs: FAST_MINING_MODE_CAPS.get(mode),
+            requireHarvest: config.require_harvest !== false,
+            debug: config.debug === true,
+        };
+    }
+
+    const maxDigTime = Number(config.max_dig_time_ms);
+    const enabled = config.enabled === true;
+    return {
+        mode: enabled ? 'custom' : 'default',
+        enabled,
+        maxDigTimeMs: Number.isFinite(maxDigTime) && maxDigTime > 0
+            ? Math.ceil(maxDigTime)
+            : DEFAULT_FAST_MINING_MAX_DIG_TIME_MS,
+        requireHarvest: config.require_harvest !== false,
+        debug: config.debug === true,
+    };
+}
+
+function normalizeFastMiningMode(mode) {
+    if (typeof mode !== 'string') {
+        return null;
+    }
+    const normalized = mode.trim().toLowerCase().replace(/[_\s-]+/g, '');
+    if (['default', 'vanilla', 'mineflayer', 'off', 'disabled', 'false'].includes(normalized)) {
+        return 'default';
+    }
+    if (['300', '300ms', '0.3s', '03s'].includes(normalized)) {
+        return '300ms';
+    }
+    if (['500', '500ms', '0.5s', '05s', 'halfsecond'].includes(normalized)) {
+        return '500ms';
+    }
+    return null;
+}
+
+export function installFastMiningDigTimeCap(bot, runtimeSettings = settings) {
+    if (!bot || typeof bot.digTime !== 'function' || bot._mindcraftOriginalDigTime) {
+        return false;
+    }
+
+    const originalDigTime = bot.digTime.bind(bot);
+    bot._mindcraftOriginalDigTime = originalDigTime;
+    bot.digTime = (block) => {
+        const vanillaDigTime = originalDigTime(block);
+        const options = getFastMiningOptions(runtimeSettings);
+        if (!shouldCapDigTime(bot, block, vanillaDigTime, options)) {
+            return vanillaDigTime;
+        }
+        return Math.min(vanillaDigTime, options.maxDigTimeMs);
+    };
+    return true;
+}
+
+export function installFastMiningDigDiagnostics(bot, runtimeSettings = settings) {
+    if (!bot?._client || typeof bot._client.write !== 'function' || bot._mindcraftDigDiagnosticsInstalled) {
+        return false;
+    }
+
+    bot._mindcraftDigDiagnosticsInstalled = true;
+    const activeDigs = new Map();
+    const originalWrite = bot._client.write.bind(bot._client);
+    bot._client.write = function(name, data) {
+        if (name === 'block_dig') {
+            observeBlockDigPacket(bot, runtimeSettings, activeDigs, data);
+        }
+        return originalWrite(name, data);
+    };
+
+    if (typeof bot.on === 'function') {
+        bot.on('blockUpdate', (oldBlock, newBlock) => {
+            observeDigBlockUpdate(bot, runtimeSettings, activeDigs, oldBlock, newBlock);
+        });
+    }
+    return true;
+}
+
+function shouldCapDigTime(bot, block, vanillaDigTime, options) {
+    if (!options.enabled || !Number.isFinite(vanillaDigTime)) {
+        return false;
+    }
+    if (vanillaDigTime <= options.maxDigTimeMs) {
+        return false;
+    }
+    if (bot.game?.gameMode === 'creative') {
+        return false;
+    }
+    if (options.requireHarvest && typeof block?.canHarvest === 'function') {
+        const itemId = bot.heldItem ? bot.heldItem.type : null;
+        if (!block.canHarvest(itemId)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function observeBlockDigPacket(bot, runtimeSettings, activeDigs, data = {}) {
+    const options = getFastMiningOptions(runtimeSettings);
+    if (!options.debug) {
+        return;
+    }
+    const status = Number(data.status);
+    const statusName = BLOCK_DIG_STATUS_NAMES[status] || `status_${status}`;
+    const packetLocation = data.location;
+    const location = blockLocation(packetLocation);
+    const key = coordinateKey(location);
+    if (!key) {
+        appendFastMiningDebug(bot, `packet=${statusName} coord=unknown`);
+        return;
+    }
+
+    const now = Date.now();
+    if (status === 0) {
+        const block = safeBotBlockAt(bot, packetLocation) || safeBotBlockAt(bot, location);
+        const vanillaDigTime = block && typeof bot._mindcraftOriginalDigTime === 'function'
+            ? bot._mindcraftOriginalDigTime(block)
+            : null;
+        const cappedDigTime = block && typeof bot.digTime === 'function' ? bot.digTime(block) : null;
+        const itemId = bot.heldItem ? bot.heldItem.type : null;
+        const canHarvest = typeof block?.canHarvest === 'function'
+            ? block.canHarvest(itemId)
+            : 'unknown';
+        activeDigs.set(key, {
+            startAt: now,
+            coord: formatCoord(location),
+            blockName: block?.name || 'unknown',
+            vanillaDigTime,
+            cappedDigTime,
+            canHarvest,
+            heldItem: bot.heldItem?.name || bot.heldItem?.type || 'hand',
+            finishAt: null,
+            sawAir: false,
+            cleanupTimer: null,
+        });
+        appendFastMiningDebug(bot, [
+            `packet=start coord=${formatCoord(location)}`,
+            `block=${block?.name || 'unknown'}`,
+            `held=${bot.heldItem?.name || bot.heldItem?.type || 'hand'}`,
+            `vanilla_ms=${formatMaybeNumber(vanillaDigTime)}`,
+            `capped_ms=${formatMaybeNumber(cappedDigTime)}`,
+            `mode=${options.mode}`,
+            `cap=${options.maxDigTimeMs}`,
+            `cap_installed=${typeof bot._mindcraftOriginalDigTime === 'function'}`,
+            `enabled=${options.enabled}`,
+            `require_harvest=${options.requireHarvest}`,
+            `can_harvest=${canHarvest}`,
+        ].join(' '));
+        return;
+    }
+
+    const record = activeDigs.get(key);
+    const elapsed = record ? now - record.startAt : null;
+    appendFastMiningDebug(bot, [
+        `packet=${statusName} coord=${formatCoord(location)}`,
+        `elapsed_ms=${formatMaybeNumber(elapsed)}`,
+        record ? `expected_finish_ms=${formatMaybeNumber(record.cappedDigTime)}` : null,
+    ].filter(Boolean).join(' '));
+
+    if (!record) {
+        return;
+    }
+    if (status === 2) {
+        record.finishAt = now;
+        scheduleDigDebugCleanup(activeDigs, key, record);
+    } else if (status === 1) {
+        scheduleDigDebugCleanup(activeDigs, key, record, 250);
+    }
+}
+
+function observeDigBlockUpdate(bot, runtimeSettings, activeDigs, oldBlock, newBlock) {
+    const options = getFastMiningOptions(runtimeSettings);
+    if (!options.debug) {
+        return;
+    }
+    const location = blockLocation(newBlock?.position || oldBlock?.position);
+    const key = coordinateKey(location);
+    const record = key ? activeDigs.get(key) : null;
+    if (!record) {
+        return;
+    }
+
+    const now = Date.now();
+    const elapsed = now - record.startAt;
+    const oldName = oldBlock?.name || 'unknown';
+    const newName = newBlock?.name || 'missing';
+    const newType = newBlock?.type;
+    const becameAir = newType === 0 || ['air', 'cave_air', 'void_air'].includes(newName);
+    const restoredMinedBlock = record.sawAir &&
+        !becameAir &&
+        record.blockName !== 'unknown' &&
+        newName === record.blockName;
+    const nonAirAfterBreak = record.sawAir && !becameAir && !restoredMinedBlock;
+    if (becameAir) {
+        record.sawAir = true;
+    }
+
+    appendFastMiningDebug(bot, [
+        `block_update coord=${record.coord}`,
+        `elapsed_ms=${elapsed}`,
+        `old=${oldName}`,
+        `new=${newName}`,
+        record.finishAt ? `after_finish_ms=${now - record.finishAt}` : 'before_finish=true',
+        restoredMinedBlock ? 'server_reasserted_block=true' : null,
+        nonAirAfterBreak ? `non_air_after_break=${newName}` : null,
+    ].filter(Boolean).join(' '));
+
+    if (becameAir && record.finishAt) {
+        scheduleDigDebugCleanup(activeDigs, key, record);
+    }
+}
+
+function scheduleDigDebugCleanup(activeDigs, key, record, delay = FAST_MINING_DEBUG_RETENTION_MS) {
+    if (record.cleanupTimer) {
+        clearTimeout(record.cleanupTimer);
+    }
+    record.cleanupTimer = setTimeout(() => {
+        if (activeDigs.get(key) === record) {
+            activeDigs.delete(key);
+        }
+    }, delay);
+    record.cleanupTimer.unref?.();
+}
+
+function appendFastMiningDebug(bot, message) {
+    const line = `[DIG_TIMING] ${message}`;
+    if (typeof bot.output !== 'string') {
+        bot.output = '';
+    }
+    bot.output += `${line}\n`;
+    console.log(line);
+}
+
+function safeBotBlockAt(bot, location) {
+    try {
+        return bot.blockAt?.(location) || null;
+    } catch {
+        return null;
+    }
+}
+
+function blockLocation(location) {
+    if (!location) {
+        return null;
+    }
+    return {
+        x: Math.floor(location.x),
+        y: Math.floor(location.y),
+        z: Math.floor(location.z),
+    };
+}
+
+function coordinateKey(location) {
+    return location ? `${location.x},${location.y},${location.z}` : '';
+}
+
+function formatCoord(location) {
+    return location ? `[${location.x},${location.y},${location.z}]` : '[unknown]';
+}
+
+function formatMaybeNumber(value) {
+    if (value === null || value === undefined || value === '') {
+        return 'unknown';
+    }
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.round(number) : 'unknown';
 }
 
 export function isHuntable(mob) {
@@ -332,7 +682,7 @@ export function getFuelSmeltOutput(fuelName) {
 }
 
 export function getItemSmeltingIngredient(itemName) {
-    return {    
+    return {
         baked_potato: 'potato',
         steak: 'raw_beef',
         cooked_chicken: 'raw_chicken',
@@ -361,7 +711,7 @@ export function getItemBlockSources(itemName) {
 }
 
 export function getItemAnimalSource(itemName) {
-    return {    
+    return {
         raw_beef: 'cow',
         raw_chicken: 'chicken',
         raw_cod: 'cod',
@@ -388,7 +738,7 @@ export function makeItem(name, amount=1) {
 
 /**
  * Returns the number of ingredients required to use the recipe once.
- * 
+ *
  * @param {Recipe} recipe
  * @returns {Object<mc.ItemName, number>} an object describing the number of each ingredient.
  */
@@ -514,7 +864,7 @@ function craftItem(item, count, inventory, leftovers, crafted = { required: {}, 
         // Use leftovers first, then inventory
         const useFromLeft = Math.min(availableLeft, count);
         leftovers[item] = availableLeft - useFromLeft;
-        
+
         const remainingNeeded = count - useFromLeft;
         if (remainingNeeded > 0) {
             inventory[item] = availableInv - remainingNeeded;
@@ -568,7 +918,7 @@ function formatPlan(targetItem, { required, steps, leftovers }) {
 
     if (Object.keys(required).length > 0) {
         lines.push('You are missing the following items:');
-        Object.entries(required).forEach(([item, count]) => 
+        Object.entries(required).forEach(([item, count]) =>
             lines.push(`- ${count} ${item}`));
         lines.push('\nOnce you have these items, here\'s your crafting plan:');
     } else {
@@ -585,7 +935,7 @@ function formatPlan(targetItem, { required, steps, leftovers }) {
 
     if (Object.keys(leftovers).length > 0) {
         lines.push('\nYou will have leftover:');
-        Object.entries(leftovers).forEach(([item, count]) => 
+        Object.entries(leftovers).forEach(([item, count]) =>
             lines.push(`- ${count} ${item}`));
     }
 

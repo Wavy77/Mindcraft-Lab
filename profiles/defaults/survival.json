@@ -1,10 +1,10 @@
 {
     "modes": {
         "self_preservation": true,
-        "unstuck": true,
+        "unstuck": false,
         "cowardice": false,
         "self_defense": true,
-        "hunting": true,
+        "hunting": false,
         "item_collecting": true,
         "torch_placing": true,
         "elbow_room": true,

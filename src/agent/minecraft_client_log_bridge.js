@@ -3,7 +3,6 @@ import path from 'node:path';
 import { open, stat } from 'node:fs/promises';
 import {
     extractMinecraftClientStructuredActionLine,
-    extractMinecraftSystemChatMessage,
 } from './player_action_log_format.js';
 
 const DEFAULT_POLL_INTERVAL_MS = 350;
@@ -149,9 +148,6 @@ export class MinecraftClientLogBridge {
     _consumeLine(line) {
         const actionLine = extractMinecraftClientStructuredActionLine(line);
         if (!actionLine) {
-            if (extractMinecraftSystemChatMessage(line)) {
-                this._debug('skipped non-ACTION chat line');
-            }
             return;
         }
 

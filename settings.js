@@ -78,9 +78,10 @@ const settings = {
     "load_memory": false, // load memory from previous session
     "default_gamemode": "survival", // automatically set the bot's in-world gamemode after spawn
     "enable_task_memory": true, // store successful task chains separately from summarized chat memory
+    "task_memory_embedding_timeout_ms": 8000, // max time to wait for embedding preloads before falling back to word overlap
     "task_memory_similarity_threshold": 0.82, // minimum cosine similarity to auto-replay a stored task memory
     "task_memory_word_overlap_threshold": 0.35, // fallback threshold when embeddings are unavailable
-    "verbose_chain_logs": false, // when true, include detailed runChain debug lines such as CHAIN_RESULT in chain log files
+    "verbose_chain_logs": false, // retained for command/config compatibility; sibling debug logs are always complete and concise logs stay filtered
     "mirror_chain_logs_to_chat": true, // mirror concise runChain log lines to Minecraft chat while the chain runs
     "chain_log_chat_max_length": 240, // truncate mirrored chain log chat lines while keeping full file logs
     "init_message": "Respond with hello world and your name", // sends to all on spawn
@@ -133,6 +134,13 @@ const settings = {
 
     "spawn_timeout": 30, // num seconds allowed for the bot to spawn before throwing error. Increase when spawning takes a while.
     "block_place_delay": 0, // delay between placing blocks (ms) if using newAction. helps avoid bot being kicked by anti-cheat mechanisms on servers.
+    "fast_mining": {
+        "mode": "300ms", // "300ms", "500ms", or "default" to use Mineflayer's vanilla dig timing.
+        "enabled": true, // legacy fallback when mode is omitted.
+        "max_dig_time_ms": 300, // legacy fallback when mode is omitted.
+        "require_harvest": true, // only shorten digs when the held item can harvest the block.
+        "debug": true // log block_dig packet timing and block updates while diagnosing server acceptance.
+    },
   
     "log_all_prompts": true, // helpful for debugging prompt/behavior mismatches during experiments
 

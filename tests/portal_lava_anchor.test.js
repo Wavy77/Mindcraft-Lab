@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    findConstructableSourceLavaLineCandidates,
+    findFourSourceLavaLineCandidates,
     findLavaPoolAnchor,
     findNetherPortalBlocksNear,
     isLavaSourceBlock,
@@ -111,6 +113,50 @@ test('findLavaPoolAnchor ignores flowing lava for the four-block line', () => {
 
     assert.equal(result.foundLava, null);
     assert.equal(result.found, false);
+});
+
+test('findFourSourceLavaLineCandidates chooses support side with more solid blocks', () => {
+    const blocks = [];
+    for (let x = 0; x < 4; x++) {
+        blocks.push(block('lava', x, 64, 0, 0));
+    }
+    blocks.push(block('stone', 0, 64, -1));
+    blocks.push(block('stone', 1, 64, -1));
+
+    const candidates = findFourSourceLavaLineCandidates(makeBot(blocks), [
+        { x: 0, y: 64, z: 0 },
+        { x: 1, y: 64, z: 0 },
+        { x: 2, y: 64, z: 0 },
+        { x: 3, y: 64, z: 0 },
+    ]);
+
+    assert.equal(candidates[0].method, 'source-strip-support-fill');
+    assert.equal(candidates[0].anchorDirection, '-Z');
+    assert.equal(candidates[0].existingSolidCount, 2);
+    assert.deepEqual(candidates[0].supportFillCoords, [
+        { x: 2, y: 64, z: -1 },
+        { x: 3, y: 64, z: -1 },
+    ]);
+});
+
+test('findConstructableSourceLavaLineCandidates fills the best partial lava strip from donor lava', () => {
+    const blocks = [];
+    for (let x = 0; x < 3; x++) {
+        blocks.push(block('lava', x, 64, 0, 0));
+    }
+    blocks.push(block('lava', 0, 64, 2, 0));
+
+    const candidates = findConstructableSourceLavaLineCandidates(makeBot(blocks), [
+        { x: 0, y: 64, z: 0 },
+        { x: 1, y: 64, z: 0 },
+        { x: 2, y: 64, z: 0 },
+        { x: 0, y: 64, z: 2 },
+    ]);
+
+    assert.equal(candidates[0].method, 'partial-source-strip-lava-fill');
+    assert.equal(candidates[0].longestRunLength, 3);
+    assert.equal(candidates[0].missingLavaCoords.length, 1);
+    assert.deepEqual(candidates[0].donorLavaCoords, [{ x: 0, y: 64, z: 2 }]);
 });
 
 test('findNetherPortalBlocksNear verifies portal blocks around the selected anchor', () => {

@@ -1,7 +1,9 @@
 import { writeFileSync, readFileSync, mkdirSync, existsSync, appendFileSync } from 'fs';
+import path from 'path';
 import { NPCData } from './npc/data.js';
 import settings from './settings.js';
 import { refreshStaticMemoryGraphAsset } from '../mindcraft/memory_visualizer.js';
+import { botLogDirectory } from '../utils/log_paths.js';
 
 
 export class History {
@@ -14,7 +16,10 @@ export class History {
         this.short_term_memory_fp = undefined;
 
         mkdirSync(`./bots/${this.name}/histories`, { recursive: true });
-        mkdirSync(`./bots/${this.name}/logs`, { recursive: true });
+        mkdirSync(botLogDirectory(this.name, 'instruction'), { recursive: true });
+        mkdirSync(botLogDirectory(this.name, 'other'), { recursive: true });
+        mkdirSync(botLogDirectory(this.name, 'functional'), { recursive: true });
+        mkdirSync(botLogDirectory(this.name, 'spatial'), { recursive: true });
         mkdirSync(`./bots/${this.name}/short-term-memory`, { recursive: true });
 
         this.turns = [];
@@ -66,7 +71,7 @@ export class History {
     getChatLogFilePath() {
         if (this.chat_log_fp === undefined) {
             const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-            this.chat_log_fp = `./bots/${this.name}/logs/chat_${timestamp}.txt`;
+            this.chat_log_fp = path.join(botLogDirectory(this.name, 'other'), `chat_${timestamp}.txt`);
             writeFileSync(this.chat_log_fp, '', 'utf8');
         }
         return this.chat_log_fp;

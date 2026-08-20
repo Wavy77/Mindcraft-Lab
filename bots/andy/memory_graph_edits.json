@@ -1,14 +1,7 @@
 {
   "version": 1,
-  "updated_at": "2026-05-21T19:57:38.056Z",
+  "updated_at": "2026-07-09T05:41:33.348Z",
   "nodes": {
-    "agent:andy:instruction:manual-chunk-crafting_table-1f06262c": {
-      "id": "agent:andy:instruction:manual-chunk-crafting_table-1f06262c",
-      "visualPosition": {
-        "x": 453.31494140625,
-        "y": 853.0213528678305
-      }
-    },
     "agent:andy:instruction:task-water-bucket-v1": {
       "id": "agent:andy:instruction:task-water-bucket-v1",
       "visualPosition": {
@@ -72,25 +65,11 @@
         "y": 486.6945983917791
       }
     },
-    "agent:andy:unit:3429ed64733a": {
-      "id": "agent:andy:unit:3429ed64733a",
-      "visualPosition": {
-        "x": 590.4268059114883,
-        "y": 337.2176553096432
-      }
-    },
     "agent:andy:chain-node:task-1775236557331:failure": {
       "id": "agent:andy:chain-node:task-1775236557331:failure",
       "visualPosition": {
         "x": 89.34394141985922,
         "y": 667.3463576744343
-      }
-    },
-    "agent:andy:unit:6fbddb5b74b9": {
-      "id": "agent:andy:unit:6fbddb5b74b9",
-      "visualPosition": {
-        "x": 904.0140920290721,
-        "y": 333.617341945134
       }
     },
     "agent:andy:unit:f275c077278c": {
@@ -191,22 +170,27 @@
         "y": 1550.3207050442327
       }
     },
-    "agent:andy:unit:2d67dcbedd53": {
-      "id": "agent:andy:unit:2d67dcbedd53",
-      "visualPosition": {
-        "x": 765.7200966934486,
-        "y": 1093.8936170491238
-      }
-    },
     "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks": {
       "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:find_4_consecutive_edge_lava_blocks",
       "visualPosition": {
         "x": 1837.779260878047,
         "y": 1285.0164838303692
       }
+    },
+    "agent:andy:instruction:learned_finish_local_oak_log_cluster_v1": {
+      "id": "agent:andy:instruction:learned_finish_local_oak_log_cluster_v1",
+      "label": "minetree",
+      "name": "minetree"
     }
   },
-  "deleted_nodes": [],
+  "deleted_nodes": [
+    "agent:andy:instruction:manual-chunk-crafting_table-1f06262c",
+    "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_efficiency_improver",
+    "agent:andy:system:short-term-memory-efficiency-improver-v1",
+    "agent:andy:unit:3429ed64733a",
+    "agent:andy:unit:6fbddb5b74b9",
+    "agent:andy:unit:2d67dcbedd53"
+  ],
   "edges": {
     "agent:andy:unit:48acaa32aa3b->agent:andy:unit:4dcbba1314e9:success": {
       "id": "agent:andy:unit:48acaa32aa3b->agent:andy:unit:4dcbba1314e9:success",

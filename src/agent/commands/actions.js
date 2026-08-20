@@ -1,6 +1,7 @@
 import * as skills from '../library/skills.js';
 import { existsSync, readFileSync } from 'fs';
 import path from 'path';
+import Vec3 from 'vec3';
 import settings from '../settings.js';
 import convoManager from '../conversation.js';
 import {
@@ -13,7 +14,9 @@ import {
 import {
     findNetherPortalBlocksNear,
     formatPin,
+    isLavaSourceBlock,
 } from '../../utils/portal_lava_anchor.js';
+import { resolveBotLogPath as resolveCategorizedBotLogPath } from '../../utils/log_paths.js';
 
 
 function runAsAction (actionFn, resume = false, timeout = -1) {
@@ -91,11 +94,11 @@ async function runTrustedReplayCode(agent, code, label) {
     }
 }
 
-function resolveBotLogPath(agent, fileName) {
-    if (path.isAbsolute(fileName)) {
-        return fileName;
-    }
-    return path.join('.', 'bots', agent.name, 'logs', fileName);
+function resolveBotLogPath(agent, fileName, options = {}) {
+    return resolveCategorizedBotLogPath(agent.name, fileName, {
+        kind: 'functional',
+        forWrite: Boolean(options.forWrite),
+    });
 }
 
 function parseRelativeReplayCommandOptions(...optionValues) {
@@ -119,6 +122,14 @@ function parseRelativeReplayCommandOptions(...optionValues) {
         utilitymovementwarningthreshold: 'utilityMovementWarningThreshold',
         failstop: 'failStop',
         fail_stop: 'failStop',
+        startline: 'startLine',
+        start_line: 'startLine',
+        fromline: 'startLine',
+        from_line: 'startLine',
+        endline: 'endLine',
+        end_line: 'endLine',
+        toline: 'endLine',
+        to_line: 'endLine',
     };
 
     const assignOption = (rawOption) => {
@@ -190,7 +201,7 @@ function getStoredPortalAnchor(agent) {
     return agent.portal_lava_anchor || agent.portal_replay_log?.anchor || null;
 }
 
-function buildPortalRotatifyCommand(anchor, templateFile = 'portal_template.txt', outputFile = 'tempreplay.txt') {
+function buildPortalRotatifyCommand(anchor, templateFile = 'portal_template_conditional.txt', outputFile = 'tempreplay.txt') {
     const pin = formatPin(anchor.pin);
     const rotation = `rot=${anchor.rot}`;
     return {
@@ -200,7 +211,7 @@ function buildPortalRotatifyCommand(anchor, templateFile = 'portal_template.txt'
     };
 }
 
-function generatePortalReplayLogFromAnchor(agent, templateFile = 'portal_template.txt', outputFile = 'tempreplay.txt') {
+function generatePortalReplayLogFromAnchor(agent, templateFile = 'portal_template_conditional.txt', outputFile = 'tempreplay.txt') {
     const anchor = getStoredPortalAnchor(agent);
     if (!anchor) {
         return {
@@ -217,7 +228,7 @@ function generatePortalReplayLogFromAnchor(agent, templateFile = 'portal_templat
         };
     }
 
-    const outputPath = resolveBotLogPath(agent, outputFile);
+    const outputPath = resolveBotLogPath(agent, outputFile, { forWrite: true });
     const commandInfo = buildPortalRotatifyCommand(anchor, templateFile, outputFile);
     let result;
     try {
@@ -278,6 +289,77 @@ function verifyNetherPortalNearStoredAnchor(agent, range = 12) {
         portalBlocks,
         message: `Verified nether_portal near ${formatPin(center)} count=${portalBlocks.length} first=${formatPin(portalBlocks[0])}.`,
     };
+}
+
+function blockCoordKey(pos) {
+    return `${Math.floor(pos.x)},${Math.floor(pos.y)},${Math.floor(pos.z)}`;
+}
+
+function distanceSquared(left, right) {
+    const dx = left.x - right.x;
+    const dy = left.y - right.y;
+    const dz = left.z - right.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+function blockAtPosition(bot, pos) {
+    return bot.blockAt(new Vec3(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z)));
+}
+
+function findSourceLavaBlocksNear(bot, origin, range = 64, count = 64) {
+    if (!bot) {
+        return [];
+    }
+    const center = new Vec3(Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z));
+    const seen = new Set();
+    const blocks = [];
+
+    if (typeof bot.findBlocks === 'function') {
+        const positions = bot.findBlocks({
+            point: center,
+            maxDistance: range,
+            count,
+            matching: block => isLavaSourceBlock(block),
+        }) || [];
+        for (const pos of positions) {
+            const block = blockAtPosition(bot, pos);
+            if (!isLavaSourceBlock(block)) {
+                continue;
+            }
+            const key = blockCoordKey(block.position);
+            if (!seen.has(key)) {
+                seen.add(key);
+                blocks.push(block);
+            }
+        }
+    }
+
+    if (!blocks.length && typeof bot.blockAt === 'function') {
+        const scanRadius = Math.min(Math.max(1, Number.parseInt(range, 10) || 16), 16);
+        for (let dx = -scanRadius; dx <= scanRadius; dx += 1) {
+            for (let dy = -Math.min(scanRadius, 8); dy <= Math.min(scanRadius, 8); dy += 1) {
+                for (let dz = -scanRadius; dz <= scanRadius; dz += 1) {
+                    const pos = { x: center.x + dx, y: center.y + dy, z: center.z + dz };
+                    if (distanceSquared(center, pos) > range * range) {
+                        continue;
+                    }
+                    const block = blockAtPosition(bot, pos);
+                    if (!isLavaSourceBlock(block)) {
+                        continue;
+                    }
+                    const key = blockCoordKey(block.position);
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        blocks.push(block);
+                    }
+                }
+            }
+        }
+    }
+
+    return blocks
+        .sort((left, right) => distanceSquared(left.position, center) - distanceSquared(right.position, center))
+        .slice(0, count);
 }
 
 function quoteChainOutput(text) {
@@ -373,7 +455,7 @@ export const actionsList = [
                 return `Log file not found: ${inputPath}`;
             }
 
-            const outputPath = resolveBotLogPath(agent, output_template_file);
+            const outputPath = resolveBotLogPath(agent, output_template_file, { forWrite: true });
             let result;
             try {
                 result = buildRelativeTemplateFromLog(inputPath, outputPath);
@@ -403,7 +485,7 @@ export const actionsList = [
                 return `Relative template file not found: ${inputPath}`;
             }
 
-            const outputPath = resolveBotLogPath(agent, output_log_file);
+            const outputPath = resolveBotLogPath(agent, output_log_file, { forWrite: true });
             let result;
             try {
                 result = buildRotatifiedLogFromRelativeTemplate(inputPath, outputPath, {
@@ -511,12 +593,12 @@ export const actionsList = [
     },
     {
         name: '!rotatifyPortalLogFromAnchor',
-        description: 'Generate tempreplay.txt from portal_template.txt using the currently stored lava-pool anchor and rot.',
+        description: 'Generate tempreplay.txt from portal_template_conditional.txt using the currently stored lava-pool anchor and rot.',
         params: {
-            'relative_template_file': { type: 'string', optional: true, description: 'Relative portal template filename. Default portal_template.txt.' },
+            'relative_template_file': { type: 'string', optional: true, description: 'Relative portal template filename. Default portal_template_conditional.txt.' },
             'output_log_file': { type: 'string', optional: true, description: 'Output ACTION log filename. Default tempreplay.txt.' },
         },
-        perform: function(agent, relative_template_file = 'portal_template.txt', output_log_file = 'tempreplay.txt') {
+        perform: function(agent, relative_template_file = 'portal_template_conditional.txt', output_log_file = 'tempreplay.txt') {
             const result = generatePortalReplayLogFromAnchor(agent, relative_template_file, output_log_file);
             return result.message;
         }
@@ -536,24 +618,24 @@ export const actionsList = [
         name: '!buildNetherPortalFromLavaPool',
         description: 'Find a lava pool anchor, generate a rotated portal replay log, replay it, and verify the Nether portal.',
         params: {
-            'relative_template_file': { type: 'string', optional: true, description: 'Relative portal template filename. Default portal_template.txt.' },
+            'relative_template_file': { type: 'string', optional: true, description: 'Relative portal template filename. Default portal_template_conditional.txt.' },
             'output_log_file': { type: 'string', optional: true, description: 'Output ACTION log filename. Default tempreplay.txt.' },
             'search_range': { type: 'int', optional: true, description: 'How far to search for a lava pool. Default 511.' },
         },
-        perform: async function(agent, relative_template_file = 'portal_template.txt', output_log_file = 'tempreplay.txt', search_range = 511) {
+        perform: async function(agent, relative_template_file = 'portal_template_conditional.txt', output_log_file = 'tempreplay.txt', search_range = 511) {
             if (!settings.allow_insecure_coding) {
                 agent.openChat('buildNetherPortalFromLavaPool requires allow_insecure_coding=true in settings.');
                 return 'Portal build blocked: code execution is disabled in settings.';
             }
 
             const lines = [];
-            const signal = (from, to) => lines.push(`[CHAIN_SIGNAL] fired_blue_dotted_edge from="${from}" to="${to}"`);
-            const nodeState = (state) => lines.push(`[CHAIN_NODE_STATE] "${state}"`);
+            const signal = (from, to) => lines.push(`[SIGNAL] ${quoteChainOutput(from)} → ${quoteChainOutput(to)} ✔`);
+            const nodeState = (state) => lines.push(`  [STATE] ${quoteChainOutput(state)}`);
 
-            lines.push('[CHAIN_NODE] "locate_lava_pool"');
-            lines.push(`[CHAIN_COMMAND] ${quoteChainOutput('!runChain("find portal lava anchor")')}`);
+            lines.push('[NODE] "locate_lava_pool"');
+            lines.push(`  [COMMAND] ${quoteChainOutput('!runChain("find portal lava anchor")')}`);
             const anchorOutput = await agent.task_memory.runChain('find portal lava anchor', agent.last_sender || 'ADMIN');
-            lines.push(`[CHAIN_OUTPUT] ${quoteChainOutput(anchorOutput || '')}`);
+            lines.push(`  [OUTPUT] ${quoteChainOutput(anchorOutput || '')}`);
             if (!agent.portal_lava_anchor) {
                 nodeState('FAIL find portal lava anchor did not produce pin/rot');
                 return lines.join('\n');
@@ -561,10 +643,10 @@ export const actionsList = [
             nodeState(`SUCCESS pin=${formatPin(agent.portal_lava_anchor.pin)} rot=${agent.portal_lava_anchor.rot}`);
             signal('locate_lava_pool', 'generate_rotated_portal_log');
 
-            lines.push('[CHAIN_NODE] "generate_rotated_portal_log"');
+            lines.push('[NODE] "generate_rotated_portal_log"');
             const rotateResult = generatePortalReplayLogFromAnchor(agent, relative_template_file, output_log_file);
-            lines.push(`[CHAIN_COMMAND] ${quoteChainOutput(rotateResult.command || '')}`);
-            lines.push(`[CHAIN_OUTPUT] ${quoteChainOutput(rotateResult.message)}`);
+            lines.push(`  [COMMAND] ${quoteChainOutput(rotateResult.command || '')}`);
+            lines.push(`  [OUTPUT] ${quoteChainOutput(rotateResult.message)}`);
             if (!rotateResult.success) {
                 nodeState('FAIL tempreplay generation did not produce replayable ACTION lines');
                 return lines.join('\n');
@@ -572,27 +654,27 @@ export const actionsList = [
             nodeState(`SUCCESS actions=${rotateResult.actionCount}`);
             signal('generate_rotated_portal_log', 'replay_portal_log');
 
-            lines.push('[CHAIN_NODE] "replay_portal_log"');
+            lines.push('[NODE] "replay_portal_log"');
             const replayCommand = `!replayLog("${output_log_file}")`;
-            lines.push(`[CHAIN_COMMAND] ${quoteChainOutput(replayCommand)}`);
+            lines.push(`  [COMMAND] ${quoteChainOutput(replayCommand)}`);
             const replayOptions = parseRelativeReplayCommandOptions();
             let replayBuild;
             try {
                 replayBuild = buildReplayFromLog(rotateResult.outputPath, path.join('.', 'bots', agent.name, 'action-code'), replayOptions);
             } catch (error) {
                 const message = `Failed to build replay from generated portal log: ${error.message}`;
-                lines.push(`[CHAIN_OUTPUT] ${quoteChainOutput(message)}`);
+                lines.push(`  [OUTPUT] ${quoteChainOutput(message)}`);
                 nodeState('FAIL generated replay log could not be compiled');
                 return lines.join('\n');
             }
             if (!replayBuild.code || replayBuild.actionCount === 0) {
-                lines.push(`[CHAIN_OUTPUT] ${quoteChainOutput(`No replayable player actions found in ${output_log_file}.`)}`);
+                lines.push(`  [OUTPUT] ${quoteChainOutput(`No replayable player actions found in ${output_log_file}.`)}`);
                 nodeState('FAIL generated replay log contained no ACTION lines');
                 return lines.join('\n');
             }
             agent.openChat(`Replaying ${replayBuild.actionCount} actions from ${path.basename(output_log_file)}…`);
             const replayFeedback = await runTrustedReplayCode(agent, replayBuild.code, 'action:buildNetherPortalFromLavaPool:replayLog');
-            lines.push(`[CHAIN_OUTPUT] ${quoteChainOutput(replayFeedback)}`);
+            lines.push(`  [OUTPUT] ${quoteChainOutput(replayFeedback)}`);
             const replaySucceeded = agent.task_memory?.isSuccessfulFeedback?.(String(replayFeedback || '')) ?? !/fail|could not|error/i.test(String(replayFeedback || ''));
             if (!replaySucceeded) {
                 nodeState('FAIL replay did not complete cleanly');
@@ -601,10 +683,10 @@ export const actionsList = [
             nodeState('SUCCESS replay completed; verifying portal block');
             signal('replay_portal_log', 'verify_nether_portal');
 
-            lines.push('[CHAIN_NODE] "verify_nether_portal"');
-            lines.push(`[CHAIN_COMMAND] ${quoteChainOutput('!verifyNetherPortalNearAnchor(12)')}`);
+            lines.push('[NODE] "verify_nether_portal"');
+            lines.push(`  [COMMAND] ${quoteChainOutput('!verifyNetherPortalNearAnchor(12)')}`);
             const verifyResult = verifyNetherPortalNearStoredAnchor(agent, 12);
-            lines.push(`[CHAIN_OUTPUT] ${quoteChainOutput(verifyResult.message)}`);
+            lines.push(`  [OUTPUT] ${quoteChainOutput(verifyResult.message)}`);
             nodeState(verifyResult.success ? 'SUCCESS nether_portal block verified near generated frame' : 'FAIL nether_portal block not found near generated frame');
             return lines.join('\n');
         }
@@ -765,7 +847,7 @@ export const actionsList = [
     },
     {
         name: '!searchForBlock',
-        description: 'Find and go to the nearest block of a given type in a given range.',
+        description: 'Find and go to the nearest block of a given type in a given range. Use "any_log" to resolve minecraft:logs as one upstream-bound family search.',
         params: {
             'type': { type: 'BlockName', description: 'The block type to go to.' },
             'search_range': { type: 'float', description: 'The range to search for the block. Minimum 32.', domain: [10, 512] }
@@ -791,7 +873,7 @@ export const actionsList = [
     },
     {
         name: '!moveAway',
-        description: 'Move away from the current location in any direction by a given distance.',
+        description: 'Move away from the current location using bounded novelty-driven exploration: prefer dry forward progress, avoid looping through recent search corridors, and choose an alternate heading when blocked.',
         params: {'distance': { type: 'float', description: 'The distance to move away.', domain: [0, Infinity] }},
         perform: runAsAction(async (agent, distance) => {
             await skills.moveAway(agent.bot, distance);
@@ -938,13 +1020,45 @@ export const actionsList = [
             await skills.clearNearestFurnace(agent.bot);
         })
     },
-        {
+    {
         name: '!placeHere',
         description: 'Place a given block in the current location. Do NOT use to build structures, only use for single blocks/torches.',
         params: {'type': { type: 'BlockOrItemName', description: 'The block type to place.' }},
         perform: runAsAction(async (agent, type) => {
             let pos = agent.bot.entity.position;
             await skills.placeBlock(agent.bot, type, pos.x, pos.y, pos.z);
+        })
+    },
+    {
+        name: '!breakBlockAt',
+        description: 'Break the block at an explicit coordinate.',
+        params: {
+            'x': { type: 'int', description: 'Block x coordinate.' },
+            'y': { type: 'int', description: 'Block y coordinate.' },
+            'z': { type: 'int', description: 'Block z coordinate.' },
+        },
+        perform: runAsAction(async (agent, x, y, z) => {
+            const broken = await skills.breakBlockAt(agent.bot, Number(x), Number(y), Number(z));
+            if (!broken) {
+                throw new Error(`Could not break block at ${x}, ${y}, ${z}.`);
+            }
+            skills.log(agent.bot, `Broke block at ${x}, ${y}, ${z}.`);
+        })
+    },
+    {
+        name: '!collectLava1',
+        description: 'Collect one nearby source lava block around an optional coordinate, or around Andy when no coordinate is supplied.',
+        params: {
+            'x': { type: 'int', optional: true, description: 'Optional search-origin x coordinate.' },
+            'y': { type: 'int', optional: true, description: 'Optional search-origin y coordinate.' },
+            'z': { type: 'int', optional: true, description: 'Optional search-origin z coordinate.' },
+            'range': { type: 'int', optional: true, description: 'Maximum search range for nearby source lava. Default 64.' },
+        },
+        perform: runAsAction(async (agent, x = null, y = null, z = null, range = 64) => {
+            const collected = await skills.collectLava1(agent.bot, x, y, z, range);
+            if (!collected) {
+                throw new Error('Could not collect one nearby source lava block.');
+            }
         })
     },
     {
@@ -1122,7 +1236,7 @@ export const actionsList = [
     },
     {
         name: '!goToSurface',
-        description: 'Moves the bot to the highest block above it (usually the surface).',
+        description: 'Moves the bot to the highest block in the nearest connected 3x3 clear-sky surface region.',
         params: {},
         perform: runAsAction(async (agent) => {
             await skills.goToSurface(agent.bot);

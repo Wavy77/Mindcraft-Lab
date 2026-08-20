@@ -382,6 +382,55 @@ function scoreEdgeLineSide(bot, line, anchorDirection) {
     };
 }
 
+function scoreSourceStripSupportSide(bot, line, anchorDirection) {
+    const side = directionVector(anchorDirection);
+    const supportCoords = line.map(pos => offsetPosition(pos, side.dx, 0, side.dz));
+    let existingSolidCount = 0;
+    let lavaCount = 0;
+    let airLikeCount = 0;
+    const supportFillCoords = [];
+    const supportBlocks = [];
+
+    for (const coord of supportCoords) {
+        const block = getBlockAt(bot, coord);
+        supportBlocks.push(block?.name || 'missing');
+        if (isSolidSupport(block)) {
+            existingSolidCount += 1;
+            continue;
+        }
+        if (isLavaSourceBlock(block)) {
+            lavaCount += 1;
+        } else if (isAirLike(block)) {
+            airLikeCount += 1;
+        }
+        supportFillCoords.push(clonePosition(coord));
+    }
+
+    const sideScore = scoreEdgeLineSide(bot, line, anchorDirection);
+    const score = existingSolidCount * 10
+        + airLikeCount * 2
+        - lavaCount * 4
+        + sideScore.score;
+    const notes = [
+        `fallback source strip`,
+        `existing_solid=${existingSolidCount}`,
+        `support_fill=${supportFillCoords.length}`,
+        `support_blocks=${supportBlocks.join(',')}`,
+        sideScore.reason,
+    ];
+
+    return {
+        ...sideScore,
+        score,
+        valid: true,
+        reason: notes.join('; '),
+        existingSolidCount,
+        supportFillCoords,
+        supportCoords,
+        supportBlocks,
+    };
+}
+
 export function findFourEdgeLavaLineCandidates(bot, edgeLava) {
     const edgeMap = new Map(edgeLava.map(item => [posKey(item.pos), item]));
     const sorted = edgeLava
@@ -459,6 +508,267 @@ export function findFourEdgeLavaLineCandidates(bot, edgeLava) {
     });
 }
 
+export function findFourSourceLavaLineCandidates(bot, lavaPositions = []) {
+    const lavaMap = new Map(lavaPositions.map(pos => [posKey(pos), clonePosition(pos)]));
+    const sorted = [...lavaMap.values()]
+        .sort((left, right) => left.y - right.y || left.z - right.z || left.x - right.x);
+    const candidates = [];
+    let order = 0;
+
+    for (const start of sorted) {
+        for (const axis of ['x', 'z']) {
+            const step = axisStep(axis);
+            const previous = offsetPosition(start, -step.dx, 0, -step.dz);
+            if (lavaMap.has(posKey(previous))) {
+                continue;
+            }
+
+            const line = [];
+            for (let offset = 0; offset < 4; offset++) {
+                const pos = offsetPosition(start, step.dx * offset, 0, step.dz * offset);
+                const lava = lavaMap.get(posKey(pos));
+                if (!lava) {
+                    break;
+                }
+                line.push(lava);
+            }
+            if (line.length !== 4) {
+                continue;
+            }
+
+            const sideCandidates = candidateAnchorDirections(axis)
+                .map((anchorDirection) => {
+                    const helperDirection = rotate90Direction(anchorDirection);
+                    const sortedLine = [...line].sort((left, right) =>
+                        lineSortValue(left, helperDirection) - lineSortValue(right, helperDirection));
+                    const sideScore = scoreSourceStripSupportSide(bot, line, anchorDirection);
+                    const pin = clonePosition(sortedLine[2]);
+                    const safeStand = [...sideScore.standableSpots]
+                        .sort((left, right) => distance(left.feet, pin) - distance(right.feet, pin))[0]?.feet || null;
+                    const rot = PORTAL_FACING_TO_ROT[anchorDirection];
+                    return {
+                        method: 'source-strip-support-fill',
+                        axis,
+                        line: line.map(clonePosition),
+                        sortedLine,
+                        lineText: formatPortalAnchorLine(line),
+                        anchorDirection,
+                        helperDirection,
+                        pin,
+                        pinText: formatCoord(pin),
+                        safeStand,
+                        safeStandText: safeStand ? formatCoord(safeStand) : null,
+                        rot,
+                        score: sideScore.score,
+                        valid: true,
+                        reason: sideScore.reason,
+                        standableCount: sideScore.standableCount,
+                        adjacentLavaCount: sideScore.adjacentLavaCount,
+                        existingSolidCount: sideScore.existingSolidCount,
+                        supportFillCoords: sideScore.supportFillCoords,
+                        supportFillText: sideScore.supportFillCoords.map(formatCoord).join(','),
+                        supportCoords: sideScore.supportCoords,
+                        supportBlocks: sideScore.supportBlocks,
+                        order,
+                    };
+                })
+                .sort((left, right) => {
+                    if (right.existingSolidCount !== left.existingSolidCount) {
+                        return right.existingSolidCount - left.existingSolidCount;
+                    }
+                    if (right.score !== left.score) {
+                        return right.score - left.score;
+                    }
+                    return left.anchorDirection.localeCompare(right.anchorDirection);
+                });
+
+            candidates.push(sideCandidates[0]);
+            order += 1;
+        }
+    }
+
+    return candidates.sort((left, right) => {
+        if (right.existingSolidCount !== left.existingSolidCount) {
+            return right.existingSolidCount - left.existingSolidCount;
+        }
+        if (right.score !== left.score) {
+            return right.score - left.score;
+        }
+        return left.order - right.order;
+    });
+}
+
+function longestPresentRun(line, lavaMap) {
+    let best = { length: 0, startIndex: -1, endIndex: -1, positions: [] };
+    let currentStart = -1;
+    let current = [];
+
+    for (let index = 0; index < line.length; index++) {
+        const pos = line[index];
+        if (lavaMap.has(posKey(pos))) {
+            if (currentStart < 0) {
+                currentStart = index;
+            }
+            current.push(pos);
+            continue;
+        }
+
+        if (current.length > best.length) {
+            best = {
+                length: current.length,
+                startIndex: currentStart,
+                endIndex: index - 1,
+                positions: current.map(clonePosition),
+            };
+        }
+        currentStart = -1;
+        current = [];
+    }
+
+    if (current.length > best.length) {
+        best = {
+            length: current.length,
+            startIndex: currentStart,
+            endIndex: line.length - 1,
+            positions: current.map(clonePosition),
+        };
+    }
+
+    return best;
+}
+
+function donorDistanceScore(donor, missingCoords = []) {
+    if (!missingCoords.length) {
+        return 0;
+    }
+    return Math.min(...missingCoords.map(coord => distance(donor, coord)));
+}
+
+export function findConstructableSourceLavaLineCandidates(bot, lavaPositions = []) {
+    const lavaMap = new Map(lavaPositions.map(pos => [posKey(pos), clonePosition(pos)]));
+    const lava = [...lavaMap.values()]
+        .sort((left, right) => left.y - right.y || left.z - right.z || left.x - right.x);
+    const seen = new Set();
+    const candidates = [];
+    let order = 0;
+
+    for (const seed of lava) {
+        for (const axis of ['x', 'z']) {
+            const step = axisStep(axis);
+            for (let seedOffset = 0; seedOffset < 4; seedOffset++) {
+                const start = offsetPosition(seed, -step.dx * seedOffset, 0, -step.dz * seedOffset);
+                const line = Array.from({ length: 4 }, (_, offset) =>
+                    offsetPosition(start, step.dx * offset, 0, step.dz * offset));
+                const windowKey = `${axis}:${line.map(posKey).join('|')}`;
+                if (seen.has(windowKey)) {
+                    continue;
+                }
+                seen.add(windowKey);
+
+                const presentLine = line.filter(pos => lavaMap.has(posKey(pos))).map(clonePosition);
+                const presentCount = presentLine.length;
+                if (presentCount === 0 || presentCount === 4) {
+                    continue;
+                }
+
+                const run = longestPresentRun(line, lavaMap);
+                if (run.length === 0) {
+                    continue;
+                }
+
+                const lineKeys = new Set(line.map(posKey));
+                const missingLavaCoords = line
+                    .filter(pos => !lavaMap.has(posKey(pos)))
+                    .map(clonePosition);
+                const donorLavaCoords = lava
+                    .filter(pos => !lineKeys.has(posKey(pos)))
+                    .sort((left, right) =>
+                        donorDistanceScore(left, missingLavaCoords) - donorDistanceScore(right, missingLavaCoords))
+                    .slice(0, missingLavaCoords.length)
+                    .map(clonePosition);
+
+                for (const anchorDirection of candidateAnchorDirections(axis)) {
+                    const helperDirection = rotate90Direction(anchorDirection);
+                    const sortedLine = [...line].sort((left, right) =>
+                        lineSortValue(left, helperDirection) - lineSortValue(right, helperDirection));
+                    const sideScore = scoreSourceStripSupportSide(bot, line, anchorDirection);
+                    const pin = clonePosition(sortedLine[2]);
+                    const safeStand = [...sideScore.standableSpots]
+                        .sort((left, right) => distance(left.feet, pin) - distance(right.feet, pin))[0]?.feet || null;
+                    const rot = PORTAL_FACING_TO_ROT[anchorDirection];
+                    const score = run.length * 100
+                        + presentCount * 25
+                        - missingLavaCoords.length * 18
+                        + donorLavaCoords.length * 8
+                        + sideScore.score;
+                    candidates.push({
+                        method: 'partial-source-strip-lava-fill',
+                        axis,
+                        line: line.map(clonePosition),
+                        sortedLine,
+                        lineText: formatPortalAnchorLine(line),
+                        presentLine,
+                        presentLineText: formatPortalAnchorLine(presentLine),
+                        longestRunLength: run.length,
+                        longestRunText: formatPortalAnchorLine(run.positions),
+                        missingLavaCoords,
+                        missingLavaText: missingLavaCoords.map(formatCoord).join(','),
+                        donorLavaCoords,
+                        donorLavaText: donorLavaCoords.map(formatCoord).join(','),
+                        anchorDirection,
+                        helperDirection,
+                        pin,
+                        pinText: formatCoord(pin),
+                        safeStand,
+                        safeStandText: safeStand ? formatCoord(safeStand) : null,
+                        rot,
+                        score,
+                        valid: true,
+                        reason: [
+                            `partial source strip`,
+                            `longest_run=${run.length}`,
+                            `present=${presentCount}`,
+                            `missing_lava=${missingLavaCoords.length}`,
+                            donorLavaCoords.length
+                                ? `donors=${donorLavaCoords.length}`
+                                : `donors=0`,
+                            sideScore.reason,
+                        ].join('; '),
+                        standableCount: sideScore.standableCount,
+                        adjacentLavaCount: sideScore.adjacentLavaCount,
+                        existingSolidCount: sideScore.existingSolidCount,
+                        supportFillCoords: sideScore.supportFillCoords,
+                        supportFillText: sideScore.supportFillCoords.map(formatCoord).join(','),
+                        supportCoords: sideScore.supportCoords,
+                        supportBlocks: sideScore.supportBlocks,
+                        order,
+                    });
+                }
+                order += 1;
+            }
+        }
+    }
+
+    return candidates.sort((left, right) => {
+        if (right.longestRunLength !== left.longestRunLength) {
+            return right.longestRunLength - left.longestRunLength;
+        }
+        if (right.presentLine.length !== left.presentLine.length) {
+            return right.presentLine.length - left.presentLine.length;
+        }
+        if (left.missingLavaCoords.length !== right.missingLavaCoords.length) {
+            return left.missingLavaCoords.length - right.missingLavaCoords.length;
+        }
+        if (right.existingSolidCount !== left.existingSolidCount) {
+            return right.existingSolidCount - left.existingSolidCount;
+        }
+        if (right.score !== left.score) {
+            return right.score - left.score;
+        }
+        return left.order - right.order;
+    });
+}
+
 export function analyzeLavaPoolAnchor(bot, options = {}) {
     const surface = findLavaSurfaceBlock(bot, options.start, {
         searchRange: options.searchRange || 48,
@@ -469,8 +779,18 @@ export function analyzeLavaPoolAnchor(bot, options = {}) {
         : surface;
     const lavaPool = floodFillStart ? floodFillLavaPool(bot, floodFillStart, { maxBlocks: options.maxBlocks || 512 }) : [];
     const edgeLava = identifyEdgeLava(bot, lavaPool);
-    const candidates = findFourEdgeLavaLineCandidates(bot, edgeLava);
-    const chosen = candidates.find(candidate => candidate.valid) || candidates[0] || null;
+    const edgeCandidates = findFourEdgeLavaLineCandidates(bot, edgeLava);
+    let fallbackCandidates = [];
+    let constructionCandidates = [];
+    let chosen = edgeCandidates.find(candidate => candidate.valid) || null;
+    if (!chosen) {
+        fallbackCandidates = findFourSourceLavaLineCandidates(bot, lavaPool);
+        chosen = fallbackCandidates[0] || null;
+    }
+    if (!chosen) {
+        constructionCandidates = findConstructableSourceLavaLineCandidates(bot, lavaPool);
+    }
+    const candidates = [...edgeCandidates, ...fallbackCandidates, ...constructionCandidates];
 
     return {
         found: Boolean(chosen?.valid),
@@ -481,10 +801,15 @@ export function analyzeLavaPoolAnchor(bot, options = {}) {
         edgeLava,
         edgeLavaCount: edgeLava.length,
         candidates,
+        edgeCandidates,
+        fallbackCandidates,
+        constructionCandidates,
         chosen: chosen?.valid ? chosen : null,
         reason: chosen?.valid
-            ? `selected ${chosen.anchorDirection} outside edge with rot=${chosen.rot}`
-            : 'no valid 4-edge-lava line found',
+            ? `selected ${chosen.anchorDirection} ${chosen.method || 'edge'} anchor with rot=${chosen.rot}`
+            : (constructionCandidates.length
+                ? 'partial lava strip can be constructed before anchor selection'
+                : 'no valid or constructable lava line found'),
     };
 }
 
@@ -536,10 +861,14 @@ export function formatLavaPoolAnchorDebug(result) {
     for (const candidate of (result.candidates || []).slice(0, 12)) {
         lines.push([
             `[LAVA_POOL] candidate_line=${candidate.lineText}`,
+            candidate.method ? `method=${candidate.method}` : null,
             `anchor_direction=${candidate.anchorDirection}`,
             `helper_direction=${candidate.helperDirection}`,
             `pin=${candidate.pinText}`,
             candidate.safeStandText ? `safe_stand=${candidate.safeStandText}` : null,
+            candidate.supportFillText ? `support_fill=[${candidate.supportFillText}]` : null,
+            candidate.missingLavaText ? `missing_lava=[${candidate.missingLavaText}]` : null,
+            candidate.donorLavaText ? `donor_lava=[${candidate.donorLavaText}]` : null,
             `rot=${candidate.rot}`,
             `valid=${candidate.valid}`,
             `score=${candidate.score}`,

@@ -1,5 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'fs';
 import path from 'path';
+import {
+    writeHippocampalProposalRequest,
+    writeLatestHippocampalProposalRequest,
+} from './hippocampal_proposals.js';
 
 function nowIso() {
     return new Date().toISOString();
@@ -315,6 +319,20 @@ export class LearningMode {
         return path.join(this.agentDir(), 'short-term-memory');
     }
 
+    displayPath(filePath) {
+        const agentRelative = path.relative(this.agentDir(), filePath);
+        if (agentRelative && !agentRelative.startsWith('..') && !path.isAbsolute(agentRelative)) {
+            return agentRelative;
+        }
+
+        const cwdRelative = path.relative(process.cwd(), filePath);
+        if (cwdRelative && !cwdRelative.startsWith('..') && !path.isAbsolute(cwdRelative)) {
+            return cwdRelative;
+        }
+
+        return filePath;
+    }
+
     start(sourcePlayer = null, rawMessage = '!learn start') {
         if (this.active) {
             return `Learning is already active. Use !learn stop "what this means" to save it.`;
@@ -462,17 +480,51 @@ export class LearningMode {
             stm_log_file: path.basename(logPath),
         };
 
-        this.agent?.task_memory?.storeLearnedCandidate?.(candidate);
+        let proposalRequest = null;
+        try {
+            proposalRequest = writeHippocampalProposalRequest({
+                agent: this.agent,
+                baseDir: this.baseDir,
+                learnLogPath: logPath,
+                candidate,
+            });
+        } catch (error) {
+            console.warn(`[LearningMode] Failed to write hippocampal proposal request: ${error.message}`);
+        }
+
+        const candidateToStore = proposalRequest
+            ? {
+                ...candidate,
+                hippocampal_proposal_request: {
+                    schema_version: 'hippocampal_proposal_request_v3',
+                    proposal_id: proposalRequest.proposalId,
+                    request_file: this.displayPath(proposalRequest.requestJsonPath),
+                    prompt_file: this.displayPath(proposalRequest.promptPath),
+                    latest_prompt_file: this.displayPath(proposalRequest.latestPromptPath),
+                    new_chat_message_file: this.displayPath(proposalRequest.latestNewChatPath),
+                    expected_proposal_file: this.displayPath(proposalRequest.proposalOutputPath),
+                },
+            }
+            : candidate;
+
+        this.agent?.task_memory?.storeLearnedCandidate?.(candidateToStore);
         this.active = null;
 
-        return `Saved learned episode ${path.basename(logPath)} with ${actionLines.length} observed actions. Candidate chain: ${candidate.candidate_chain.label} (pending approval).`;
+        const promptSuffix = proposalRequest
+            ? ` Codex prompt: ${this.displayPath(proposalRequest.latestNewChatPath)}.`
+            : '';
+        return `Saved learned episode ${path.basename(logPath)} with ${actionLines.length} observed actions. Candidate chain: ${candidate.candidate_chain.label} (pending approval).${promptSuffix}`;
     }
 
     status() {
         if (!this.active) {
-            return 'Learning is idle. Use !learn start to begin recording a player demonstration.';
+            return 'Learning is idle. Use !learn start to begin recording a player demonstration, or !learn prompt to regenerate the Codex proposal prompt from the latest learn log.';
         }
         return `Learning is active since ${this.active.started_at}. Use !learn stop "what this means" to save the episode.`;
+    }
+
+    writeLatestProposalPrompt() {
+        return writeLatestHippocampalProposalRequest(this.agent, this.baseDir);
     }
 
     async handleCommand(action = 'status', explanation = '', context = {}) {
@@ -490,7 +542,14 @@ export class LearningMode {
         if (normalized === 'status') {
             return this.status();
         }
-        return `Unknown learn action "${action}". Use !learn start, !learn status, or !learn stop "explanation".`;
+        if (['prompt', 'proposal', 'propose', 'codex'].includes(normalized)) {
+            const proposalRequest = this.writeLatestProposalPrompt();
+            if (!proposalRequest) {
+                return 'No learn_log_*.txt file was found. Use !learn start and !learn stop "explanation" first.';
+            }
+            return `Wrote Codex hippocampal proposal prompt ${this.displayPath(proposalRequest.latestPromptPath)}. New chat message: ${this.displayPath(proposalRequest.latestNewChatPath)}. Expected proposal: ${this.displayPath(proposalRequest.proposalOutputPath)}.`;
+        }
+        return `Unknown learn action "${action}". Use !learn start, !learn status, !learn prompt, or !learn stop "explanation".`;
     }
 
     listLearnLogs() {
