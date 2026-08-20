@@ -3,6 +3,9 @@ package com.wavy.andynative;
 import com.google.gson.JsonObject;
 import com.wavy.andynative.config.AndyConfig;
 import com.wavy.andynative.control.MotorSnapshot;
+import com.wavy.andynative.hud.MotorHudState;
+import com.wavy.andynative.hud.MotorHudStateProvider;
+import com.wavy.andynative.hud.OperatorBodyTelemetry;
 import com.wavy.andynative.ipc.LocalIpcClient;
 import java.io.Closeable;
 import java.io.IOException;
@@ -13,11 +16,14 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
-public final class OperatorController implements Closeable {
+public final class OperatorController implements Closeable, MotorHudStateProvider {
     private static final long RECONNECT_INTERVAL_NANOS = 2_000_000_000L;
     private static final long HEARTBEAT_INTERVAL_NANOS = 250_000_000L;
 
     private final LocalIpcClient client;
+    private final AndyConfig config;
+    private final OperatorBodyTelemetry bodyTelemetry = new OperatorBodyTelemetry();
+    private volatile boolean motorHudVisible;
     private boolean teleopActive;
     private boolean recording;
     private long lastConnectAttempt;
@@ -27,7 +33,10 @@ public final class OperatorController implements Closeable {
     private int teleopHotbarSlot = -1;
 
     public OperatorController(AndyConfig config) throws IOException {
+        this.config = config;
         this.client = new LocalIpcClient(config.socketPath(), config.readOrCreateSharedSecret(), "TELEOP");
+        this.client.setMessageListener(bodyTelemetry::accept);
+        this.motorHudVisible = config.showMotorHud();
     }
 
     public void tick(MinecraftClient minecraft) {
@@ -108,6 +117,23 @@ public final class OperatorController implements Closeable {
 
     public boolean isTeleopActive() {
         return teleopActive;
+    }
+
+    @Override
+    public MotorHudState motorHudState(MinecraftClient minecraft) {
+        return bodyTelemetry.snapshot(client.isConnected());
+    }
+
+    @Override
+    public boolean isMotorHudVisible() {
+        return motorHudVisible;
+    }
+
+    @Override
+    public boolean toggleMotorHud() {
+        motorHudVisible = !motorHudVisible;
+        config.saveShowMotorHud(motorHudVisible);
+        return motorHudVisible;
     }
 
     public boolean forwardInstruction(String instruction) {

@@ -2,7 +2,7 @@ package com.wavy.andynative;
 
 import com.wavy.andynative.config.AndyConfig;
 import com.wavy.andynative.config.ClientRole;
-import com.wavy.andynative.hud.BodyMotorHud;
+import com.wavy.andynative.hud.MotorStateHud;
 import java.io.IOException;
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
 import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
@@ -32,10 +32,11 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
         try {
             if (role == ClientRole.OPERATOR) {
                 operator = new OperatorController(config);
+                MotorStateHud.register(operator, "OPERATOR");
                 registerOperatorCommand();
             } else if (role == ClientRole.BODY) {
                 body = new BodyRuntime(config);
-                BodyMotorHud.register(body);
+                MotorStateHud.register(body, "BODY");
             }
         } catch (IOException error) {
             role = ClientRole.DISABLED;
@@ -44,9 +45,10 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (role == ClientRole.OPERATOR && operator != null) {
-                AndyKeybindings.handle(client, operator);
+                AndyKeybindings.handleOperator(client, operator);
                 operator.tick(client);
             } else if (role == ClientRole.BODY && body != null) {
+                AndyKeybindings.handleBody(client, body);
                 body.startTick(client);
             }
         });

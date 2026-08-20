@@ -25,6 +25,13 @@ public final class AndyKeybindings {
         CATEGORY
     );
 
+    private static final KeyBinding MOTOR_HUD = new KeyBinding(
+        "key.andy_native_body.toggle_motor_hud",
+        InputUtil.Type.KEYSYM,
+        InputUtil.GLFW_KEY_F9,
+        CATEGORY
+    );
+
     private static boolean registered;
 
     private AndyKeybindings() {
@@ -36,16 +43,36 @@ public final class AndyKeybindings {
         }
         KeyBindingHelper.registerKeyBinding(TELEOP);
         KeyBindingHelper.registerKeyBinding(RECORD);
+        KeyBindingHelper.registerKeyBinding(MOTOR_HUD);
         registered = true;
     }
 
-    public static void handle(MinecraftClient client, OperatorController operator) {
+    public static void handleOperator(MinecraftClient client, OperatorController operator) {
         while (TELEOP.wasPressed()) {
             consumePerspectiveConflict(client);
             operator.toggleTeleop(client);
         }
         while (RECORD.wasPressed()) {
             operator.toggleRecording(client);
+        }
+        handleHud(client, operator);
+    }
+
+    public static void handleBody(MinecraftClient client, BodyRuntime body) {
+        handleHud(client, body);
+    }
+
+    private static void handleHud(MinecraftClient client, com.wavy.andynative.hud.MotorHudStateProvider provider) {
+        while (MOTOR_HUD.wasPressed()) {
+            boolean visible = provider.toggleMotorHud();
+            if (client.player != null) {
+                client.player.sendMessage(
+                    net.minecraft.text.Text.translatable(visible
+                        ? "andy_native_body.motor_hud.enabled"
+                        : "andy_native_body.motor_hud.disabled"),
+                    true
+                );
+            }
         }
     }
 

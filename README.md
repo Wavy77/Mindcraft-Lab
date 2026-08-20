@@ -57,8 +57,9 @@ If you encounter issues, check the [FAQ](https://github.com/mindcraft-bots/mindc
 - Start the local cognition gateway with `npm run start:native-andy`.
 - Synchronize every keybinding registered in both clients with `npm run sync:andy-keybinds`.
 - The synchronization command backs up both option files before changing Andy's isolated `options.txt`.
-- The BODY client displays its applied WASD, sneak, jump, sprint, attack, use, hotbar, and motor-source state.
-- The HUD reads the shared motor executor, so TELEOP, REPLAY, and AUTONOMOUS inputs use the same display.
+- Both clients display Andy's applied WASD, sneak, jump, sprint, attack, use, hotbar, and motor-source state at the top-right.
+- The HUD reads BODY telemetry, so TELEOP, REPLAY, and AUTONOMOUS inputs use the same display on both screens.
+- Toggle the HUD with the configurable `Toggle Andy Motor HUD` binding, which defaults to F9 and persists per profile.
 
 
 # Configuration

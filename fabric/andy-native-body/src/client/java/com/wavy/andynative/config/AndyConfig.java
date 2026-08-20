@@ -11,7 +11,13 @@ import java.util.EnumSet;
 import java.util.UUID;
 import net.fabricmc.loader.api.FabricLoader;
 
-public record AndyConfig(ClientRole role, Path socketPath, Path sharedSecretPath) {
+public record AndyConfig(
+    ClientRole role,
+    Path socketPath,
+    Path sharedSecretPath,
+    Path configPath,
+    boolean showMotorHud
+) {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String ROLE_PROPERTY = "andy.native.role";
     private static final String SOCKET_PROPERTY = "andy.native.socket";
@@ -30,12 +36,22 @@ public record AndyConfig(ClientRole role, Path socketPath, Path sharedSecretPath
                 : stored.socket_path
             : socketOverride).toAbsolutePath();
         Path secret = sharedDir.resolve("ipc-secret").toAbsolutePath();
+        boolean showMotorHud = stored.show_motor_hud == null || stored.show_motor_hud;
 
         StoredConfig normalized = new StoredConfig();
         normalized.role = role.name();
         normalized.socket_path = socket.toString();
+        normalized.show_motor_hud = showMotorHud;
         writeStored(configPath, normalized);
-        return new AndyConfig(role, socket, secret);
+        return new AndyConfig(role, socket, secret, configPath, showMotorHud);
+    }
+
+    public synchronized void saveShowMotorHud(boolean visible) {
+        StoredConfig stored = new StoredConfig();
+        stored.role = role.name();
+        stored.socket_path = socketPath.toString();
+        stored.show_motor_hud = visible;
+        writeStored(configPath, stored);
     }
 
     public String readOrCreateSharedSecret() throws IOException {
@@ -91,5 +107,6 @@ public record AndyConfig(ClientRole role, Path socketPath, Path sharedSecretPath
     private static final class StoredConfig {
         String role = ClientRole.DISABLED.name();
         String socket_path;
+        Boolean show_motor_hud;
     }
 }

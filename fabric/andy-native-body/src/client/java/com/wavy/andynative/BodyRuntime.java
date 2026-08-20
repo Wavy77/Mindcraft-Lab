@@ -6,6 +6,8 @@ import com.wavy.andynative.control.MotorExecutor;
 import com.wavy.andynative.control.MotorIntentBus;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
+import com.wavy.andynative.hud.MotorHudState;
+import com.wavy.andynative.hud.MotorHudStateProvider;
 import com.wavy.andynative.ipc.InboundCommand;
 import com.wavy.andynative.ipc.LocalIpcServer;
 import com.wavy.andynative.record.MotorEpisodeRecorder;
@@ -21,10 +23,11 @@ import net.minecraft.util.math.Vec3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class BodyRuntime implements Closeable {
+public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/body");
 
     private final LocalIpcServer server;
+    private final AndyConfig config;
     private final MotorIntentBus bus = new MotorIntentBus();
     private final MotorEpisodeRecorder recorder = new MotorEpisodeRecorder();
     private final MotorExecutor executor = new MotorExecutor(bus, recorder);
@@ -32,9 +35,12 @@ public final class BodyRuntime implements Closeable {
     private final MotorProgramReplay replay = new MotorProgramReplay();
     private long clientTick;
     private boolean backgroundInputConfigured;
+    private volatile boolean motorHudVisible;
     private static final long STALE_LIVE_INPUT_NANOS = 1_000_000_000L;
 
     public BodyRuntime(AndyConfig config) throws IOException {
+        this.config = config;
+        this.motorHudVisible = config.showMotorHud();
         this.server = new LocalIpcServer(config.socketPath(), config.readOrCreateSharedSecret());
         this.server.start();
     }
@@ -81,12 +87,27 @@ public final class BodyRuntime implements Closeable {
         }
     }
 
-    public MotorSnapshot appliedMotorSnapshot() {
-        return executor.lastSnapshot();
+    @Override
+    public MotorHudState motorHudState(MinecraftClient client) {
+        int selectedSlot = client.player == null ? -1 : client.player.getInventory().getSelectedSlot();
+        return new MotorHudState(
+            executor.lastSnapshot(),
+            executor.lastSource(),
+            selectedSlot,
+            client.player != null && client.world != null
+        );
     }
 
-    public MotorSource appliedMotorSource() {
-        return executor.lastSource();
+    @Override
+    public boolean isMotorHudVisible() {
+        return motorHudVisible;
+    }
+
+    @Override
+    public boolean toggleMotorHud() {
+        motorHudVisible = !motorHudVisible;
+        config.saveShowMotorHud(motorHudVisible);
+        return motorHudVisible;
     }
 
     private void process(MinecraftClient client, InboundCommand command) {

@@ -62,4 +62,5 @@ src/mindcraft/public/memory-exports/.graphml-visualizer-backups/
 fabric/andy-native-body/.gradle/
 fabric/andy-native-body/build/
 fabric/andy-native-body/run/
+fabric/andy-native-body/logs/
 .native-deps/

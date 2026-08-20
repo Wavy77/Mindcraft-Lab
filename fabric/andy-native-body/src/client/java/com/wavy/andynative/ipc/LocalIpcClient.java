@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 public final class LocalIpcClient implements Closeable {
     private final Path socketPath;
@@ -21,6 +23,7 @@ public final class LocalIpcClient implements Closeable {
     private final String peerRole;
     private final AtomicLong sequence = new AtomicLong();
     private final AtomicBoolean connected = new AtomicBoolean();
+    private final AtomicReference<Consumer<ProtocolEnvelope>> messageListener = new AtomicReference<>(ignored -> {});
     private SocketChannel channel;
     private BufferedWriter writer;
 
@@ -55,6 +58,10 @@ public final class LocalIpcClient implements Closeable {
         return connected.get();
     }
 
+    public void setMessageListener(Consumer<ProtocolEnvelope> listener) {
+        messageListener.set(listener == null ? ignored -> {} : listener);
+    }
+
     public synchronized boolean send(String type, JsonObject payload) {
         if (!connected.get() || writer == null) {
             return false;
@@ -75,8 +82,13 @@ public final class LocalIpcClient implements Closeable {
         Thread.ofPlatform().name("andy-native-ipc-client-reader").daemon(true).start(() -> {
             try {
                 BufferedReader reader = new BufferedReader(Channels.newReader(socket, StandardCharsets.UTF_8));
-                while (reader.readLine() != null) {
-                    // Acks and telemetry are intentionally decoupled from operator input delivery.
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    try {
+                        messageListener.get().accept(ProtocolEnvelope.decode(line));
+                    } catch (RuntimeException ignored) {
+                        // A malformed or irrelevant message must not interrupt live operator input.
+                    }
                 }
             } catch (IOException ignored) {
             } finally {
