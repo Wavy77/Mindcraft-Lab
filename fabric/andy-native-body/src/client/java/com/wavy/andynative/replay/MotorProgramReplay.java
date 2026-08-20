@@ -8,6 +8,7 @@ import com.wavy.andynative.control.MotorIntentBus;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.control.NativeLookController;
+import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.task.NativeTargeting;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
@@ -21,6 +22,7 @@ import net.minecraft.util.math.Vec3d;
 public final class MotorProgramReplay {
     private static final long ACTION_TIMEOUT_NANOS = 45_000_000_000L;
     private static final double MAX_MOUSE_COUNTS = 20.0;
+    private static final double INTERACTION_ARRIVAL_RADIUS = 0.08;
 
     private JsonObject program;
     private JsonArray actions = new JsonArray();
@@ -32,6 +34,8 @@ public final class MotorProgramReplay {
     private String observedState = "";
     private String phase = "idle";
     private NativeTargeting.InteractionStance interactionStance;
+    private boolean interactionNavigationStarted;
+    private boolean interactionStanceReached;
     private boolean statusChanged;
 
     public synchronized void load(JsonObject nextProgram) {
@@ -51,6 +55,8 @@ public final class MotorProgramReplay {
         observedState = "";
         setPhase("loaded");
         interactionStance = null;
+        interactionNavigationStarted = false;
+        interactionStanceReached = false;
         statusChanged = true;
     }
 
@@ -67,7 +73,8 @@ public final class MotorProgramReplay {
         actionStartedNanos = 0L;
     }
 
-    public synchronized void cancel(MotorIntentBus bus, String why) {
+    public synchronized void cancel(MotorIntentBus bus, PlannerPort planner, String why) {
+        planner.cancel(why);
         bus.release(MotorSource.REPLAY);
         if ("running".equals(state)) {
             state = "interrupted";
@@ -77,9 +84,15 @@ public final class MotorProgramReplay {
         }
     }
 
-    public synchronized void tick(MinecraftClient client, MotorIntentBus bus, long nowNanos) {
+    public synchronized void tick(
+        MinecraftClient client,
+        MotorIntentBus bus,
+        PlannerPort planner,
+        long nowNanos
+    ) {
         if (!"running".equals(state)) return;
         if (client.player == null || client.world == null) {
+            planner.cancel("replay_body_not_in_world");
             fail(bus, "BODY_NOT_IN_WORLD", "");
             return;
         }
@@ -90,8 +103,11 @@ public final class MotorProgramReplay {
             preState = initialTarget == null ? "" : blockId(client, initialTarget);
             setPhase("resolving_target");
             interactionStance = null;
+            interactionNavigationStarted = false;
+            interactionStanceReached = false;
         }
         if (nowNanos - actionStartedNanos > ACTION_TIMEOUT_NANOS) {
+            planner.cancel("replay_action_timeout");
             fail(bus, "ACTION_TIMEOUT", observedState);
             return;
         }
@@ -109,9 +125,9 @@ public final class MotorProgramReplay {
         String type = action.get("type").getAsString();
         switch (type) {
             case "move", "jump_to" -> tickMovement(client, bus, action, type.equals("jump_to"), nowNanos);
-            case "break_block" -> tickInteraction(client, bus, action, true, nowNanos);
+            case "break_block" -> tickInteraction(client, bus, planner, action, true, nowNanos);
             case "place_block", "place_fluid", "use_bucket", "use_item_on_block" ->
-                tickInteraction(client, bus, action, false, nowNanos);
+                tickInteraction(client, bus, planner, action, false, nowNanos);
             default -> fail(bus, "UNSUPPORTED_ACTION", type);
         }
     }
@@ -133,7 +149,14 @@ public final class MotorProgramReplay {
         bus.submit(MotorSource.REPLAY, movementToward(client, dx, dz, jump), now);
     }
 
-    private void tickInteraction(MinecraftClient client, MotorIntentBus bus, JsonObject action, boolean breaking, long now) {
+    private void tickInteraction(
+        MinecraftClient client,
+        MotorIntentBus bus,
+        PlannerPort planner,
+        JsonObject action,
+        boolean breaking,
+        long now
+    ) {
         BlockPos outcomeTarget = outcomeTarget(action);
         BlockPos aimTarget = actionCoord(action, "clicked_block", "result_coord");
         if (outcomeTarget == null || aimTarget == null) {
@@ -143,10 +166,12 @@ public final class MotorProgramReplay {
         observedState = blockId(client, outcomeTarget);
         if (breaking && (client.world.getBlockState(outcomeTarget).isAir()
             || !client.world.getBlockState(outcomeTarget).getFluidState().isEmpty())) {
+            planner.cancel("replay_interaction_complete");
             succeedAction(bus);
             return;
         }
         if (!breaking && placementSatisfied(client, outcomeTarget, action)) {
+            planner.cancel("replay_interaction_complete");
             succeedAction(bus);
             return;
         }
@@ -154,26 +179,49 @@ public final class MotorProgramReplay {
         if (interactionStance == null) {
             interactionStance = NativeTargeting.findInteractionStance(client, aimTarget).orElse(null);
             if (interactionStance == null) {
+                planner.cancel("replay_no_interaction_stance");
                 fail(bus, "NO_REACHABLE_INTERACTION_STANCE", observedState);
                 return;
             }
         }
         Vec3d stanceGoal = Vec3d.ofBottomCenter(interactionStance.feet());
+        if (!interactionStanceReached) {
+            if (!interactionNavigationStarted) {
+                planner.goTo(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+                interactionNavigationStarted = true;
+            }
+            String plannerState = planner.status().has("state")
+                ? planner.status().get("state").getAsString()
+                : "unknown";
+            if (!"succeeded".equals(plannerState)) {
+                setPhase("navigating_to_interaction_stance");
+                if ("failed".equals(plannerState) || "cancelled".equals(plannerState)) {
+                    fail(bus, "INTERACTION_NAVIGATION_" + plannerState.toUpperCase(), observedState);
+                }
+                return;
+            }
+            planner.cancel("replay_interaction_stance_reached");
+            interactionNavigationStarted = false;
+            interactionStanceReached = true;
+        }
+
+        // A collision or another entity can displace Andy after the planner reports
+        // success. Reacquire the precise stance instead of aiming through an occluding
+        // neighboring block or allowing an attack against the wrong raycast target.
         double stanceDistance = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ())
             .distanceTo(stanceGoal);
-        if (stanceDistance > 0.75) {
-            setPhase("navigating_to_interaction_stance");
-            bus.submit(MotorSource.REPLAY, movementToward(
-                client,
-                stanceGoal.x - client.player.getX(),
-                stanceGoal.z - client.player.getZ(),
-                true
-            ), now);
+        if (stanceDistance > INTERACTION_ARRIVAL_RADIUS + 0.04) {
+            interactionStanceReached = false;
+            interactionNavigationStarted = false;
+            planner.goTo(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+            interactionNavigationStarted = true;
+            setPhase("reacquiring_interaction_stance");
             return;
         }
 
         int hotbar = breaking ? -1 : requiredHotbarSlot(client, action);
         if (!breaking && hotbar < 0) {
+            planner.cancel("replay_item_not_in_hotbar");
             fail(bus, "ITEM_NOT_IN_HOTBAR", requiredItem(action));
             return;
         }
@@ -291,6 +339,8 @@ public final class MotorProgramReplay {
         observedState = "";
         setPhase("action_complete");
         interactionStance = null;
+        interactionNavigationStarted = false;
+        interactionStanceReached = false;
         if (actionIndex >= actions.size()) {
             bus.release(MotorSource.REPLAY);
             state = "succeeded";
@@ -321,6 +371,13 @@ public final class MotorProgramReplay {
             JsonObject action = actions.get(actionIndex).getAsJsonObject();
             if (action.has("source_line")) result.addProperty("source_line", action.get("source_line").getAsInt());
             if (action.has("source_text")) result.addProperty("source_text", action.get("source_text").getAsString());
+        }
+        if (interactionStance != null) {
+            JsonObject stance = new JsonObject();
+            stance.addProperty("x", interactionStance.feet().getX());
+            stance.addProperty("y", interactionStance.feet().getY());
+            stance.addProperty("z", interactionStance.feet().getZ());
+            result.add("interaction_stance", stance);
         }
         return result;
     }

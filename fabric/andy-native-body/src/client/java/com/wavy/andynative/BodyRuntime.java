@@ -57,8 +57,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         }
         long nowNanos = System.nanoTime();
         woodCollector.tick(client, planner, bus, nowNanos);
+        replay.tick(client, bus, planner, nowNanos);
         planner.tick(client, bus, nowNanos);
-        replay.tick(client, bus, nowNanos);
         if (woodCollector.consumeStatusChanged()) {
             server.broadcast("task.status", woodCollector.status());
         }
@@ -132,7 +132,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 case "teleop.acquire" -> {
                     woodCollector.cancel(planner, bus, "teleoperation_acquired");
                     planner.cancel("teleoperation_acquired");
-                    replay.cancel(bus, "teleoperation_acquired");
+                    replay.cancel(bus, planner, "teleoperation_acquired");
                     bus.setTeleopActive(true);
                     bus.submit(MotorSource.TELEOP, MotorSnapshot.NEUTRAL, command.receivedNanos());
                 }
@@ -187,7 +187,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 case "state.request" -> server.broadcast("state.telemetry", fullState(client));
                 case "planner.goto" -> {
                     woodCollector.cancel(planner, bus, "direct_planner_goal");
-                    replay.cancel(bus, "direct_planner_goal");
+                    replay.cancel(bus, planner, "direct_planner_goal");
                     JsonObject goal = payload.getAsJsonObject("goal");
                     planner.goTo(new Vec3d(decimal(goal, "x"), decimal(goal, "y"), decimal(goal, "z")));
                 }
@@ -202,12 +202,13 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 }
                 case "replay.start" -> {
                     woodCollector.cancel(planner, bus, "replay_started");
+                    planner.cancel("replay_started");
                     replay.start(bus);
                 }
-                case "replay.pause", "replay.cancel" -> replay.cancel(bus, type);
+                case "replay.pause", "replay.cancel" -> replay.cancel(bus, planner, type);
                 case "replay.status" -> server.broadcast("replay.status", replay.status());
                 case "task.collect_wood" -> {
-                    replay.cancel(bus, "collect_wood_started");
+                    replay.cancel(bus, planner, "collect_wood_started");
                     int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
                     woodCollector.start(count, planner, bus);
                 }
