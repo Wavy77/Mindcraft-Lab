@@ -1,0 +1,11 @@
+{
+  "key.category.andy_native_body.controls": "Andy Native Body",
+  "key.andy_native_body.toggle_teleoperation": "Toggle Andy Teleoperation",
+  "key.andy_native_body.toggle_recording": "Toggle Andy Motor Recording",
+  "andy_native_body.teleop.enabled": "Andy teleoperation enabled",
+  "andy_native_body.teleop.disabled": "Andy teleoperation disabled",
+  "andy_native_body.teleop.unavailable": "Andy body is not connected",
+  "andy_native_body.recording.started": "Recording Andy motor episode",
+  "andy_native_body.recording.stopped": "Andy motor episode saved",
+  "andy_native_body.recording.requires_teleop": "Enter Andy teleoperation before recording"
+}

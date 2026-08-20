@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compileActionLines } from '../../src/native/action_compiler.js';
+import { NativeCommandRouter } from '../../src/native/command_router.js';
+
+test('ACTION compiler preserves pins, conditions, source lines, and fail-stop', () => {
+    const program = compileActionLines([
+        'PIN player_pos=[1,64,2] yaw=90',
+        'ACTION move result_coord=[2,64,2] yaw=90',
+        "IF coord=[3,64,2] is block=stone ACTION break_block result_coord=[3,64,2] with_tool=pickaxe",
+    ].join('\n'));
+
+    assert.equal(program.schema, 'motor_program_v1');
+    assert.equal(program.fail_stop, true);
+    assert.equal(program.actions.length, 2);
+    assert.deepEqual(program.actions[0].pin.player_pos, { x: 1, y: 64, z: 2 });
+    assert.equal(program.actions[0].source_line, 2);
+    assert.deepEqual(program.actions[1].condition, {
+        type: 'block',
+        coord: { x: 3, y: 64, z: 2 },
+        negated: false,
+        value: 'stone',
+        raw: 'coord=[3,64,2] is block=stone',
+    });
+    assert.equal(program.actions[1].fields.with_tool, 'pickaxe');
+});
+
+test('ACTION compiler rejects unsupported direct command actions', () => {
+    assert.throws(
+        () => compileActionLines('ACTION run_command command=/tp'),
+        /unsupported ACTION/,
+    );
+});
+
+test('native command router accepts existing parenthesized Mindcraft syntax', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        async request(type, payload) {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+    await router.execute('!goToCoordinates(12, 64, -7, 1)');
+    await router.execute('!breakBlockAt(3, 65, 9)');
+    assert.deepEqual(requests[0], {
+        type: 'planner.goto',
+        payload: { goal: { x: 12, y: 64, z: -7 }, source: 'AUTONOMOUS' },
+    });
+    assert.equal(requests[1].type, 'replay.load');
+    assert.deepEqual(requests[1].payload.program.actions[0].fields.result_coord, { x: 3, y: 65, z: 9 });
+    assert.equal(requests[2].type, 'replay.start');
+});

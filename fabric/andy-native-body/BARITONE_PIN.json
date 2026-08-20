@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/cabaletta/baritone.git",
+  "branch": "1.21.11",
+  "commit": "bc3dcde2fdb7568ec3a1aade475f1a8ebe574e09",
+  "integration_status": "blocked_pending_motor_output_audit",
+  "required_before_enablement": [
+    "route effective movement through MotorIntentBus",
+    "translate direct rotation setters into bounded mouse-count deltas",
+    "prove teleoperation preemption and recorder observation",
+    "run two-client terrain and interruption integration tests"
+  ]
+}

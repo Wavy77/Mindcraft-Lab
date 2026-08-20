@@ -1,0 +1,73 @@
+import readline from 'node:readline';
+import { BodyClient } from './src/native/body_client.js';
+import { NativeCommandRouter } from './src/native/command_router.js';
+import { importEpisode } from './src/native/episode_importer.js';
+import path from 'node:path';
+
+const body = new BodyClient({ peerRole: 'COGNITION' });
+const router = new NativeCommandRouter(body);
+let reconnectTimer = null;
+
+body.on('state.telemetry', (state) => {
+    process.stdout.write(`[native-body] tick=${state.client_tick} connected=${state.in_world} pos=${JSON.stringify(state.pose ?? null)}\n`);
+});
+body.on('local.instruction', async ({ instruction }) => {
+    try {
+        await router.execute(instruction);
+    } catch (error) {
+        console.error(`[native-body] local instruction failed: ${error.message}`);
+    }
+});
+body.on('episode.completed', async (episode) => {
+    try {
+        const imported = await importEpisode(
+            episode.path,
+            path.resolve('bots', 'andy', 'motor-episodes', 'raw'),
+        );
+        process.stdout.write(`[native-body] episode imported: ${imported.destination} sha256=${imported.sha256}\n`);
+    } catch (error) {
+        console.error(`[native-body] episode import refused: ${error.message}`);
+    }
+});
+body.on('ipc-error', (error) => console.error(`[native-body] IPC error: ${error.message}`));
+body.on('protocol-error', (error) => console.error(`[native-body] protocol error: ${error.message}`));
+body.on('disconnected', () => scheduleReconnect());
+
+async function connect() {
+    try {
+        await body.connect();
+        console.log(`[native-body] cognition connected over local IPC at ${body.socketPath}`);
+    } catch (error) {
+        console.error(`[native-body] waiting for BODY client: ${error.message}`);
+        scheduleReconnect();
+    }
+}
+
+function scheduleReconnect() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+    }, 2000);
+    reconnectTimer.unref?.();
+}
+
+const input = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
+input.on('line', async (line) => {
+    try {
+        const result = await router.execute(line);
+        console.log('[native-body]', result);
+    } catch (error) {
+        console.error(`[native-body] command failed: ${error.code ?? error.message}`);
+    }
+});
+
+function shutdown() {
+    clearTimeout(reconnectTimer);
+    input.close();
+    body.close();
+}
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
+
+await connect();

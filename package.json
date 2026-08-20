@@ -39,6 +39,8 @@
     "scripts": {
         "postinstall": "patch-package",
         "start": "node main.js",
+        "start:native-andy": "node native_main.js",
+        "test:native-andy": "node --test tests/native/*.test.js",
         "graph-viz": "npm --prefix tools/graphml-visualizer start --",
         "dumb-bots": "node src/dumb_bots/start.js",
         "send-agent": "node send_agent_message.js",

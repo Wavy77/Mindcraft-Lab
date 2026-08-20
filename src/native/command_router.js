@@ -1,0 +1,66 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { compileActionLines } from './action_compiler.js';
+
+function coordinates(tokens, offset = 1) {
+    const values = tokens.slice(offset, offset + 3).map(Number);
+    if (values.length !== 3 || values.some((value) => !Number.isFinite(value))) {
+        throw new Error('expected numeric x y z coordinates');
+    }
+    return { x: values[0], y: values[1], z: values[2] };
+}
+
+function commandCoordinates(line, commandName) {
+    const escaped = commandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const call = line.match(new RegExp(`^${escaped}\\(\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)`));
+    if (call) return { x: Number(call[1]), y: Number(call[2]), z: Number(call[3]) };
+    return coordinates(line.split(/\s+/));
+}
+
+export class NativeCommandRouter {
+    constructor(bodyClient) {
+        this.body = bodyClient;
+    }
+
+    async execute(input) {
+        const line = String(input).trim().replace(/^\/andy\s+/, '');
+        if (!line) return { status: 'ignored' };
+        const tokens = line.split(/\s+/);
+        const commandName = line.match(/^(![A-Za-z]+)(?:\(|\s|$)/)?.[1] ?? tokens[0];
+        switch (commandName) {
+            case '!goToCoordinates':
+                return this.body.request('planner.goto', { goal: commandCoordinates(line, '!goToCoordinates'), source: 'AUTONOMOUS' });
+            case '!breakBlockAt': {
+                const target = commandCoordinates(line, '!breakBlockAt');
+                return this.#runProgram({
+                    schema: 'motor_program_v1',
+                    fail_stop: true,
+                    actions: [{ index: 0, source_line: 1, source_text: line, type: 'break_block', fields: { result_coord: target } }],
+                    semantic_markers: [],
+                });
+            }
+            case '!replayActionLog': {
+                if (!tokens[1]) throw new Error('usage: !replayActionLog <path>');
+                const logPath = resolve(tokens.slice(1).join(' '));
+                const program = compileActionLines(await readFile(logPath, 'utf8'), { failStop: true });
+                if (program.actions.length === 0) throw new Error('ACTION log contains no supported actions');
+                return this.#runProgram(program);
+            }
+            case '!cancel':
+                await Promise.allSettled([
+                    this.body.request('planner.cancel', {}),
+                    this.body.request('replay.cancel', {}),
+                ]);
+                return { status: 'cancelled' };
+            case '!state':
+                return this.body.request('state.request', {});
+            default:
+                return this.body.request('local.instruction', { instruction: line });
+        }
+    }
+
+    async #runProgram(program) {
+        await this.body.request('replay.load', { program });
+        return this.body.request('replay.start', {});
+    }
+}

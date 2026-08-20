@@ -1,0 +1,98 @@
+# Andy Native Body
+
+This branch adds a second-player Fabric embodiment without changing the legacy Mineflayer startup. `npm start` still executes `main.js`; `npm run start:native-andy` starts only the local cognition gateway.
+
+## Runtime separation
+
+```text
+Mindcraft/native gateway ── local authenticated Unix socket ──┐
+                                                              v
+Operator Fabric client ── local authenticated Unix socket ── BODY Fabric client ── normal client connection ── LAN world
+       your player               teleop input                  player "andy"
+```
+
+The BODY client owns Andy's Minecraft connection, tick loop, inventory, health, physics, interactions, and death state. The Node native gateway never connects to the Minecraft server port.
+
+All BODY input sources resolve through `MotorIntentBus` in priority order `TELEOP > REPLAY > AUTONOMOUS > NEUTRAL`. The executor presses vanilla keybindings, scales raw mouse counts through Minecraft's configured sensitivity curve, turns through the player look method, and invokes vanilla attack/use/block-breaking paths. It never writes position, velocity, inventory contents, block state, or interaction packets directly.
+
+## Build and isolated launch
+
+Build and verify:
+
+```sh
+scripts/build-native-body.sh
+verification/verify-native-foundation.sh
+```
+
+For Loom development, open the host world to LAN, note its port, then launch Andy in the isolated `fabric/andy-native-body/run/andy` game directory:
+
+```sh
+scripts/launch-andy-body.sh 54321
+```
+
+The run configuration forces role `BODY`, username `andy`, Java 21, and quick-play target `127.0.0.1:<port>`. It does not accept or copy a user access token.
+
+For launcher profiles, build the jar and stage it into two already-separated game directories:
+
+```sh
+scripts/install-native-body.sh "/path/to/operator-game-dir" "/path/to/andy-body-game-dir"
+```
+
+The installer refuses a shared directory and refuses to overwrite an existing jar. It writes reviewable `.json.new` role files; rename them only after inspection. The default role is `DISABLED`.
+
+## Operator controls
+
+In Minecraft's normal Controls → Key Binds screen, category “Andy Native Body” contains:
+
+- F5 — Toggle Andy Teleoperation
+- F6 — Toggle Andy Motor Recording
+
+These are ordinary persistent Minecraft keybindings and can be rebound. When teleoperation is still bound to F5, that press is drained from the vanilla perspective binding without rewriting the vanilla binding. F6 works only during teleoperation. Leaving teleoperation finalizes an active recording, sends a neutral snapshot, releases BODY inputs, and restores local control.
+
+The client-local command `/andy <instruction>` forwards text over IPC to the native gateway.
+
+## Native cognition commands
+
+Start the gateway after the BODY client creates its socket and secret:
+
+```sh
+npm run start:native-andy
+```
+
+It accepts stdin and `/andy` forwarded instructions. Current compatibility commands are:
+
+- `!goToCoordinates(x, y, z, range)` or space-separated coordinates
+- `!breakBlockAt(x, y, z)`
+- `!replayActionLog /absolute/path/to/log.txt`
+- `!cancel`
+- `!state`
+
+The native startup modules contain no import of Mineflayer, `initBot`, or the legacy Mindcraft bot constructor. There is no native-to-Mineflayer fallback.
+
+## Planner and replay status
+
+`PlannerPort` is implemented with a conservative player-input-only flat-ground planner so the full IPC → arbitration → mouse/key → vanilla physics path is testable now. It turns using bounded raw mouse counts, walks/sprints, jumps on collision, reports progress, and fails visibly on unsupported vertical goals.
+
+Baritone 1.21.11 is pinned at `bc3dcde2fdb7568ec3a1aade475f1a8ebe574e09`. `scripts/fetch-baritone-pin.sh` verifies that exact source. It is intentionally not enabled yet: upstream movement/rotation output must be audited and adapted so it cannot bypass `MotorIntentBus`, teleoperation cancellation, or recording.
+
+`MotorProgramReplay` executes movement, jumping, breaking, placement, fluid, bucket, item-on-block, pin metadata, and supported conditions through the REPLAY source. It approaches, aligns Andy's raycast with bounded mouse input, selects only hotbar items, attacks/uses through vanilla paths, observes authoritative block/fluid state, and exposes action index, source line, pre-state, observed state, and failure reason. Missing items fail `ITEM_NOT_IN_HOTBAR`. Inventory-screen automation remains absent.
+
+## Recording and learning artifacts
+
+The BODY records crash-recoverable `.partial.jsonl` spools and atomically finalizes `raw_motor_episode_v1` files. Episodes include sparse applied motor transitions, raw ingress timestamps, body receipt times, mouse trajectories, sensitivity, per-tick pose/velocity/collision/vitals, raycast/block/fluid changes, inventory/hotbar changes, identity/version metadata, termination reason, and SHA-256.
+
+The native gateway verifies the checksum and imports a file once into `bots/andy/motor-episodes/raw/`; it never overwrites or deletes raw evidence. `proposeProcedure()` requires at least two compatible episodes and produces an unapproved `procedural_memory_candidate_v1`; it does not mutate the graph or bypass hippocampal review.
+
+## Evidence and remaining live gates
+
+Automated evidence covers Fabric compilation/remapping, Java arbitration and mouse-scaling tests, Node ACTION compilation, legacy command syntax, authenticated fragmented NDJSON, rejection handling, episode checksum/import behavior, jar metadata, and the native-import boundary.
+
+The following require the user-facing Minecraft session and are not claimed from source tests:
+
+- LAN admission of the separate offline identity `andy`
+- two visible simultaneous players and independent inventory/health/death
+- physical F5/F6 feel, F5 perspective conflict, and sticky-input release
+- item handoff, damage, pickup, block breaking/placement, and replay outcomes
+- killing cognition while confirming the BODY remains connected
+- socket inspection while both clients are connected
+- Baritone terrain traversal after its motor-output adapter audit

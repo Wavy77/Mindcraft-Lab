@@ -18,6 +18,11 @@ bots/andy/short-term-memory/*
 !bots/andy/hippocampal-proposals/
 bots/andy/hippocampal-proposals/*
 !bots/andy/hippocampal-proposals/README.md
+!bots/andy/motor-episodes/
+bots/andy/motor-episodes/*
+!bots/andy/motor-episodes/raw/
+bots/andy/motor-episodes/raw/*
+!bots/andy/motor-episodes/raw/README.md
 !bots/andy/logs/
 bots/andy/logs/*
 !bots/andy/Other Logs/
@@ -54,3 +59,7 @@ server_data*
 **/.DS_Store
 src/mindcraft-py/__pycache__/
 src/mindcraft/public/memory-exports/.graphml-visualizer-backups/
+fabric/andy-native-body/.gradle/
+fabric/andy-native-body/build/
+fabric/andy-native-body/run/
+.native-deps/

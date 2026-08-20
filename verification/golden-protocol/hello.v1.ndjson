@@ -1,0 +1,2 @@
+{"protocol_version":1,"schema_version":1,"session_id":"golden-session","sequence":1,"correlation_id":"golden-hello","source_nanos":1000,"type":"hello","payload":{"token":"redacted-test-token","peer_role":"COGNITION"}}
+{"protocol_version":1,"session_id":"local","sequence":1,"correlation_id":"golden-ack","source_nanos":1010,"type":"ack","payload":{"ack_sequence":1,"status":"accepted","accepted_tick":0}}

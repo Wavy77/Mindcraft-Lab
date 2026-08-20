@@ -1,0 +1,315 @@
+package com.wavy.andynative.replay;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.wavy.andynative.control.MouseCountScaler;
+import com.wavy.andynative.control.MotorIntentBus;
+import com.wavy.andynative.control.MotorSnapshot;
+import com.wavy.andynative.control.MotorSource;
+import net.minecraft.block.BlockState;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+
+public final class MotorProgramReplay {
+    private static final long ACTION_TIMEOUT_NANOS = 20_000_000_000L;
+    private static final double MAX_MOUSE_COUNTS = 20.0;
+
+    private JsonObject program;
+    private JsonArray actions = new JsonArray();
+    private int actionIndex;
+    private long actionStartedNanos;
+    private String state = "empty";
+    private String reason = "";
+    private String preState = "";
+    private String observedState = "";
+
+    public synchronized void load(JsonObject nextProgram) {
+        if (!nextProgram.has("schema") || !"motor_program_v1".equals(nextProgram.get("schema").getAsString())) {
+            throw new IllegalArgumentException("Unsupported motor program schema");
+        }
+        if (!nextProgram.has("actions") || !nextProgram.get("actions").isJsonArray()) {
+            throw new IllegalArgumentException("Motor program has no actions");
+        }
+        program = nextProgram.deepCopy();
+        actions = program.getAsJsonArray("actions");
+        actionIndex = 0;
+        actionStartedNanos = 0L;
+        state = "loaded";
+        reason = "";
+        preState = "";
+        observedState = "";
+    }
+
+    public synchronized void start(MotorIntentBus bus) {
+        if (program == null) throw new IllegalStateException("No motor program loaded");
+        if (actions.isEmpty()) {
+            state = "succeeded";
+            return;
+        }
+        bus.setReplayActive(true);
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, System.nanoTime());
+        state = "running";
+        actionStartedNanos = 0L;
+    }
+
+    public synchronized void cancel(MotorIntentBus bus, String why) {
+        bus.release(MotorSource.REPLAY);
+        if ("running".equals(state)) state = "interrupted";
+        reason = why;
+    }
+
+    public synchronized void tick(MinecraftClient client, MotorIntentBus bus, long nowNanos) {
+        if (!"running".equals(state)) return;
+        if (client.player == null || client.world == null) {
+            fail(bus, "BODY_NOT_IN_WORLD", "");
+            return;
+        }
+        JsonObject action = actions.get(actionIndex).getAsJsonObject();
+        if (actionStartedNanos == 0L) {
+            actionStartedNanos = nowNanos;
+            BlockPos initialTarget = outcomeTarget(action);
+            preState = initialTarget == null ? "" : blockId(client, initialTarget);
+        }
+        if (nowNanos - actionStartedNanos > ACTION_TIMEOUT_NANOS) {
+            fail(bus, "ACTION_TIMEOUT", observedState);
+            return;
+        }
+        if (action.has("condition") && !action.get("condition").isJsonNull()) {
+            if (!action.get("condition").isJsonObject()) {
+                fail(bus, "INVALID_CONDITION", action.get("condition").toString());
+                return;
+            }
+            if (!conditionSatisfied(client, action.getAsJsonObject("condition"))) {
+                succeedAction(bus);
+                return;
+            }
+        }
+
+        String type = action.get("type").getAsString();
+        switch (type) {
+            case "move", "jump_to" -> tickMovement(client, bus, action, type.equals("jump_to"), nowNanos);
+            case "break_block" -> tickInteraction(client, bus, action, true, nowNanos);
+            case "place_block", "place_fluid", "use_bucket", "use_item_on_block" ->
+                tickInteraction(client, bus, action, false, nowNanos);
+            default -> fail(bus, "UNSUPPORTED_ACTION", type);
+        }
+    }
+
+    private void tickMovement(MinecraftClient client, MotorIntentBus bus, JsonObject action, boolean jump, long now) {
+        BlockPos target = actionCoord(action, "result_coord", "to_coord");
+        if (target == null) {
+            fail(bus, "MISSING_TARGET_COORDINATE", "");
+            return;
+        }
+        Vec3d goal = Vec3d.ofBottomCenter(target);
+        double dx = goal.x - client.player.getX();
+        double dz = goal.z - client.player.getZ();
+        double distance = Math.hypot(dx, dz);
+        if (distance <= 0.65 && Math.abs(goal.y - client.player.getY()) <= 1.25) {
+            succeedAction(bus);
+            return;
+        }
+        bus.submit(MotorSource.REPLAY, movementToward(client, dx, dz, jump), now);
+    }
+
+    private void tickInteraction(MinecraftClient client, MotorIntentBus bus, JsonObject action, boolean breaking, long now) {
+        BlockPos outcomeTarget = outcomeTarget(action);
+        BlockPos aimTarget = actionCoord(action, "clicked_block", "result_coord");
+        if (outcomeTarget == null || aimTarget == null) {
+            fail(bus, "MISSING_TARGET_COORDINATE", "");
+            return;
+        }
+        observedState = blockId(client, outcomeTarget);
+        if (breaking && (client.world.getBlockState(outcomeTarget).isAir()
+            || !client.world.getBlockState(outcomeTarget).getFluidState().isEmpty())) {
+            succeedAction(bus);
+            return;
+        }
+        if (!breaking && placementSatisfied(client, outcomeTarget, action)) {
+            succeedAction(bus);
+            return;
+        }
+
+        Vec3d center = Vec3d.ofCenter(aimTarget);
+        Vec3d eye = client.player.getEyePos();
+        double distance = eye.distanceTo(center);
+        if (distance > 4.25) {
+            bus.submit(MotorSource.REPLAY, movementToward(
+                client,
+                center.x - client.player.getX(),
+                center.z - client.player.getZ(),
+                true
+            ), now);
+            return;
+        }
+
+        int hotbar = breaking ? -1 : requiredHotbarSlot(client, action);
+        if (!breaking && hotbar < 0) {
+            fail(bus, "ITEM_NOT_IN_HOTBAR", requiredItem(action));
+            return;
+        }
+        Look look = lookAt(client, center);
+        boolean raycastMatches = client.crosshairTarget instanceof BlockHitResult hit
+            && hit.getBlockPos().equals(aimTarget);
+        boolean aligned = Math.abs(look.yawError) < 3.0 && Math.abs(look.pitchError) < 3.0 && raycastMatches;
+        bus.submit(MotorSource.REPLAY, new MotorSnapshot(
+            false, false, false, false, false, false, false,
+            breaking && aligned,
+            !breaking && aligned,
+            hotbar,
+            look.mouseDx,
+            look.mouseDy
+        ), now);
+    }
+
+    private MotorSnapshot movementToward(MinecraftClient client, double dx, double dz, boolean jump) {
+        float desiredYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float yawError = MathHelper.wrapDegrees(desiredYaw - client.player.getYaw());
+        double mouseDx = rawCounts(client, yawError);
+        boolean aligned = Math.abs(yawError) < 28.0;
+        return new MotorSnapshot(
+            aligned, false, false, false,
+            jump && client.player.horizontalCollision && client.player.isOnGround(),
+            aligned && Math.hypot(dx, dz) > 4.0,
+            false, false, false, -1, mouseDx, 0.0
+        );
+    }
+
+    private Look lookAt(MinecraftClient client, Vec3d point) {
+        Vec3d delta = point.subtract(client.player.getEyePos());
+        double horizontal = Math.hypot(delta.x, delta.z);
+        float desiredYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float desiredPitch = (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
+        float yawError = MathHelper.wrapDegrees(desiredYaw - client.player.getYaw());
+        float pitchError = desiredPitch - client.player.getPitch();
+        return new Look(yawError, pitchError, rawCounts(client, yawError), rawCounts(client, pitchError));
+    }
+
+    private double rawCounts(MinecraftClient client, double degrees) {
+        return MathHelper.clamp(
+            MouseCountScaler.rawCountsForDegrees(degrees, client.options.getMouseSensitivity().getValue()),
+            -MAX_MOUSE_COUNTS,
+            MAX_MOUSE_COUNTS
+        );
+    }
+
+    private boolean placementSatisfied(MinecraftClient client, BlockPos target, JsonObject action) {
+        String type = action.get("type").getAsString();
+        BlockState stateAtTarget = client.world.getBlockState(target);
+        if ("place_fluid".equals(type) || "use_bucket".equals(type)) {
+            return !stateAtTarget.getFluidState().isEmpty();
+        }
+        String required = requiredItem(action);
+        if (required.isBlank() || "use_item_on_block".equals(type)) return false;
+        String block = Registries.BLOCK.getId(stateAtTarget.getBlock()).getPath();
+        return block.equals(stripNamespace(required));
+    }
+
+    private int requiredHotbarSlot(MinecraftClient client, JsonObject action) {
+        String required = stripNamespace(requiredItem(action));
+        if (required.isBlank()) return -1;
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = client.player.getInventory().getStack(slot);
+            if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).getPath().equals(required)) return slot;
+        }
+        return -1;
+    }
+
+    private boolean conditionSatisfied(MinecraftClient client, JsonObject condition) {
+        String type = condition.get("type").getAsString();
+        boolean matched;
+        if ("block".equals(type)) {
+            JsonObject coord = condition.getAsJsonObject("coord");
+            BlockPos pos = new BlockPos(coord.get("x").getAsInt(), coord.get("y").getAsInt(), coord.get("z").getAsInt());
+            String actual = Registries.BLOCK.getId(client.world.getBlockState(pos).getBlock()).getPath();
+            matched = actual.equals(stripNamespace(condition.get("value").getAsString()));
+        } else if ("item".equals(type)) {
+            String expected = stripNamespace(condition.get("value").getAsString());
+            matched = false;
+            for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
+                ItemStack stack = client.player.getInventory().getStack(slot);
+                if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).getPath().equals(expected)) {
+                    matched = true;
+                    break;
+                }
+            }
+        } else {
+            throw new IllegalArgumentException("Unknown condition type " + type);
+        }
+        return condition.has("negated") && condition.get("negated").getAsBoolean() ? !matched : matched;
+    }
+
+    private String requiredItem(JsonObject action) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        return fields != null && fields.has("item") ? fields.get("item").getAsString() : "";
+    }
+
+    private BlockPos outcomeTarget(JsonObject action) {
+        return actionCoord(action, "result_coord", "clicked_block", "to_coord");
+    }
+
+    private BlockPos actionCoord(JsonObject action, String... keys) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        if (fields == null) return null;
+        for (String key : keys) {
+            if (!fields.has(key) || !fields.get(key).isJsonObject()) continue;
+            JsonObject coord = fields.getAsJsonObject(key);
+            return new BlockPos(coord.get("x").getAsInt(), coord.get("y").getAsInt(), coord.get("z").getAsInt());
+        }
+        return null;
+    }
+
+    private String blockId(MinecraftClient client, BlockPos pos) {
+        return Registries.BLOCK.getId(client.world.getBlockState(pos).getBlock()).toString();
+    }
+
+    private void succeedAction(MotorIntentBus bus) {
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, System.nanoTime());
+        actionIndex++;
+        actionStartedNanos = 0L;
+        preState = "";
+        observedState = "";
+        if (actionIndex >= actions.size()) {
+            bus.release(MotorSource.REPLAY);
+            state = "succeeded";
+            reason = "program_complete";
+        }
+    }
+
+    private void fail(MotorIntentBus bus, String why, String observed) {
+        bus.release(MotorSource.REPLAY);
+        state = "failed";
+        reason = why;
+        observedState = observed;
+    }
+
+    public synchronized JsonObject status() {
+        JsonObject result = new JsonObject();
+        result.addProperty("schema", "motor_program_status_v1");
+        result.addProperty("state", state);
+        result.addProperty("action_index", actionIndex);
+        result.addProperty("reason", reason);
+        result.addProperty("pre_state", preState);
+        result.addProperty("observed_state", observedState);
+        if (actionIndex < actions.size()) {
+            JsonObject action = actions.get(actionIndex).getAsJsonObject();
+            if (action.has("source_line")) result.addProperty("source_line", action.get("source_line").getAsInt());
+            if (action.has("source_text")) result.addProperty("source_text", action.get("source_text").getAsString());
+        }
+        return result;
+    }
+
+    private static String stripNamespace(String identifier) {
+        int separator = identifier.indexOf(':');
+        return separator < 0 ? identifier : identifier.substring(separator + 1);
+    }
+
+    private record Look(double yawError, double pitchError, double mouseDx, double mouseDy) {
+    }
+}

@@ -1,0 +1,175 @@
+package com.wavy.andynative;
+
+import com.google.gson.JsonObject;
+import com.wavy.andynative.config.AndyConfig;
+import com.wavy.andynative.control.MotorExecutor;
+import com.wavy.andynative.control.MotorIntentBus;
+import com.wavy.andynative.control.MotorSnapshot;
+import com.wavy.andynative.control.MotorSource;
+import com.wavy.andynative.ipc.InboundCommand;
+import com.wavy.andynative.ipc.LocalIpcServer;
+import com.wavy.andynative.record.MotorEpisodeRecorder;
+import com.wavy.andynative.planner.NativeMotorPlanner;
+import com.wavy.andynative.planner.PlannerPort;
+import com.wavy.andynative.replay.MotorProgramReplay;
+import java.io.Closeable;
+import java.io.IOException;
+import java.nio.file.Path;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.math.Vec3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class BodyRuntime implements Closeable {
+    private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/body");
+
+    private final LocalIpcServer server;
+    private final MotorIntentBus bus = new MotorIntentBus();
+    private final MotorEpisodeRecorder recorder = new MotorEpisodeRecorder();
+    private final MotorExecutor executor = new MotorExecutor(bus, recorder);
+    private final PlannerPort planner = new NativeMotorPlanner();
+    private final MotorProgramReplay replay = new MotorProgramReplay();
+    private long clientTick;
+
+    public BodyRuntime(AndyConfig config) throws IOException {
+        this.server = new LocalIpcServer(config.socketPath(), config.readOrCreateSharedSecret());
+        this.server.start();
+    }
+
+    public void startTick(MinecraftClient client) {
+        clientTick++;
+        InboundCommand command;
+        while ((command = server.poll()) != null) {
+            process(client, command);
+        }
+        planner.tick(client, bus, System.nanoTime());
+        replay.tick(client, bus, System.nanoTime());
+        executor.tick(client, clientTick);
+    }
+
+    public void endTick(MinecraftClient client) {
+        if (clientTick % 2 == 0) {
+            JsonObject state = BodyState.snapshot(client, executor, clientTick, server.peerCount());
+            state.add("planner", planner.status());
+            state.add("replay", replay.status());
+            server.broadcast("state.telemetry", state);
+        }
+    }
+
+    private void process(MinecraftClient client, InboundCommand command) {
+        String type = command.envelope().type();
+        JsonObject payload = command.envelope().payload();
+        recorder.recordIngress(command, clientTick);
+        try {
+            switch (type) {
+                case "ping" -> {
+                    JsonObject pong = new JsonObject();
+                    pong.addProperty("echo_source_nanos", command.envelope().sourceNanos());
+                    pong.addProperty("body_nanos", System.nanoTime());
+                    server.broadcast("pong", pong);
+                }
+                case "teleop.acquire" -> {
+                    planner.cancel("teleoperation_acquired");
+                    replay.cancel(bus, "teleoperation_acquired");
+                    bus.setTeleopActive(true);
+                    bus.submit(MotorSource.TELEOP, MotorSnapshot.NEUTRAL, command.receivedNanos());
+                }
+                case "teleop.release" -> {
+                    bus.release(MotorSource.TELEOP);
+                    if (recorder.isRecording()) {
+                        Path path = recorder.stop("teleoperation_released");
+                        broadcastEpisode("episode.completed", path);
+                    }
+                }
+                case "record.start" -> {
+                    if (!bus.isTeleopActive()) {
+                        command.peer().sendError(command.envelope().sequence(), "TELEOP_REQUIRED");
+                        return;
+                    }
+                    Path path = recorder.start(client, "teleoperation_hotkey");
+                    broadcastEpisode("episode.started", path);
+                }
+                case "record.stop" -> {
+                    Path path = recorder.stop("operator_stopped");
+                    broadcastEpisode("episode.completed", path);
+                }
+                case "motor.state" -> {
+                    MotorSource source = MotorSource.parse(string(payload, "source", command.peer().role()));
+                    JsonObject state = payload.has("state") ? payload.getAsJsonObject("state") : payload;
+                    bus.submit(source, MotorSnapshot.fromJson(state), command.receivedNanos());
+                }
+                case "camera.delta" -> {
+                    MotorSource source = MotorSource.parse(string(payload, "source", command.peer().role()));
+                    bus.addMouseDelta(
+                        source,
+                        decimal(payload, "dx"),
+                        decimal(payload, "dy"),
+                        command.receivedNanos()
+                    );
+                }
+                case "hotbar.select" -> {
+                    MotorSource source = MotorSource.parse(string(payload, "source", command.peer().role()));
+                    MotorSnapshot selected = MotorSnapshot.NEUTRAL;
+                    if (payload.has("state")) {
+                        selected = MotorSnapshot.fromJson(payload.getAsJsonObject("state"));
+                    }
+                    selected = new MotorSnapshot(
+                        selected.forward(), selected.backward(), selected.left(), selected.right(), selected.jump(),
+                        selected.sprint(), selected.sneak(), selected.attack(), selected.use(),
+                        payload.get("slot").getAsInt(), selected.mouseDx(), selected.mouseDy()
+                    );
+                    bus.submit(source, selected, command.receivedNanos());
+                }
+                case "state.request" -> server.broadcast(
+                    "state.telemetry",
+                    BodyState.snapshot(client, executor, clientTick, server.peerCount())
+                );
+                case "planner.goto" -> {
+                    JsonObject goal = payload.getAsJsonObject("goal");
+                    planner.goTo(new Vec3d(decimal(goal, "x"), decimal(goal, "y"), decimal(goal, "z")));
+                }
+                case "planner.cancel" -> {
+                    planner.cancel("remote_cancel");
+                    bus.release(MotorSource.AUTONOMOUS);
+                }
+                case "planner.status" -> server.broadcast("planner.status", planner.status());
+                case "replay.load" -> replay.load(payload.getAsJsonObject("program"));
+                case "replay.start" -> replay.start(bus);
+                case "replay.pause", "replay.cancel" -> replay.cancel(bus, type);
+                case "replay.status" -> server.broadcast("replay.status", replay.status());
+                case "local.instruction" -> server.broadcast("local.instruction", payload);
+                default -> {
+                    command.peer().sendError(command.envelope().sequence(), "UNKNOWN_COMMAND");
+                    return;
+                }
+            }
+            command.peer().sendAck(command.envelope(), clientTick);
+        } catch (Exception error) {
+            LOGGER.warn("Rejected body command {}", type, error);
+            command.peer().sendError(command.envelope().sequence(), "COMMAND_FAILED");
+        }
+    }
+
+    private void broadcastEpisode(String type, Path path) {
+        if (path == null) {
+            return;
+        }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("path", path.toAbsolutePath().toString());
+        server.broadcast(type, payload);
+    }
+
+    private static String string(JsonObject object, String key, String fallback) {
+        return object.has(key) ? object.get(key).getAsString() : fallback;
+    }
+
+    private static double decimal(JsonObject object, String key) {
+        return object.has(key) ? object.get(key).getAsDouble() : 0.0;
+    }
+
+    @Override
+    public void close() {
+        recorder.stop("body_shutdown");
+        server.close();
+    }
+}

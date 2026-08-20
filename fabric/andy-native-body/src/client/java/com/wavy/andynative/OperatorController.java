@@ -1,0 +1,185 @@
+package com.wavy.andynative;
+
+import com.google.gson.JsonObject;
+import com.wavy.andynative.config.AndyConfig;
+import com.wavy.andynative.control.MotorSnapshot;
+import com.wavy.andynative.ipc.LocalIpcClient;
+import java.io.Closeable;
+import java.io.IOException;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
+
+public final class OperatorController implements Closeable {
+    private static final long RECONNECT_INTERVAL_NANOS = 2_000_000_000L;
+    private static final long HEARTBEAT_INTERVAL_NANOS = 250_000_000L;
+
+    private final LocalIpcClient client;
+    private boolean teleopActive;
+    private boolean recording;
+    private long lastConnectAttempt;
+    private long lastStateSent;
+    private MotorSnapshot previous = MotorSnapshot.NEUTRAL;
+    private int preservedLocalHotbar = -1;
+
+    public OperatorController(AndyConfig config) throws IOException {
+        this.client = new LocalIpcClient(config.socketPath(), config.readOrCreateSharedSecret(), "TELEOP");
+    }
+
+    public void tick(MinecraftClient minecraft) {
+        long now = System.nanoTime();
+        if (!client.isConnected() && now - lastConnectAttempt >= RECONNECT_INTERVAL_NANOS) {
+            lastConnectAttempt = now;
+            client.connect();
+            if (!client.isConnected() && teleopActive) {
+                leaveTeleop(minecraft, "andy_native_body.teleop.unavailable");
+            }
+        }
+
+        if (!teleopActive) {
+            return;
+        }
+        if (!client.isConnected()) {
+            leaveTeleop(minecraft, "andy_native_body.teleop.unavailable");
+            return;
+        }
+
+        MotorSnapshot state = capture(minecraft);
+        if (!state.withoutMouseDelta().equals(previous.withoutMouseDelta())
+            || now - lastStateSent >= HEARTBEAT_INTERVAL_NANOS) {
+            sendMotor(state);
+            previous = state;
+            lastStateSent = now;
+        }
+        suppressLocal(minecraft);
+    }
+
+    public boolean toggleTeleop(MinecraftClient minecraft) {
+        if (teleopActive) {
+            leaveTeleop(minecraft, "andy_native_body.teleop.disabled");
+            return false;
+        }
+        if (!client.isConnected() && !client.connect()) {
+            feedback(minecraft, "andy_native_body.teleop.unavailable");
+            return false;
+        }
+        teleopActive = true;
+        recording = false;
+        preservedLocalHotbar = minecraft.player == null ? -1 : minecraft.player.getInventory().getSelectedSlot();
+        previous = MotorSnapshot.NEUTRAL;
+        JsonObject payload = new JsonObject();
+        payload.addProperty("source", "TELEOP");
+        client.send("teleop.acquire", payload);
+        feedback(minecraft, "andy_native_body.teleop.enabled");
+        return true;
+    }
+
+    public boolean toggleRecording(MinecraftClient minecraft) {
+        if (!teleopActive) {
+            feedback(minecraft, "andy_native_body.recording.requires_teleop");
+            return false;
+        }
+        recording = !recording;
+        client.send(recording ? "record.start" : "record.stop", new JsonObject());
+        feedback(minecraft, recording
+            ? "andy_native_body.recording.started"
+            : "andy_native_body.recording.stopped");
+        return recording;
+    }
+
+    public boolean captureMouse(double dx, double dy) {
+        if (!teleopActive || !client.isConnected()) {
+            return false;
+        }
+        if (dx != 0.0 || dy != 0.0) {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("source", "TELEOP");
+            payload.addProperty("dx", dx);
+            payload.addProperty("dy", dy);
+            client.send("camera.delta", payload);
+        }
+        return true;
+    }
+
+    public boolean isTeleopActive() {
+        return teleopActive;
+    }
+
+    public boolean forwardInstruction(String instruction) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("instruction", instruction);
+        return client.send("local.instruction", payload);
+    }
+
+    private MotorSnapshot capture(MinecraftClient minecraft) {
+        int selected = minecraft.player == null ? -1 : minecraft.player.getInventory().getSelectedSlot();
+        return new MotorSnapshot(
+            minecraft.options.forwardKey.isPressed(),
+            minecraft.options.backKey.isPressed(),
+            minecraft.options.leftKey.isPressed(),
+            minecraft.options.rightKey.isPressed(),
+            minecraft.options.jumpKey.isPressed(),
+            minecraft.options.sprintKey.isPressed(),
+            minecraft.options.sneakKey.isPressed(),
+            minecraft.options.attackKey.isPressed(),
+            minecraft.options.useKey.isPressed(),
+            selected,
+            0.0,
+            0.0
+        );
+    }
+
+    private void sendMotor(MotorSnapshot state) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("source", "TELEOP");
+        payload.add("state", state.toJson());
+        client.send("motor.state", payload);
+    }
+
+    private void suppressLocal(MinecraftClient minecraft) {
+        minecraft.options.forwardKey.setPressed(false);
+        minecraft.options.backKey.setPressed(false);
+        minecraft.options.leftKey.setPressed(false);
+        minecraft.options.rightKey.setPressed(false);
+        minecraft.options.jumpKey.setPressed(false);
+        minecraft.options.sprintKey.setPressed(false);
+        minecraft.options.sneakKey.setPressed(false);
+        minecraft.options.attackKey.setPressed(false);
+        minecraft.options.useKey.setPressed(false);
+        while (minecraft.options.attackKey.wasPressed()) {
+            // Drain local click counts while input is redirected.
+        }
+        while (minecraft.options.useKey.wasPressed()) {
+            // Drain local click counts while input is redirected.
+        }
+        if (minecraft.player != null && preservedLocalHotbar >= 0) {
+            minecraft.player.getInventory().setSelectedSlot(preservedLocalHotbar);
+        }
+    }
+
+    private void leaveTeleop(MinecraftClient minecraft, String feedbackKey) {
+        if (recording) {
+            client.send("record.stop", new JsonObject());
+        }
+        JsonObject neutralPayload = new JsonObject();
+        neutralPayload.addProperty("source", "TELEOP");
+        neutralPayload.add("state", MotorSnapshot.NEUTRAL.toJson());
+        client.send("motor.state", neutralPayload);
+        client.send("teleop.release", new JsonObject());
+        teleopActive = false;
+        recording = false;
+        previous = MotorSnapshot.NEUTRAL;
+        preservedLocalHotbar = -1;
+        feedback(minecraft, feedbackKey);
+    }
+
+    private static void feedback(MinecraftClient client, String translationKey) {
+        if (client.player != null) {
+            client.player.sendMessage(Text.translatable(translationKey), true);
+        }
+    }
+
+    @Override
+    public void close() {
+        client.close();
+    }
+}
