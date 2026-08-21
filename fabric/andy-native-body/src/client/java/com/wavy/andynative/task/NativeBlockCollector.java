@@ -1,0 +1,301 @@
+package com.wavy.andynative.task;
+
+import com.google.gson.JsonObject;
+import com.wavy.andynative.control.MotorIntentBus;
+import com.wavy.andynative.control.MotorSource;
+import com.wavy.andynative.planner.PlannerPort;
+import com.wavy.andynative.replay.MotorProgramReplay;
+import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import net.minecraft.block.Block;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Compatibility implementation for legacy !collectBlocks(type, count). */
+public final class NativeBlockCollector {
+    private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/collect_blocks");
+    private static final int SEARCH_RADIUS = 32;
+    private static final int SEARCH_VERTICAL_RADIUS = 16;
+    private static final long BREAK_TIMEOUT = Duration.ofSeconds(60).toNanos();
+    private static final long PICKUP_TIMEOUT = Duration.ofSeconds(12).toNanos();
+
+    private String requestedBlock = "";
+    private Set<String> acceptedBlocks = Set.of();
+    private Set<String> acceptedDrops = Set.of();
+    private String state = "idle";
+    private String phase = "idle";
+    private String reason = "";
+    private int requested;
+    private int collected;
+    private int inventoryBefore;
+    private int inventoryObserved;
+    private BlockPos target;
+    private Block originalBlock;
+    private long phaseStartedNanos;
+    private boolean statusChanged;
+
+    public synchronized void start(
+        String blockIdentifier,
+        int count,
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus
+    ) {
+        validateRequestedCount(count);
+        String normalized = stripNamespace(blockIdentifier);
+        if (normalized.isBlank()) throw new IllegalArgumentException("block type is required");
+        planner.cancel("collect_blocks_started");
+        replay.cancel(bus, planner, "collect_blocks_started");
+        bus.release(MotorSource.AUTONOMOUS);
+        requestedBlock = normalized;
+        acceptedBlocks = acceptedBlockPaths(normalized);
+        acceptedDrops = acceptedDropPaths(normalized);
+        requested = count;
+        collected = 0;
+        inventoryBefore = 0;
+        inventoryObserved = 0;
+        target = null;
+        originalBlock = null;
+        reason = "";
+        state = "running";
+        setPhase("searching", System.nanoTime());
+    }
+
+    public synchronized void tick(
+        MinecraftClient client,
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        long nowNanos
+    ) {
+        if (!"running".equals(state)) return;
+        if (client.player == null || client.world == null) {
+            fail(planner, replay, bus, "BODY_NOT_IN_WORLD", nowNanos);
+            return;
+        }
+        switch (phase) {
+            case "searching" -> search(client, replay, bus, nowNanos);
+            case "breaking" -> monitorBreak(client, planner, replay, bus, nowNanos);
+            case "collecting_drop" -> collectDrop(client, planner, replay, bus, nowNanos);
+            default -> fail(planner, replay, bus, "INVALID_TASK_PHASE", nowNanos);
+        }
+    }
+
+    private void search(MinecraftClient client, MotorProgramReplay replay, MotorIntentBus bus, long nowNanos) {
+        NativeTargeting.InteractionTarget found = NativeTargeting.findNearestBlock(
+            client,
+            acceptedBlocks,
+            SEARCH_RADIUS,
+            SEARCH_VERTICAL_RADIUS
+        ).orElse(null);
+        if (found == null) {
+            failWithoutReplay("NO_REACHABLE_BLOCK_IN_SEARCH_RADIUS", nowNanos);
+            return;
+        }
+        target = found.block();
+        originalBlock = client.world.getBlockState(target).getBlock();
+        inventoryBefore = countAcceptedDrops(client);
+        inventoryObserved = inventoryBefore;
+        replay.load(NativeCommandPrograms.breakBlock(
+            target,
+            "!collectBlocks(\"" + requestedBlock + "\", " + requested + ")"
+        ));
+        replay.start(bus);
+        setPhase("breaking", nowNanos);
+    }
+
+    private void monitorBreak(
+        MinecraftClient client,
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        long nowNanos
+    ) {
+        if (nowNanos - phaseStartedNanos > BREAK_TIMEOUT) {
+            fail(planner, replay, bus, "BREAK_TIMEOUT", nowNanos);
+            return;
+        }
+        String replayState = replay.status().get("state").getAsString();
+        if ("failed".equals(replayState) || "interrupted".equals(replayState)) {
+            String replayReason = replay.status().has("reason") ? replay.status().get("reason").getAsString() : "unknown";
+            fail(planner, replay, bus, "BREAK_FAILED:" + replayReason, nowNanos);
+            return;
+        }
+        if (!"succeeded".equals(replayState)) return;
+        planner.goTo(new Vec3d(target.getX() + 0.5, client.player.getY(), target.getZ() + 0.5));
+        setPhase("collecting_drop", nowNanos);
+    }
+
+    private void collectDrop(
+        MinecraftClient client,
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        long nowNanos
+    ) {
+        inventoryObserved = countAcceptedDrops(client);
+        if (inventoryObserved > inventoryBefore) {
+            collected++;
+            planner.cancel("collect_blocks_drop_confirmed");
+            bus.release(MotorSource.AUTONOMOUS);
+            if (collected >= requested) {
+                state = "succeeded";
+                reason = "requested_blocks_collected";
+                setPhase("succeeded", nowNanos);
+            } else {
+                target = null;
+                originalBlock = null;
+                setPhase("searching", nowNanos);
+            }
+            return;
+        }
+        if (nowNanos - phaseStartedNanos > PICKUP_TIMEOUT) {
+            fail(planner, replay, bus, "PICKUP_NOT_CONFIRMED", nowNanos);
+        }
+    }
+
+    public synchronized void cancel(
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        String why
+    ) {
+        if (!"running".equals(state)) return;
+        planner.cancel(why);
+        replay.cancel(bus, planner, why);
+        bus.release(MotorSource.AUTONOMOUS);
+        state = "interrupted";
+        reason = why;
+        setPhase("interrupted", System.nanoTime());
+    }
+
+    private int countAcceptedDrops(MinecraftClient client) {
+        int count = 0;
+        for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
+            ItemStack stack = client.player.getInventory().getStack(slot);
+            if (!stack.isEmpty() && acceptedDrops.contains(Registries.ITEM.getId(stack.getItem()).getPath())) {
+                count += stack.getCount();
+            }
+        }
+        return count;
+    }
+
+    private void fail(
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        String why,
+        long nowNanos
+    ) {
+        planner.cancel(why);
+        replay.cancel(bus, planner, why);
+        bus.release(MotorSource.AUTONOMOUS);
+        failWithoutReplay(why, nowNanos);
+    }
+
+    private void failWithoutReplay(String why, long nowNanos) {
+        state = "failed";
+        reason = why;
+        setPhase("failed", nowNanos);
+    }
+
+    private void setPhase(String next, long nowNanos) {
+        phase = next;
+        phaseStartedNanos = nowNanos;
+        statusChanged = true;
+        LOGGER.info(
+            "collect_blocks state={} phase={} block={} collected={}/{} target={} reason={}",
+            state,
+            phase,
+            requestedBlock,
+            collected,
+            requested,
+            target,
+            reason
+        );
+    }
+
+    public synchronized boolean consumeStatusChanged() {
+        boolean changed = statusChanged;
+        statusChanged = false;
+        return changed;
+    }
+
+    public synchronized JsonObject status() {
+        JsonObject result = new JsonObject();
+        result.addProperty("schema", "native_task_status_v1");
+        result.addProperty("task", "collect_blocks");
+        result.addProperty("state", state);
+        result.addProperty("phase", phase);
+        result.addProperty("reason", reason);
+        result.addProperty("block", requestedBlock);
+        result.addProperty("requested", requested);
+        result.addProperty("collected", collected);
+        result.addProperty("inventory_before", inventoryBefore);
+        result.addProperty("inventory_observed", inventoryObserved);
+        if (target != null) {
+            JsonObject coordinate = new JsonObject();
+            coordinate.addProperty("x", target.getX());
+            coordinate.addProperty("y", target.getY());
+            coordinate.addProperty("z", target.getZ());
+            result.add("target", coordinate);
+        }
+        if (originalBlock != null) {
+            result.addProperty("target_block", Registries.BLOCK.getId(originalBlock).toString());
+        }
+        return result;
+    }
+
+    public static void validateRequestedCount(int count) {
+        if (count < 1 || count > 64) {
+            throw new IllegalArgumentException("collect block count must be between 1 and 64");
+        }
+    }
+
+    public static Set<String> acceptedBlockPaths(String requested) {
+        String normalized = stripNamespace(requested);
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        result.add(normalized);
+        if ("dirt".equals(normalized)) result.add("grass_block");
+        if ("cobblestone".equals(normalized)) result.add("stone");
+        if (normalized.endsWith("_ore") && !normalized.startsWith("deepslate_")) {
+            result.add("deepslate_" + normalized);
+        }
+        for (String mineral : Set.of("coal", "diamond", "emerald", "iron", "gold", "copper", "lapis_lazuli", "redstone")) {
+            if (mineral.equals(normalized)) {
+                result.add(mineral + "_ore");
+                result.add("deepslate_" + mineral + "_ore");
+            }
+        }
+        return Set.copyOf(result);
+    }
+
+    public static Set<String> acceptedDropPaths(String requested) {
+        String normalized = stripNamespace(requested).replaceFirst("^deepslate_", "");
+        return switch (normalized) {
+            case "stone", "cobblestone" -> Set.of("cobblestone");
+            case "dirt", "grass_block" -> Set.of("dirt");
+            case "iron", "iron_ore" -> Set.of("raw_iron");
+            case "gold", "gold_ore" -> Set.of("raw_gold");
+            case "copper", "copper_ore" -> Set.of("raw_copper");
+            case "coal", "coal_ore" -> Set.of("coal");
+            case "diamond", "diamond_ore" -> Set.of("diamond");
+            case "emerald", "emerald_ore" -> Set.of("emerald");
+            case "lapis_lazuli", "lapis_lazuli_ore" -> Set.of("lapis_lazuli");
+            case "redstone", "redstone_ore" -> Set.of("redstone");
+            case "gravel" -> Set.of("gravel", "flint");
+            default -> Set.of(normalized);
+        };
+    }
+
+    private static String stripNamespace(String identifier) {
+        int separator = identifier.indexOf(':');
+        return separator < 0 ? identifier : identifier.substring(separator + 1);
+    }
+}

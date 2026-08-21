@@ -69,6 +69,50 @@ test('native command router maps collect wood to the native body task', async ()
     ]);
 });
 
+test('native command router maps legacy collect, craft, and place signatures without Mineflayer', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        request: async (type, payload) => {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await router.execute('!collectBlocks("stone", 3)');
+    await router.execute("!craftRecipe('stone_pickaxe', 1)");
+    await router.execute('!placeHere("crafting_table")');
+
+    assert.deepEqual(requests, [
+        {
+            type: 'task.collect_blocks',
+            payload: { block: 'stone', count: 3, source: 'AUTONOMOUS' },
+        },
+        {
+            type: 'task.craft_recipe',
+            payload: { item: 'stone_pickaxe', applications: 1, source: 'AUTONOMOUS' },
+        },
+        {
+            type: 'task.place_here',
+            payload: { item: 'crafting_table', source: 'AUTONOMOUS' },
+        },
+    ]);
+});
+
+test('native compatibility commands reject malformed or unsafe counts before IPC', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        request: async (...args) => {
+            requests.push(args);
+            return { status: 'accepted' };
+        },
+    });
+
+    await assert.rejects(router.execute('!collectBlocks("dirt", 0)'), /between 1 and 64/);
+    await assert.rejects(router.execute('!craftRecipe("stick", 65)'), /between 1 and 64/);
+    await assert.rejects(router.execute('!placeHere(crafting_table)'), /usage/);
+    assert.deepEqual(requests, []);
+});
+
 test('native command router fails closed for unsupported free-form instructions', async () => {
     const requests = [];
     const router = new NativeCommandRouter({

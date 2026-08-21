@@ -62,6 +62,9 @@ npm run start:native-andy
 It accepts stdin and `/andy` forwarded instructions. Current compatibility commands are:
 
 - `!goToCoordinates(x, y, z, range)` or space-separated coordinates
+- `!collectBlocks("block", count)`
+- `!craftRecipe("item", recipeApplications)`
+- `!placeHere("block_item")`
 - `!breakBlockAt(x, y, z)`
 - `!replayActionLog /absolute/path/to/log.txt`
 - `!cancel`
@@ -75,7 +78,9 @@ The native startup modules contain no import of Mineflayer, `initBot`, or the le
 
 Baritone 1.21.11 is pinned at `bc3dcde2fdb7568ec3a1aade475f1a8ebe574e09`. `scripts/fetch-baritone-pin.sh` verifies that exact source. It is intentionally not enabled yet: upstream movement/rotation output must be audited and adapted so it cannot bypass `MotorIntentBus`, teleoperation cancellation, or recording.
 
-`MotorProgramReplay` executes movement, jumping, breaking, placement, fluid, bucket, item-on-block, pin metadata, and supported conditions through the REPLAY source. It approaches, aligns Andy's raycast with bounded mouse input, selects only hotbar items, attacks/uses through vanilla paths, observes authoritative block/fluid state, and exposes action index, source line, pre-state, observed state, and failure reason. Missing items fail `ITEM_NOT_IN_HOTBAR`. Inventory-screen automation remains absent.
+`MotorProgramReplay` executes movement, jumping, breaking, placement, fluid, bucket, item-on-block, pin metadata, and supported conditions through the REPLAY source. It approaches, aligns Andy's raycast with bounded mouse input, chooses a suitable tool, moves required items into the hotbar through visible inventory-screen clicks when necessary, attacks/uses through vanilla paths, observes authoritative block/fluid state, and exposes action index, source line, pre-state, observed state, and failure reason.
+
+`!collectBlocks` scans Andy's loaded Fabric world, asks the planner for each reachable stance, breaks through held attack input, walks over the server-created drop, and counts only confirmed inventory gains. `!craftRecipe` resolves recipes from Andy's recipe book, opens the inventory or physically uses a crafting table, clicks one recipe application at a time, and verifies each output delta. Three-by-three crafting requires a reachable table or a crafting table in Andy's inventory; an automatically placed table remains in the world for reuse. These compatibility tasks use native client raycasts and server-authoritative world state, not Mineflayer objects or a Node Minecraft connection.
 
 ## Recording and learning artifacts
 
@@ -89,12 +94,8 @@ Automated evidence covers Fabric compilation/remapping, Java arbitration and mou
 
 After installing the existing lockfile into this isolated checkout, the legacy command parser passed 3/3. The legacy replay suite passed 32/33; its one failure predates native work and is an absent `bots/andy/functional logs/portal_template_conditional.txt` fixture that is also absent from the frozen checkout. Dependency installation also reports the existing Node 20 versus Mineflayer/`minecraft-protocol` Node 22 engine warning and existing audit findings; native work does not alter those legacy dependencies.
 
-The following require the user-facing Minecraft session and are not claimed from source tests:
+The 2026-08-21 two-player session live-verified separate player connections, F5/F6 teleoperation, native attack/use/hotbar input, local-socket-only cognition, and the complete craft, place, collect, and coordinate-break paths. The following remain future gates:
 
-- LAN admission of the separate offline identity `andy`
-- two visible simultaneous players and independent inventory/health/death
-- physical F5/F6 feel, F5 perspective conflict, and sticky-input release
-- item handoff, damage, pickup, block breaking/placement, and replay outcomes
-- killing cognition while confirming the BODY remains connected
-- socket inspection while both clients are connected
 - Baritone terrain traversal after its motor-output adapter audit
+- crafting-screen support beyond ordinary recipe-book crafting (furnaces, smithing, and arbitrary container organization)
+- long terrain-heavy collection runs beyond the conservative flat-ground planner

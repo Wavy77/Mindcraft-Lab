@@ -43,9 +43,16 @@ body.on('episode.completed', async (episode) => {
     }
 });
 body.on('task.status', (task) => {
+    if (task.schema === 'native_task_set_status_v1') {
+        process.stdout.write(`[native-task] status-set=${JSON.stringify(task)}\n`);
+        return;
+    }
+    const progress = task.task === 'craft_recipe'
+        ? `${task.crafted ?? 0}/${task.requested ?? 0}`
+        : `${task.collected ?? 0}/${task.requested ?? 0}`;
     process.stdout.write(
         `[native-task] ${task.task} state=${task.state} phase=${task.phase} `
-        + `collected=${task.collected}/${task.requested} target=${JSON.stringify(task.target ?? null)} `
+        + `progress=${progress} target=${JSON.stringify(task.target ?? null)} `
         + `reason=${task.reason || 'none'}\n`,
     );
 });

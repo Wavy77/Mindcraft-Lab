@@ -17,6 +17,27 @@ function commandCoordinates(line, commandName) {
     return coordinates(line.split(/\s+/));
 }
 
+function quotedNameAndCount(line, commandName) {
+    const escaped = commandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = line.match(new RegExp(
+        `^${escaped}\\(\\s*(["'])([^"']+)\\1\\s*,\\s*(\\d+)\\s*\\)$`,
+        'i',
+    ));
+    if (!match) throw new Error(`usage: ${commandName}("name", count)`);
+    const count = Number(match[3]);
+    if (!Number.isInteger(count) || count < 1 || count > 64) {
+        throw new Error(`${commandName} count must be between 1 and 64`);
+    }
+    return { name: match[2], count };
+}
+
+function quotedName(line, commandName) {
+    const escaped = commandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = line.match(new RegExp(`^${escaped}\\(\\s*(["'])([^"']+)\\1\\s*\\)$`, 'i'));
+    if (!match) throw new Error(`usage: ${commandName}("name")`);
+    return match[2];
+}
+
 export class NativeCommandRouter {
     constructor(bodyClient) {
         this.body = bodyClient;
@@ -46,6 +67,26 @@ export class NativeCommandRouter {
                     actions: [{ index: 0, source_line: 1, source_text: line, type: 'break_block', fields: { result_coord: target } }],
                     semantic_markers: [],
                 });
+            }
+            case '!collectBlocks': {
+                const { name, count } = quotedNameAndCount(line, '!collectBlocks');
+                return this.body.request('task.collect_blocks', {
+                    block: name,
+                    count,
+                    source: 'AUTONOMOUS',
+                });
+            }
+            case '!craftRecipe': {
+                const { name, count } = quotedNameAndCount(line, '!craftRecipe');
+                return this.body.request('task.craft_recipe', {
+                    item: name,
+                    applications: count,
+                    source: 'AUTONOMOUS',
+                });
+            }
+            case '!placeHere': {
+                const item = quotedName(line, '!placeHere');
+                return this.body.request('task.place_here', { item, source: 'AUTONOMOUS' });
             }
             case '!replayActionLog': {
                 if (!tokens[1]) throw new Error('usage: !replayActionLog <path>');

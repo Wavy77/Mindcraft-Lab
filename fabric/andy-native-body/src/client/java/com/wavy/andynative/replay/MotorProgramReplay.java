@@ -8,6 +8,7 @@ import com.wavy.andynative.control.MotorIntentBus;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.control.NativeLookController;
+import com.wavy.andynative.control.NativeInventoryAutomation;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.task.NativeTargeting;
 import net.minecraft.block.BlockState;
@@ -17,12 +18,17 @@ import net.minecraft.registry.Registries;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
 public final class MotorProgramReplay {
     private static final long ACTION_TIMEOUT_NANOS = 45_000_000_000L;
     private static final double MAX_MOUSE_COUNTS = 20.0;
-    private static final double INTERACTION_ARRIVAL_RADIUS = 0.08;
+    // Vanilla movement advances in discrete, momentum-bearing steps. Requiring
+    // an eight-centimetre center lock makes the body orbit a stance after a
+    // perfectly ordinary final step; eighteen centimetres is still precise
+    // enough for the prevalidated four-block interaction raycast.
+    private static final double INTERACTION_ARRIVAL_RADIUS = 0.18;
 
     private JsonObject program;
     private JsonArray actions = new JsonArray();
@@ -36,6 +42,7 @@ public final class MotorProgramReplay {
     private NativeTargeting.InteractionStance interactionStance;
     private boolean interactionNavigationStarted;
     private boolean interactionStanceReached;
+    private final NativeInventoryAutomation inventoryAutomation = new NativeInventoryAutomation();
     private boolean statusChanged;
 
     public synchronized void load(JsonObject nextProgram) {
@@ -57,6 +64,7 @@ public final class MotorProgramReplay {
         interactionStance = null;
         interactionNavigationStarted = false;
         interactionStanceReached = false;
+        inventoryAutomation.reset();
         statusChanged = true;
     }
 
@@ -75,6 +83,7 @@ public final class MotorProgramReplay {
 
     public synchronized void cancel(MotorIntentBus bus, PlannerPort planner, String why) {
         planner.cancel(why);
+        inventoryAutomation.reset();
         bus.release(MotorSource.REPLAY);
         if ("running".equals(state)) {
             state = "interrupted";
@@ -82,6 +91,16 @@ public final class MotorProgramReplay {
             setPhase("interrupted");
             statusChanged = true;
         }
+    }
+
+    public synchronized void cancel(
+        MinecraftClient client,
+        MotorIntentBus bus,
+        PlannerPort planner,
+        String why
+    ) {
+        inventoryAutomation.closeOpenedScreen(client);
+        cancel(bus, planner, why);
     }
 
     public synchronized void tick(
@@ -105,6 +124,7 @@ public final class MotorProgramReplay {
             interactionStance = null;
             interactionNavigationStarted = false;
             interactionStanceReached = false;
+            inventoryAutomation.reset();
         }
         if (nowNanos - actionStartedNanos > ACTION_TIMEOUT_NANOS) {
             planner.cancel("replay_action_timeout");
@@ -176,8 +196,39 @@ public final class MotorProgramReplay {
             return;
         }
 
+        int hotbar;
+        if (breaking) {
+            BlockState targetState = client.world.getBlockState(outcomeTarget);
+            String tool = bestToolItem(client, targetState);
+            if (targetState.isToolRequired() && tool.isBlank()) {
+                planner.cancel("replay_suitable_tool_missing");
+                fail(bus, "SUITABLE_TOOL_NOT_AVAILABLE", observedState);
+                return;
+            }
+            hotbar = ensureHotbar(client, bus, tool, now);
+        } else {
+            String required = requiredItem(action);
+            if (required.isBlank()) {
+                fail(bus, "MISSING_REQUIRED_ITEM", observedState);
+                return;
+            }
+            hotbar = ensureHotbar(client, bus, required, now);
+        }
+        if (hotbar == Integer.MIN_VALUE) return;
+        if (hotbar < -1) {
+            planner.cancel("replay_inventory_selection_failed");
+            fail(bus, inventoryAutomation.reason(), breaking ? observedState : requiredItem(action));
+            return;
+        }
+
         if (interactionStance == null) {
-            interactionStance = NativeTargeting.findInteractionStance(client, aimTarget).orElse(null);
+            Vec3d aimPoint = interactionAimPoint(action, aimTarget);
+            interactionStance = NativeTargeting.findInteractionStance(
+                client,
+                aimTarget,
+                aimPoint,
+                breaking ? null : outcomeTarget
+            ).orElse(null);
             if (interactionStance == null) {
                 planner.cancel("replay_no_interaction_stance");
                 fail(bus, "NO_REACHABLE_INTERACTION_STANCE", observedState);
@@ -219,15 +270,10 @@ public final class MotorProgramReplay {
             return;
         }
 
-        int hotbar = breaking ? -1 : requiredHotbarSlot(client, action);
-        if (!breaking && hotbar < 0) {
-            planner.cancel("replay_item_not_in_hotbar");
-            fail(bus, "ITEM_NOT_IN_HOTBAR", requiredItem(action));
-            return;
-        }
         NativeLookController.Aim look = NativeLookController.aimAt(client, interactionStance.aimPoint());
         boolean raycastMatches = client.crosshairTarget instanceof BlockHitResult hit
-            && hit.getBlockPos().equals(aimTarget);
+            && hit.getBlockPos().equals(aimTarget)
+            && expectedFace(action).map(face -> hit.getSide() == face).orElse(true);
         boolean aligned = look.aligned(3.0) && raycastMatches;
         setPhase(aligned ? (breaking ? "holding_attack" : "holding_use") : "aligning_raycast");
         bus.submit(MotorSource.REPLAY, new MotorSnapshot(
@@ -269,18 +315,62 @@ public final class MotorProgramReplay {
         }
         String required = requiredItem(action);
         if (required.isBlank() || "use_item_on_block".equals(type)) return false;
+        JsonObject fields = action.getAsJsonObject("fields");
+        String expected = fields != null && fields.has("result_block")
+            ? fields.get("result_block").getAsString()
+            : required;
         String block = Registries.BLOCK.getId(stateAtTarget.getBlock()).getPath();
-        return block.equals(stripNamespace(required));
+        return block.equals(stripNamespace(expected));
     }
 
-    private int requiredHotbarSlot(MinecraftClient client, JsonObject action) {
-        String required = stripNamespace(requiredItem(action));
-        if (required.isBlank()) return -1;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = client.player.getInventory().getStack(slot);
-            if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).getPath().equals(required)) return slot;
+    private int ensureHotbar(MinecraftClient client, MotorIntentBus bus, String item, long now) {
+        if (item.isBlank()) return -1;
+        NativeInventoryAutomation.Outcome outcome = inventoryAutomation.ensureHotbar(client, item);
+        if (outcome == NativeInventoryAutomation.Outcome.WAITING) {
+            setPhase("selecting_hotbar_item");
+            bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, now);
+            return Integer.MIN_VALUE;
         }
-        return -1;
+        if (outcome == NativeInventoryAutomation.Outcome.FAILED) {
+            inventoryAutomation.closeOpenedScreen(client);
+            return -2;
+        }
+        return inventoryAutomation.readyHotbarSlot();
+    }
+
+    private String bestToolItem(MinecraftClient client, BlockState state) {
+        float bestSpeed = 1.0F;
+        String best = "";
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack stack = client.player.getInventory().getStack(slot);
+            if (stack.isEmpty()) continue;
+            if (state.isToolRequired() && !stack.isSuitableFor(state)) continue;
+            float speed = stack.getMiningSpeedMultiplier(state);
+            if (speed > bestSpeed) {
+                bestSpeed = speed;
+                best = Registries.ITEM.getId(stack.getItem()).toString();
+            }
+        }
+        return best;
+    }
+
+    private Vec3d interactionAimPoint(JsonObject action, BlockPos clickedBlock) {
+        Direction face = expectedFace(action).orElse(null);
+        Vec3d center = Vec3d.ofCenter(clickedBlock);
+        // Keep the endpoint just inside the clicked block.  An endpoint just
+        // outside the face can make the stance preflight raycast report MISS,
+        // even though the same camera direction would visibly target the face.
+        return face == null ? center : center.add(
+            face.getOffsetX() * 0.499,
+            face.getOffsetY() * 0.499,
+            face.getOffsetZ() * 0.499
+        );
+    }
+
+    private java.util.Optional<Direction> expectedFace(JsonObject action) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        if (fields == null || !fields.has("clicked_face")) return java.util.Optional.empty();
+        return java.util.Optional.ofNullable(Direction.byId(fields.get("clicked_face").getAsString()));
     }
 
     private boolean conditionSatisfied(MinecraftClient client, JsonObject condition) {
@@ -341,6 +431,7 @@ public final class MotorProgramReplay {
         interactionStance = null;
         interactionNavigationStarted = false;
         interactionStanceReached = false;
+        inventoryAutomation.reset();
         if (actionIndex >= actions.size()) {
             bus.release(MotorSource.REPLAY);
             state = "succeeded";

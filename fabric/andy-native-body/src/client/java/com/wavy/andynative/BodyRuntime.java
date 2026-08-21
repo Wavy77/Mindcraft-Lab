@@ -15,6 +15,9 @@ import com.wavy.andynative.planner.NativeMotorPlanner;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import com.wavy.andynative.task.NativeWoodCollector;
+import com.wavy.andynative.task.NativeBlockCollector;
+import com.wavy.andynative.task.NativeCommandPrograms;
+import com.wavy.andynative.task.NativeCraftingTask;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -35,6 +38,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     private final PlannerPort planner = new NativeMotorPlanner();
     private final MotorProgramReplay replay = new MotorProgramReplay();
     private final NativeWoodCollector woodCollector = new NativeWoodCollector();
+    private final NativeBlockCollector blockCollector = new NativeBlockCollector();
+    private final NativeCraftingTask craftingTask = new NativeCraftingTask();
     private long clientTick;
     private boolean backgroundInputConfigured;
     private volatile boolean motorHudVisible;
@@ -57,10 +62,18 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         }
         long nowNanos = System.nanoTime();
         woodCollector.tick(client, planner, bus, nowNanos);
+        blockCollector.tick(client, planner, replay, bus, nowNanos);
+        craftingTask.tick(client, planner, replay, bus, nowNanos);
         replay.tick(client, bus, planner, nowNanos);
         planner.tick(client, bus, nowNanos);
         if (woodCollector.consumeStatusChanged()) {
             server.broadcast("task.status", woodCollector.status());
+        }
+        if (blockCollector.consumeStatusChanged()) {
+            server.broadcast("task.status", blockCollector.status());
+        }
+        if (craftingTask.consumeStatusChanged()) {
+            server.broadcast("task.status", craftingTask.status());
         }
         if (replay.consumeStatusChanged()) {
             server.broadcast("replay.status", replay.status());
@@ -130,9 +143,9 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     server.broadcast("pong", pong);
                 }
                 case "teleop.acquire" -> {
-                    woodCollector.cancel(planner, bus, "teleoperation_acquired");
+                    cancelNativeTasks(client, "teleoperation_acquired");
                     planner.cancel("teleoperation_acquired");
-                    replay.cancel(bus, planner, "teleoperation_acquired");
+                    replay.cancel(client, bus, planner, "teleoperation_acquired");
                     bus.setTeleopActive(true);
                     bus.submit(MotorSource.TELEOP, MotorSnapshot.NEUTRAL, command.receivedNanos());
                 }
@@ -186,8 +199,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 }
                 case "state.request" -> server.broadcast("state.telemetry", fullState(client));
                 case "planner.goto" -> {
-                    woodCollector.cancel(planner, bus, "direct_planner_goal");
-                    replay.cancel(bus, planner, "direct_planner_goal");
+                    cancelNativeTasks(client, "direct_planner_goal");
+                    replay.cancel(client, bus, planner, "direct_planner_goal");
                     JsonObject goal = payload.getAsJsonObject("goal");
                     planner.goTo(new Vec3d(decimal(goal, "x"), decimal(goal, "y"), decimal(goal, "z")));
                 }
@@ -197,23 +210,51 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 }
                 case "planner.status" -> server.broadcast("planner.status", planner.status());
                 case "replay.load" -> {
-                    woodCollector.cancel(planner, bus, "replay_loaded");
+                    cancelNativeTasks(client, "replay_loaded");
                     replay.load(payload.getAsJsonObject("program"));
                 }
                 case "replay.start" -> {
-                    woodCollector.cancel(planner, bus, "replay_started");
+                    cancelNativeTasks(client, "replay_started");
                     planner.cancel("replay_started");
                     replay.start(bus);
                 }
-                case "replay.pause", "replay.cancel" -> replay.cancel(bus, planner, type);
+                case "replay.pause", "replay.cancel" -> replay.cancel(client, bus, planner, type);
                 case "replay.status" -> server.broadcast("replay.status", replay.status());
                 case "task.collect_wood" -> {
-                    replay.cancel(bus, planner, "collect_wood_started");
+                    blockCollector.cancel(planner, replay, bus, "collect_wood_started");
+                    craftingTask.cancel(client, planner, replay, bus, "collect_wood_started");
+                    replay.cancel(client, bus, planner, "collect_wood_started");
                     int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
                     woodCollector.start(count, planner, bus);
                 }
-                case "task.cancel" -> woodCollector.cancel(planner, bus, "remote_cancel");
-                case "task.status" -> server.broadcast("task.status", woodCollector.status());
+                case "task.collect_blocks" -> {
+                    woodCollector.cancel(planner, bus, "collect_blocks_started");
+                    craftingTask.cancel(client, planner, replay, bus, "collect_blocks_started");
+                    replay.cancel(client, bus, planner, "collect_blocks_started");
+                    String block = string(payload, "block", "");
+                    int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
+                    blockCollector.start(block, count, planner, replay, bus);
+                }
+                case "task.craft_recipe" -> {
+                    woodCollector.cancel(planner, bus, "craft_recipe_started");
+                    blockCollector.cancel(planner, replay, bus, "craft_recipe_started");
+                    replay.cancel(client, bus, planner, "craft_recipe_started");
+                    String item = string(payload, "item", "");
+                    int applications = payload.has("applications") ? payload.get("applications").getAsInt() : 1;
+                    craftingTask.start(item, applications, planner, replay, bus);
+                }
+                case "task.place_here" -> {
+                    cancelNativeTasks(client, "place_here_started");
+                    replay.cancel(client, bus, planner, "place_here_started");
+                    String item = string(payload, "item", "");
+                    replay.load(NativeCommandPrograms.placeHere(client, item, "!placeHere(\"" + item + "\")"));
+                    replay.start(bus);
+                }
+                case "task.cancel" -> {
+                    cancelNativeTasks(client, "remote_cancel");
+                    replay.cancel(client, bus, planner, "remote_cancel");
+                }
+                case "task.status" -> server.broadcast("task.status", combinedTaskStatus());
                 case "local.instruction" -> server.broadcast("local.instruction", payload);
                 default -> {
                     command.peer().sendError(command.envelope().sequence(), "UNKNOWN_COMMAND");
@@ -240,8 +281,24 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         JsonObject state = BodyState.snapshot(client, executor, clientTick, server.peerCount());
         state.add("planner", planner.status());
         state.add("replay", replay.status());
-        state.add("task", woodCollector.status());
+        state.add("task", combinedTaskStatus());
         return state;
+    }
+
+    private void cancelNativeTasks(MinecraftClient client, String reason) {
+        woodCollector.cancel(planner, bus, reason);
+        blockCollector.cancel(planner, replay, bus, reason);
+        craftingTask.cancel(client, planner, replay, bus, reason);
+        replay.cancel(client, bus, planner, reason);
+    }
+
+    private JsonObject combinedTaskStatus() {
+        JsonObject status = new JsonObject();
+        status.addProperty("schema", "native_task_set_status_v1");
+        status.add("collect_wood", woodCollector.status());
+        status.add("collect_blocks", blockCollector.status());
+        status.add("craft_recipe", craftingTask.status());
+        return status;
     }
 
     private static String string(JsonObject object, String key, String fallback) {

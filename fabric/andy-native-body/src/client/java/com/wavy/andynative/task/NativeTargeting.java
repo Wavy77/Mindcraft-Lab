@@ -1,11 +1,13 @@
 package com.wavy.andynative.task;
 
 import java.util.Comparator;
+import java.util.Set;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.Registries;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
@@ -51,17 +53,63 @@ public final class NativeTargeting {
     }
 
     public static Optional<InteractionStance> findInteractionStance(MinecraftClient client, BlockPos target) {
+        return findInteractionStance(client, target, Vec3d.ofCenter(target));
+    }
+
+    public static Optional<InteractionStance> findInteractionStance(
+        MinecraftClient client,
+        BlockPos raycastTarget,
+        Vec3d aimPoint
+    ) {
+        return findInteractionStance(client, raycastTarget, aimPoint, null);
+    }
+
+    public static Optional<InteractionStance> findInteractionStance(
+        MinecraftClient client,
+        BlockPos raycastTarget,
+        Vec3d aimPoint,
+        BlockPos forbiddenFeet
+    ) {
         if (client.player == null || client.world == null) return Optional.empty();
-        Vec3d aimPoint = Vec3d.ofCenter(target);
-        return candidateStances(target)
+        return candidateStances(raycastTarget)
+            .filter(feet -> forbiddenFeet == null || !feet.equals(forbiddenFeet))
             .filter(feet -> isStandable(client, feet))
-            .map(feet -> new InteractionStance(feet.toImmutable(), aimPoint))
+            .map(feet -> new InteractionStance(feet.toImmutable(), raycastTarget.toImmutable(), aimPoint))
             .filter(stance -> Vec3d.ofBottomCenter(stance.feet()).add(0.0, client.player.getStandingEyeHeight(), 0.0)
                 .distanceTo(stance.aimPoint()) <= MAX_INTERACTION_DISTANCE)
             .filter(stance -> raycastHits(client, stance))
             .min(Comparator.comparingDouble(stance ->
                 client.player.squaredDistanceTo(Vec3d.ofBottomCenter(stance.feet()))
             ));
+    }
+
+    public static Optional<InteractionTarget> findNearestBlock(
+        MinecraftClient client,
+        Set<String> acceptedBlockPaths,
+        int horizontalRadius,
+        int verticalRadius
+    ) {
+        if (client.player == null || client.world == null || acceptedBlockPaths.isEmpty()) return Optional.empty();
+        BlockPos origin = client.player.getBlockPos();
+        InteractionTarget best = null;
+        double bestScore = Double.POSITIVE_INFINITY;
+        for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
+            for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
+                for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
+                    BlockPos candidate = origin.add(dx, dy, dz);
+                    String path = Registries.BLOCK.getId(client.world.getBlockState(candidate).getBlock()).getPath();
+                    if (!acceptedBlockPaths.contains(path)) continue;
+                    Optional<InteractionStance> stance = findInteractionStance(client, candidate);
+                    if (stance.isEmpty()) continue;
+                    double score = client.player.squaredDistanceTo(Vec3d.ofCenter(candidate));
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = new InteractionTarget(candidate.toImmutable(), stance.get());
+                    }
+                }
+            }
+        }
+        return Optional.ofNullable(best);
     }
 
     private static Stream<BlockPos> candidateStances(BlockPos target) {
@@ -99,15 +147,15 @@ public final class NativeTargeting {
             RaycastContext.FluidHandling.NONE,
             client.player
         ));
-        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(stance.targetFromAim());
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(stance.raycastTarget());
     }
 
     public record InteractionTarget(BlockPos block, InteractionStance stance) {
     }
 
-    public record InteractionStance(BlockPos feet, Vec3d aimPoint) {
-        private BlockPos targetFromAim() {
-            return BlockPos.ofFloored(aimPoint);
+    public record InteractionStance(BlockPos feet, BlockPos raycastTarget, Vec3d aimPoint) {
+        public InteractionStance(BlockPos feet, Vec3d aimPoint) {
+            this(feet, BlockPos.ofFloored(aimPoint), aimPoint);
         }
     }
 }
