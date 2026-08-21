@@ -24,4 +24,14 @@ final class NativeBlockCollectorTest {
         assertEquals(Set.of("cobblestone"), NativeBlockCollector.acceptedDropPaths("stone"));
         assertEquals(Set.of("gravel", "flint"), NativeBlockCollector.acceptedDropPaths("gravel"));
     }
+
+    @Test
+    void resolvesAnyLogFamiliesToStablePlankBindings() {
+        assertTrue(NativeBlockCollector.isAnyLog("any_log"));
+        assertTrue(NativeBlockCollector.isAnyLog("minecraft:logs"));
+        assertEquals("oak_planks", NativeBlockCollector.plankTypeForLog("oak_log"));
+        assertEquals("spruce_planks", NativeBlockCollector.plankTypeForLog("stripped_spruce_wood"));
+        assertEquals("crimson_planks", NativeBlockCollector.plankTypeForLog("crimson_stem"));
+        assertEquals("bamboo_planks", NativeBlockCollector.plankTypeForLog("bamboo_block"));
+    }
 }

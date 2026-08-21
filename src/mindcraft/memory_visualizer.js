@@ -1751,12 +1751,23 @@ function buildCollectVisualMetadata(input) {
 function buildAgentMemoryGraph(agentName, agentDir) {
     const memoryPath = path.join(agentDir, 'memory.json');
     const taskMemoryPath = path.join(agentDir, 'task_memories.json');
+    const nativeChainPath = path.join(agentDir, 'native_chains.json');
 
     const episodicMemory = safeReadJson(memoryPath, {}) || {};
     const failureHistory = safeReadJson(path.join(agentDir, 'failure_contexts.json'), { contexts: [] }) || { contexts: [] };
     const failureContexts = Array.isArray(failureHistory.contexts) ? failureHistory.contexts : [];
-    const taskEntries = normalizeTaskEntries(safeReadJson(taskMemoryPath, {}))
-        .filter((entry) => entry?.instruction && !isSyntheticLatestSessionEntry(entry));
+    const nativeEntries = normalizeTaskEntries(safeReadJson(nativeChainPath, {}));
+    const seenEntryIds = new Set();
+    const taskEntries = [
+        ...nativeEntries,
+        ...normalizeTaskEntries(safeReadJson(taskMemoryPath, {})),
+    ].filter((entry) => {
+        if (!entry?.instruction || isSyntheticLatestSessionEntry(entry)) return false;
+        const identity = String(entry.id || entry.instruction);
+        if (seenEntryIds.has(identity)) return false;
+        seenEntryIds.add(identity);
+        return true;
+    });
     const summaryText = typeof episodicMemory.memory === 'string' ? episodicMemory.memory.trim() : '';
 
     if (!summaryText && taskEntries.length === 0) {

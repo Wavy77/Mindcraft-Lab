@@ -12,10 +12,52 @@ function makeTempDir(t) {
     return dir;
 }
 
-function writeBotFiles(agentDir, { memory = {}, taskMemories = { version: 1, entries: [] } }) {
+function writeBotFiles(agentDir, {
+    memory = {},
+    taskMemories = { version: 1, entries: [] },
+    nativeChains = null,
+}) {
     writeFileSync(path.join(agentDir, 'memory.json'), JSON.stringify(memory, null, 2), 'utf8');
     writeFileSync(path.join(agentDir, 'task_memories.json'), JSON.stringify(taskMemories, null, 2), 'utf8');
+    if (nativeChains) {
+        writeFileSync(path.join(agentDir, 'native_chains.json'), JSON.stringify(nativeChains, null, 2), 'utf8');
+    }
 }
+
+test('buildStaticMemoryGraph renders native chain overlays as executable command nodes', (t) => {
+    const botsDir = makeTempDir(t);
+    const agentDir = path.join(botsDir, 'andy');
+    mkdirSync(agentDir, { recursive: true });
+    writeBotFiles(agentDir, {
+        nativeChains: {
+            entries: [{
+                id: 'native-craft-wooden-sword-v1',
+                instruction: 'craft a wooden sword',
+                replay_steps: [
+                    '!collectBlocks("any_log", 3)',
+                    '!craftRecipe("{{selected_plank_type}}", 2)',
+                    '!craftRecipe("wooden_sword", 1)',
+                ],
+            }],
+        },
+    });
+
+    const graph = buildStaticMemoryGraph({ botsDir });
+    const agent = graph.agents[0];
+    const chain = agent.chains.find(({ id }) => id === 'native-craft-wooden-sword-v1');
+    assert.ok(chain);
+    assert.equal(chain.stepCount, 3);
+    assert.deepEqual(chain.steps.map(({ rawCommand }) => rawCommand), [
+        '!collectBlocks("any_log", 3)',
+        '!craftRecipe("{{selected_plank_type}}", 2)',
+        '!craftRecipe("wooden_sword", 1)',
+    ]);
+    for (const step of chain.steps) {
+        const node = agent.nodes.find(({ id }) => id === step.nodeId);
+        assert.equal(node.executable, true);
+        assert.deepEqual(node.executableCommands, [step.rawCommand]);
+    }
+});
 
 test('commandToMemoryUnit produces readable labels for saved commands', () => {
     const craft = commandToMemoryUnit('!craftRecipe("crafting_table", 1)');

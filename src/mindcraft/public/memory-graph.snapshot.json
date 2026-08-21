@@ -1,23 +1,819 @@
 {
-  "generatedAt": "2026-08-20T03:13:14.963Z",
-  "botsDir": "/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots",
+  "generatedAt": "2026-08-21T06:23:58.897Z",
+  "botsDir": "/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-native-andy/bots",
   "totals": {
     "agents": 1,
-    "chains": 15,
-    "memoryUnits": 144
+    "chains": 16,
+    "memoryUnits": 145
   },
   "agents": [
     {
       "name": "andy",
       "summary": "",
-      "turnCount": 1,
+      "turnCount": 0,
       "lastSender": null,
-      "chainCount": 15,
-      "memoryUnitCount": 144,
-      "instructionCount": 23,
+      "chainCount": 16,
+      "memoryUnitCount": 145,
+      "instructionCount": 24,
       "semanticConceptCount": 0,
       "maxDepth": 34,
       "nodes": [
+        {
+          "id": "agent:andy:instruction:native-craft-wooden-sword-v1",
+          "type": "instruction",
+          "label": "craft a wooden sword",
+          "originalLabel": "craft a wooden sword",
+          "name": "craft a wooden sword",
+          "detail": "craft a wooden sword",
+          "instructionName": "craft a wooden sword",
+          "goalName": "craft a wooden sword",
+          "canonicalInstructionStarter": true,
+          "originalInstructionNode": true,
+          "visualRole": "instruction",
+          "visualShape": "square",
+          "activationCount": 1,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ],
+          "depths": [
+            0
+          ],
+          "executable": false,
+          "executableCommands": [],
+          "skills": [],
+          "expandsTo": [
+            "agent:andy:unit:aa5d8e092766"
+          ],
+          "requiredItems": [],
+          "successCondition": "All ordered executable child nodes complete successfully.",
+          "failureRepairStrategy": "Expand into ordered child nodes; stop and report the first child failure.",
+          "sourceActionIndices": [],
+          "failureCondition": "Any child node fails or no executable path exists.",
+          "blueEdgeTarget": "agent:andy:unit:aa5d8e092766",
+          "redEdgeTarget": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "visualFamilyKey": "instruction:native-craft-wooden-sword-v1",
+          "hardFields": [
+            "expandsTo"
+          ],
+          "softFields": [
+            "instructionName"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:unit:aa5d8e092766"
+          ],
+          "macro": null,
+          "macroRole": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "depth": 0,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "category": "failure",
+          "label": "failure",
+          "originalLabel": "failure",
+          "name": "failure",
+          "detail": "Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns an S-signal directly to the failed source node.",
+          "activationCount": 1,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ],
+          "depths": [
+            6
+          ],
+          "executable": true,
+          "executableCommands": [],
+          "skills": [
+            {
+              "command": "failure.output_failed",
+              "args": []
+            }
+          ],
+          "successCondition": "Known failure reason is repaired and source node S-signal resumes.",
+          "failureCondition": "Unknown reason or repair circuit fails; output failed.",
+          "decoderRules": [
+            "missing_or_unusable_crafting_table",
+            "missing_craft_requirements",
+            "missing_water_bucket",
+            "pathfinding_or_runtime_failure"
+          ],
+          "repairRoutes": [
+            "runChain(\"craft crafting table\")",
+            "craft/acquire parsed missing requirements",
+            "runChain(\"craft a water bucket\")"
+          ],
+          "recentFailureContexts": [],
+          "lastDecodedReason": null,
+          "hardFields": [
+            "successCondition"
+          ],
+          "softFields": [
+            "decoderRules",
+            "repairRoutes",
+            "recentFailureContexts"
+          ],
+          "semanticConnections": [],
+          "requiredItems": [],
+          "sourceActionIndices": [],
+          "incomingEdges": [
+            "agent:andy:instruction:native-craft-wooden-sword-v1",
+            "agent:andy:unit:aa5d8e092766",
+            "agent:andy:unit:548bb8d937c5",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:383caee3c405"
+          ],
+          "outgoingEdges": [
+            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:task-flint-and-steel-v1",
+            "agent:andy:instruction:task-stone-shovel-v1"
+          ],
+          "macro": null,
+          "macroRole": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "blueEdgeTarget": null,
+          "redEdgeTarget": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "expandsTo": [],
+          "depth": 6,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:aa5d8e092766",
+          "type": "memory-unit",
+          "label": "collect any log x3",
+          "originalLabel": "collect any log x3",
+          "name": "collect any log x3",
+          "detail": "Collect 3 any log.",
+          "rawCommand": "!collectBlocks(\"any_log\", 3)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "collect",
+          "activationCount": 1,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ],
+          "depths": [
+            1
+          ],
+          "feedback": "Native collect searches, locks one log species, gathers three, and emits plank bindings.",
+          "executable": true,
+          "executableCommands": [
+            "!collectBlocks(\"any_log\", 3)"
+          ],
+          "skills": [
+            {
+              "command": "collectBlocks",
+              "args": [
+                "any_log",
+                3
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory logs gained >= 3",
+          "repeatCondition": "inventory progress increased but target is not reached",
+          "repairCondition": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "failureRepairStrategy": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+          "macro": {
+            "type": "collect",
+            "item": "log",
+            "blockToBreak": "log",
+            "block_to_break": "log",
+            "verifyItem": "log",
+            "verify_item": "log",
+            "inventoryItemToVerify": "log",
+            "targetCount": 3,
+            "target_count": 3,
+            "successMode": "gain",
+            "pureActionCommand": "!collectBlocks(\"log\", 1)",
+            "pure_command": "!collectBlocks(\"log\", 1)",
+            "commandTemplate": "",
+            "command_template": "",
+            "bindingKey": "",
+            "binding_key": "",
+            "outputFamily": "logs",
+            "output_family": "logs",
+            "numericalLabel": "3",
+            "verifierLabel": "inventory logs increased",
+            "successCondition": "inventory logs gained >= 3",
+            "repeatCondition": "inventory progress increased but target is not reached",
+            "repairCondition": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+            "normalizedVisualLabel": "collect logs",
+            "visualFamilyKey": "collect:logs",
+            "displayQuantity": "x3",
+            "currentCounter": null
+          },
+          "itemName": "log",
+          "blockToBreak": "log",
+          "verifyItem": "log",
+          "outputFamily": "logs",
+          "targetCount": 3,
+          "currentCounter": null,
+          "pureActionCommand": "!collectBlocks(\"log\", 1)",
+          "sourceActionIndices": [
+            1
+          ],
+          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "normalizedVisualLabel": "collect logs",
+          "visualFamilyKey": "collect:logs",
+          "displayQuantity": "x3",
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:instruction:native-craft-wooden-sword-v1"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:unit:548bb8d937c5"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "expandsTo": [],
+          "depth": 1,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:548bb8d937c5",
+          "type": "memory-unit",
+          "label": "craft planks x2",
+          "originalLabel": "craft planks x2",
+          "name": "craft planks x2",
+          "detail": "Craft 2 planks using the upstream-bound selected_plank_type.",
+          "rawCommand": "!craftRecipe(\"{{selected_plank_type}}\", 2)",
+          "commandTemplate": "!craftRecipe(\"{{selected_plank_type}}\", 2)",
+          "lastResolvedCommand": null,
+          "bindingKey": "selected_plank_type",
+          "category": "craft",
+          "activationCount": 2,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1"
+          ],
+          "depths": [
+            2,
+            3
+          ],
+          "feedback": "Craft two recipe applications of the plank type selected by collection.",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"{{selected_plank_type}}\", 2)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "{{selected_plank_type}}",
+                2
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory planks increased by 2 or contains at least 2",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": "planks",
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            2,
+            3
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:548bb8d937c5",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:aa5d8e092766",
+            "agent:andy:unit:75dfe71c56d7"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:chain-node:seed-wooden-sword-v1:failure"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "expandsTo": [],
+          "depth": 2.5,
+          "sharedAcrossChains": 2
+        },
+        {
+          "id": "agent:andy:unit:4b6944cf0bf2",
+          "type": "memory-unit",
+          "label": "craft crafting table x1",
+          "originalLabel": "craft crafting table x1",
+          "name": "craft crafting table x1",
+          "detail": "Craft 1 crafting table.",
+          "rawCommand": "!craftRecipe(\"crafting_table\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 4,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1",
+            "task-1775236557331",
+            "task-iron-sword-v1"
+          ],
+          "depths": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "feedback": "Craft one crafting table through the native inventory UI.",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"crafting_table\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "crafting_table",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory crafting_table increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            3,
+            4
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:4b6944cf0bf2",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:548bb8d937c5",
+            "agent:andy:unit:4dcbba1314e9",
+            "agent:andy:unit:bd7c7474e149"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
+            "agent:andy:chain-node:task-1775236557331:failure",
+            "agent:andy:unit:5f84250255ff",
+            "agent:andy:chain-node:task-iron-sword-v1:failure"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "expandsTo": [],
+          "visualPosition": {
+            "x": 1073.6002428745667,
+            "y": 498.9722224483323
+          },
+          "editorEdited": true,
+          "depth": 3.75,
+          "sharedAcrossChains": 4
+        },
+        {
+          "id": "agent:andy:unit:e51e58097e37",
+          "type": "memory-unit",
+          "label": "craft stick x1",
+          "originalLabel": "craft stick x1",
+          "name": "craft stick x1",
+          "detail": "Craft 1 stick.",
+          "rawCommand": "!craftRecipe(\"stick\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 2,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1"
+          ],
+          "depths": [
+            4,
+            5
+          ],
+          "feedback": "Craft one stick recipe application through the native inventory UI.",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"stick\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "stick",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory stick increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            4,
+            5
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:e51e58097e37",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:4b6944cf0bf2"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:unit:383caee3c405",
+            "agent:andy:chain-node:seed-wooden-sword-v1:failure"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "expandsTo": [],
+          "depth": 4.5,
+          "sharedAcrossChains": 2
+        },
+        {
+          "id": "agent:andy:unit:383caee3c405",
+          "type": "memory-unit",
+          "label": "craft wooden sword x1",
+          "originalLabel": "craft wooden sword x1",
+          "name": "craft wooden sword x1",
+          "detail": "Craft 1 wooden sword.",
+          "rawCommand": "!craftRecipe(\"wooden_sword\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 2,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1"
+          ],
+          "depths": [
+            5,
+            6
+          ],
+          "feedback": "Craft one wooden sword through a native crafting-table interaction.",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"wooden_sword\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "wooden_sword",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory wooden_sword increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            5,
+            6
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:383caee3c405",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:e51e58097e37"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
+            "agent:andy:unit:ca29767dacde",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "human"
+          ],
+          "origin": "human",
+          "expandsTo": [],
+          "depth": 5.5,
+          "sharedAcrossChains": 2
+        },
         {
           "id": "agent:andy:instruction:seed-wooden-sword-v1",
           "type": "instruction",
@@ -454,453 +1250,6 @@
           "origin": "human",
           "expandsTo": [],
           "depth": 2,
-          "sharedAcrossChains": 1
-        },
-        {
-          "id": "agent:andy:unit:548bb8d937c5",
-          "type": "memory-unit",
-          "label": "craft planks x2",
-          "originalLabel": "craft planks x2",
-          "name": "craft planks x2",
-          "detail": "Craft 2 planks using the upstream-bound selected_plank_type.",
-          "rawCommand": "!craftRecipe(\"{{selected_plank_type}}\", 2)",
-          "commandTemplate": "!craftRecipe(\"{{selected_plank_type}}\", 2)",
-          "lastResolvedCommand": null,
-          "bindingKey": "selected_plank_type",
-          "category": "craft",
-          "activationCount": 1,
-          "chainIds": [
-            "seed-wooden-sword-v1"
-          ],
-          "depths": [
-            3
-          ],
-          "feedback": "Curated seed step from the wooden-sword task memory.",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"{{selected_plank_type}}\", 2)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "{{selected_plank_type}}",
-                2
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory planks increased by 2 or contains at least 2",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": "planks",
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            3
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:548bb8d937c5",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:75dfe71c56d7"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-            "agent:andy:unit:4b6944cf0bf2"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 3,
-          "sharedAcrossChains": 1
-        },
-        {
-          "id": "agent:andy:unit:4b6944cf0bf2",
-          "type": "memory-unit",
-          "label": "craft crafting table x1",
-          "originalLabel": "craft crafting table x1",
-          "name": "craft crafting table x1",
-          "detail": "Craft 1 crafting table.",
-          "rawCommand": "!craftRecipe(\"crafting_table\", 1)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "craft",
-          "activationCount": 3,
-          "chainIds": [
-            "seed-wooden-sword-v1",
-            "task-1775236557331",
-            "task-iron-sword-v1"
-          ],
-          "depths": [
-            4,
-            4,
-            4
-          ],
-          "feedback": "Curated seed step from the wooden-sword task memory.",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"crafting_table\", 1)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "crafting_table",
-                1
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory crafting_table increased by 1 or contains at least 1",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": null,
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            4
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:4b6944cf0bf2",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:548bb8d937c5",
-            "agent:andy:unit:4dcbba1314e9",
-            "agent:andy:unit:bd7c7474e149"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-            "agent:andy:unit:e51e58097e37",
-            "agent:andy:chain-node:task-1775236557331:failure",
-            "agent:andy:unit:5f84250255ff",
-            "agent:andy:chain-node:task-iron-sword-v1:failure"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "visualPosition": {
-            "x": 1073.6002428745667,
-            "y": 498.9722224483323
-          },
-          "editorEdited": true,
-          "depth": 4,
-          "sharedAcrossChains": 3
-        },
-        {
-          "id": "agent:andy:unit:e51e58097e37",
-          "type": "memory-unit",
-          "label": "craft stick x1",
-          "originalLabel": "craft stick x1",
-          "name": "craft stick x1",
-          "detail": "Craft 1 stick.",
-          "rawCommand": "!craftRecipe(\"stick\", 1)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "craft",
-          "activationCount": 1,
-          "chainIds": [
-            "seed-wooden-sword-v1"
-          ],
-          "depths": [
-            5
-          ],
-          "feedback": "Curated seed step from the wooden-sword task memory.",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"stick\", 1)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "stick",
-                1
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory stick increased by 1 or contains at least 1",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": null,
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            5
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:e51e58097e37",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:4b6944cf0bf2"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-            "agent:andy:unit:383caee3c405"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 5,
-          "sharedAcrossChains": 1
-        },
-        {
-          "id": "agent:andy:unit:383caee3c405",
-          "type": "memory-unit",
-          "label": "craft wooden sword x1",
-          "originalLabel": "craft wooden sword x1",
-          "name": "craft wooden sword x1",
-          "detail": "Craft 1 wooden sword.",
-          "rawCommand": "!craftRecipe(\"wooden_sword\", 1)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "craft",
-          "activationCount": 1,
-          "chainIds": [
-            "seed-wooden-sword-v1"
-          ],
-          "depths": [
-            6
-          ],
-          "feedback": "Curated seed step from the wooden-sword task memory.",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"wooden_sword\", 1)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "wooden_sword",
-                1
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory wooden_sword increased by 1 or contains at least 1",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": null,
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            6
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:383caee3c405",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:e51e58097e37"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-            "agent:andy:unit:ca29767dacde",
-            "agent:andy:chain-node:crafting-node-failure-v1"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 6,
           "sharedAcrossChains": 1
         },
         {
@@ -3791,6 +4140,7 @@
           "semanticConnections": [],
           "incomingEdges": [
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
             "agent:andy:chain-node:task-1775236557331:failure",
             "agent:andy:chain-node:task-iron-sword-v1:failure",
@@ -6403,6 +6753,7 @@
           "semanticConnections": [],
           "incomingEdges": [
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
             "agent:andy:chain-node:task-1775236557331:failure",
             "agent:andy:chain-node:task-iron-sword-v1:failure",
@@ -9127,124 +9478,8 @@
             "craft/acquire parsed missing requirements",
             "runChain(\"craft a water bucket\")"
           ],
-          "recentFailureContexts": [
-            {
-              "timestamp": "2026-08-20T03:13:14.909Z",
-              "chain_id": "goal-build-nether-portal-from-lava-pool",
-              "chain_name": "GOAL build_nether_portal_from_lava_pool",
-              "failed_node": "verify water flowed after portal Action 3",
-              "failed_command": null,
-              "raw_reason": "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-build-nether-portal-from-lava-pool:node:verify_action_003_water_flow",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava"
-              ]
-            },
-            {
-              "timestamp": "2026-08-20T02:29:45.181Z",
-              "chain_id": "goal-build-nether-portal-from-lava-pool",
-              "chain_name": "GOAL build_nether_portal_from_lava_pool",
-              "failed_node": "verify water flowed after portal Action 3",
-              "failed_command": null,
-              "raw_reason": "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-build-nether-portal-from-lava-pool:node:verify_action_003_water_flow",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava"
-              ]
-            },
-            {
-              "timestamp": "2026-08-19T09:04:22.265Z",
-              "chain_id": "goal-build-nether-portal-from-lava-pool",
-              "chain_name": "GOAL build_nether_portal_from_lava_pool",
-              "failed_node": "verify water flowed after portal Action 3",
-              "failed_command": null,
-              "raw_reason": "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-build-nether-portal-from-lava-pool:node:verify_action_003_water_flow",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava"
-              ]
-            },
-            {
-              "timestamp": "2026-08-10T08:03:11.482Z",
-              "chain_id": "goal-build-nether-portal-from-lava-pool",
-              "chain_name": "GOAL build_nether_portal_from_lava_pool",
-              "failed_node": "verify water flowed after portal Action 3",
-              "failed_command": null,
-              "raw_reason": "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-build-nether-portal-from-lava-pool:node:verify_action_003_water_flow",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava"
-              ]
-            },
-            {
-              "timestamp": "2026-08-09T10:02:10.003Z",
-              "chain_id": "goal-build-nether-portal-from-lava-pool",
-              "chain_name": "GOAL build_nether_portal_from_lava_pool",
-              "failed_node": "replay portal Actions 1-3",
-              "failed_command": "!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\")",
-              "raw_reason": "Trusted code execution failed: ReplayAbortError: REPLAY_ABORT index=11 line=12 reason=exact_block_mismatch | Action output is very long (6411 chars) and has been shortened. |  |           First outputs: | [REPLAY] mode self_preservation suppressed during replay | [REPLAY] stuck recovery suppressed during replay | [REPLAY] mode self_defense suppressed during replay | [REPLAY] Andy action log file: /Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/ | ...skipping many lines. | Final outputs: |  k item=dirt result_block=dirt result_coord=[-405,63,224] clicked_block=[-405,62,224] clicked_face=up player_pos=[-403.510000,64.000000,223.660000] yaw=45.555 pitch=58.385 | [REPLAY_ABORT] replay stopped; later actions were not executed | Replay aborted. |",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-build-nether-portal-from-lava-pool:node:replay_portal_actions_001_to_003",
-              "inventory_snapshot": {
-                "dirt": 60,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "Trusted code execution failed: ReplayAbortError: REPLAY_ABORT index=11 line=12 reason=exact_block_mismatch | Action output is very long (6411 chars) and has been shortened. |  |           First outputs: | [REPLAY] mode self_preservation suppressed during replay | [REPLAY] stuck recovery suppressed during replay | [REPLAY] mode self_defense suppressed during replay | [REPLAY] Andy action log file: /Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/ | ...skipping many lines. | Final outputs: |  k item=dirt result_block=dirt result_coord=[-405,63,224] clicked_block=[-405,62,224] clicked_face=up player_pos=[-403.510000,64.000000,223.660000] yaw=45.555 pitch=58.385 | [REPLAY_ABORT] replay stopped; later actions were not executed | Replay aborted. |"
-              ]
-            }
-          ],
-          "lastDecodedReason": "unknown_failure",
+          "recentFailureContexts": [],
+          "lastDecodedReason": null,
           "hardFields": [
             "successCondition"
           ],
@@ -12029,124 +12264,8 @@
             "craft/acquire parsed missing requirements",
             "runChain(\"craft a water bucket\")"
           ],
-          "recentFailureContexts": [
-            {
-              "timestamp": "2026-08-20T03:13:14.942Z",
-              "chain_id": "goal-construct-nether-portal-v1",
-              "chain_name": "construct nether portal",
-              "failed_node": "build nether portal from lava pool",
-              "failed_command": "!runChain(\"GOAL build_nether_portal_from_lava_pool\")",
-              "raw_reason": "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_construct_nether_portal_2026-08-20T03-13-11-455Z.txt | [RUN_CHAIN] log_scope=inherited | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-construct-nether-portal-v1:node:build_nether_portal_from_lava_pool",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_construct_nether_portal_2026-08-20T03-13-11-455Z.txt | [RUN_CHAIN] log_scope=inherited | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure"
-              ]
-            },
-            {
-              "timestamp": "2026-08-20T02:29:45.213Z",
-              "chain_id": "goal-construct-nether-portal-v1",
-              "chain_name": "construct nether portal",
-              "failed_node": "build nether portal from lava pool",
-              "failed_command": "!runChain(\"GOAL build_nether_portal_from_lava_pool\")",
-              "raw_reason": "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_construct_nether_portal_2026-08-20T02-29-41-663Z.txt | [RUN_CHAIN] log_scope=inherited | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-construct-nether-portal-v1:node:build_nether_portal_from_lava_pool",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_construct_nether_portal_2026-08-20T02-29-41-663Z.txt | [RUN_CHAIN] log_scope=inherited | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure"
-              ]
-            },
-            {
-              "timestamp": "2026-08-19T09:04:22.301Z",
-              "chain_id": "goal-construct-nether-portal-v1",
-              "chain_name": "construct nether portal",
-              "failed_node": "build nether portal from lava pool",
-              "failed_command": "!runChain(\"GOAL build_nether_portal_from_lava_pool\")",
-              "raw_reason": "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_construct_nether_portal_2026-08-19T09-04-18-813Z.txt | [RUN_CHAIN] log_scope=inherited | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-construct-nether-portal-v1:node:build_nether_portal_from_lava_pool",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_construct_nether_portal_2026-08-19T09-04-18-813Z.txt | [RUN_CHAIN] log_scope=inherited | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure"
-              ]
-            },
-            {
-              "timestamp": "2026-08-10T08:03:11.546Z",
-              "chain_id": "goal-construct-nether-portal-v1",
-              "chain_name": "construct nether portal",
-              "failed_node": "build nether portal from lava pool",
-              "failed_command": "!runChain(\"GOAL build_nether_portal_from_lava_pool\")",
-              "raw_reason": "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_goal_build_nether_portal_from_lava_pool_2026-08-10T08-03-06-639Z.txt | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-construct-nether-portal-v1:node:build_nether_portal_from_lava_pool",
-              "inventory_snapshot": {
-                "dirt": 59,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_goal_build_nether_portal_from_lava_pool_2026-08-10T08-03-06-639Z.txt | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=verify water flowed after portal Action 3 type=verifier | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=verify water flowed after portal Action 3 | [RUN_CHAIN] reason=water did not flow into portal Action 3 coordinate [-405,63,224] after 450ms; observed lava | [RUN_CHAIN] remaining=break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure"
-              ]
-            },
-            {
-              "timestamp": "2026-08-09T10:02:10.068Z",
-              "chain_id": "goal-construct-nether-portal-v1",
-              "chain_name": "construct nether portal",
-              "failed_node": "build nether portal from lava pool",
-              "failed_command": "!runChain(\"GOAL build_nether_portal_from_lava_pool\")",
-              "raw_reason": "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_goal_build_nether_portal_from_lava_pool_2026-08-09T10-01-57-231Z.txt | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=failure | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=replay portal Actions 1-3 | [RUN_CHAIN] failed_command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] reason=Trusted code execution failed: ReplayAbortError: REPLAY_ABORT index=11 line=12 reason=exact_block_mismatch | Action output is very long (6411 chars) and has been shortened. |  |           First outputs: | [REPLAY] mode self_preservation suppressed during replay | [REPLAY] stuck recovery suppressed during replay | [REPLAY] mode self_defense suppressed during replay | [REPLAY] Andy action log file: /Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/ | ...skipping many lines. | Final outputs: |  k item=dirt result_block=dirt result_coord=[-405,63,224] clicked_block=[-405,62,224] clicked_face=up player_pos=[-403.510000,64.000000,223.660000] yaw=45.555 pitch=58.385 | [REPLAY_ABORT] replay stopped; later actions were not executed | Replay aborted. |  | [RUN_CHAIN] remaining=verify water flowed after portal Action 3 -> break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure",
-              "reason_type": "unknown_failure",
-              "source_node_id": "chain:goal-construct-nether-portal-v1:node:build_nether_portal_from_lava_pool",
-              "inventory_snapshot": {
-                "dirt": 60,
-                "flint_and_steel": 1,
-                "water_bucket": 1
-              },
-              "bot_position": {
-                "x": -404,
-                "y": 64,
-                "z": 223
-              },
-              "recent_outputs": [
-                "[RUN_CHAIN] chain=GOAL build_nether_portal_from_lava_pool | [RUN_CHAIN] chain_id=goal-build-nether-portal-from-lava-pool traversal=replay_steps_order | [RUN_CHAIN] log=bots/andy/logs/chain_goal_build_nether_portal_from_lava_pool_2026-08-09T10-01-57-231Z.txt | [RUN_CHAIN] node=GOAL build_nether_portal_from_lava_pool type=instruction | [RUN_CHAIN] semantic node expands_to=chain:goal-build-nether-portal-from-lava-pool:node:find_portal_lava_anchor | [RUN_CHAIN] node=find portal lava anchor type=instruction | [RUN_CHAIN] executing command=!runChain(\"find portal lava anchor\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=generate rotated portal log type=system | [RUN_CHAIN] executing command=!rotatifyPortalLogFromAnchor(\"portal_template_conditional.txt\", \"tempreplay.txt\") | [RUN_CHAIN] command_feedback=success | [RUN_CHAIN] node_state=SUCCESS | [RUN_CHAIN] node=replay portal Actions 1-3 type=system | [RUN_CHAIN] executing command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] command_feedback=failure | [RUN_CHAIN] node_state=FAIL | [RUN_CHAIN] aborted at node=replay portal Actions 1-3 | [RUN_CHAIN] failed_command=!replayLog(\"tempreplay.txt\", \"failStop=true,endLine=14\") | [RUN_CHAIN] reason=Trusted code execution failed: ReplayAbortError: REPLAY_ABORT index=11 line=12 reason=exact_block_mismatch | Action output is very long (6411 chars) and has been shortened. |  |           First outputs: | [REPLAY] mode self_preservation suppressed during replay | [REPLAY] stuck recovery suppressed during replay | [REPLAY] mode self_defense suppressed during replay | [REPLAY] Andy action log file: /Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/ | ...skipping many lines. | Final outputs: |  k item=dirt result_block=dirt result_coord=[-405,63,224] clicked_block=[-405,62,224] clicked_face=up player_pos=[-403.510000,64.000000,223.660000] yaw=45.555 pitch=58.385 | [REPLAY_ABORT] replay stopped; later actions were not executed | Replay aborted. |  | [RUN_CHAIN] remaining=verify water flowed after portal Action 3 -> break Action 3 cobblestone -> replay portal Actions 4-end -> verify nether portal -> failure"
-              ]
-            }
-          ],
-          "lastDecodedReason": "unknown_failure",
+          "recentFailureContexts": [],
+          "lastDecodedReason": null,
           "hardFields": [
             "successCondition"
           ],
@@ -12772,6 +12891,7 @@
           "semanticConnections": [],
           "incomingEdges": [
             "agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1",
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
             "agent:andy:chain-node:task-1775236557331:failure",
             "agent:andy:chain-node:task-iron-sword-v1:failure",
@@ -20127,6 +20247,7 @@
           "activationCount": 15,
           "chainIds": [
             "stm-retrieve-crafting-table-location-v1",
+            "native-craft-wooden-sword-v1",
             "seed-wooden-sword-v1",
             "task-1775236557331",
             "task-iron-sword-v1",
@@ -20216,7 +20337,7 @@
           "origin": "human",
           "expandsTo": [],
           "depth": 3,
-          "sharedAcrossChains": 7
+          "sharedAcrossChains": 8
         },
         {
           "id": "agent:andy:instruction:manual-chunk-crafting_table-1f06262c",
@@ -20302,6 +20423,136 @@
       ],
       "edges": [
         {
+          "id": "agent:andy:instruction:native-craft-wooden-sword-v1->agent:andy:chain-node:native-craft-wooden-sword-v1:failure:failure",
+          "source": "agent:andy:instruction:native-craft-wooden-sword-v1",
+          "target": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:instruction:native-craft-wooden-sword-v1->agent:andy:unit:aa5d8e092766:success",
+          "source": "agent:andy:instruction:native-craft-wooden-sword-v1",
+          "target": "agent:andy:unit:aa5d8e092766",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:aa5d8e092766->agent:andy:chain-node:native-craft-wooden-sword-v1:failure:failure",
+          "source": "agent:andy:unit:aa5d8e092766",
+          "target": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:aa5d8e092766->agent:andy:unit:548bb8d937c5:success",
+          "source": "agent:andy:unit:aa5d8e092766",
+          "target": "agent:andy:unit:548bb8d937c5",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:548bb8d937c5->agent:andy:chain-node:native-craft-wooden-sword-v1:failure:failure",
+          "source": "agent:andy:unit:548bb8d937c5",
+          "target": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:548bb8d937c5->agent:andy:unit:4b6944cf0bf2:success",
+          "source": "agent:andy:unit:548bb8d937c5",
+          "target": "agent:andy:unit:4b6944cf0bf2",
+          "type": "success",
+          "color": "blue",
+          "weight": 2,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1"
+          ],
+          "subchain": false,
+          "reference": false
+        },
+        {
+          "id": "agent:andy:unit:4b6944cf0bf2->agent:andy:chain-node:native-craft-wooden-sword-v1:failure:failure",
+          "source": "agent:andy:unit:4b6944cf0bf2",
+          "target": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:4b6944cf0bf2->agent:andy:unit:e51e58097e37:success",
+          "source": "agent:andy:unit:4b6944cf0bf2",
+          "target": "agent:andy:unit:e51e58097e37",
+          "type": "success",
+          "color": "blue",
+          "weight": 2,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1"
+          ],
+          "subchain": false,
+          "reference": false
+        },
+        {
+          "id": "agent:andy:unit:e51e58097e37->agent:andy:chain-node:native-craft-wooden-sword-v1:failure:failure",
+          "source": "agent:andy:unit:e51e58097e37",
+          "target": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:e51e58097e37->agent:andy:unit:383caee3c405:success",
+          "source": "agent:andy:unit:e51e58097e37",
+          "target": "agent:andy:unit:383caee3c405",
+          "type": "success",
+          "color": "blue",
+          "weight": 2,
+          "chainIds": [
+            "native-craft-wooden-sword-v1",
+            "seed-wooden-sword-v1"
+          ],
+          "subchain": false,
+          "reference": false
+        },
+        {
+          "id": "agent:andy:unit:383caee3c405->agent:andy:chain-node:native-craft-wooden-sword-v1:failure:failure",
+          "source": "agent:andy:unit:383caee3c405",
+          "target": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
           "id": "agent:andy:instruction:seed-wooden-sword-v1->agent:andy:chain-node:seed-wooden-sword-v1:failure:failure",
           "source": "agent:andy:instruction:seed-wooden-sword-v1",
           "target": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
@@ -20379,17 +20630,6 @@
           ]
         },
         {
-          "id": "agent:andy:unit:548bb8d937c5->agent:andy:unit:4b6944cf0bf2:success",
-          "source": "agent:andy:unit:548bb8d937c5",
-          "target": "agent:andy:unit:4b6944cf0bf2",
-          "type": "success",
-          "color": "blue",
-          "weight": 1,
-          "chainIds": [
-            "seed-wooden-sword-v1"
-          ]
-        },
-        {
           "id": "agent:andy:unit:4b6944cf0bf2->agent:andy:chain-node:seed-wooden-sword-v1:failure:failure",
           "source": "agent:andy:unit:4b6944cf0bf2",
           "target": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
@@ -20401,34 +20641,12 @@
           ]
         },
         {
-          "id": "agent:andy:unit:4b6944cf0bf2->agent:andy:unit:e51e58097e37:success",
-          "source": "agent:andy:unit:4b6944cf0bf2",
-          "target": "agent:andy:unit:e51e58097e37",
-          "type": "success",
-          "color": "blue",
-          "weight": 1,
-          "chainIds": [
-            "seed-wooden-sword-v1"
-          ]
-        },
-        {
           "id": "agent:andy:unit:e51e58097e37->agent:andy:chain-node:seed-wooden-sword-v1:failure:failure",
           "source": "agent:andy:unit:e51e58097e37",
           "target": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
           "type": "failure",
           "color": "red",
           "weight": 0.45,
-          "chainIds": [
-            "seed-wooden-sword-v1"
-          ]
-        },
-        {
-          "id": "agent:andy:unit:e51e58097e37->agent:andy:unit:383caee3c405:success",
-          "source": "agent:andy:unit:e51e58097e37",
-          "target": "agent:andy:unit:383caee3c405",
-          "type": "success",
-          "color": "blue",
-          "weight": 1,
           "chainIds": [
             "seed-wooden-sword-v1"
           ]
@@ -24060,6 +24278,57 @@
           ]
         },
         {
+          "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "source": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "type": "success",
+          "color": "blue",
+          "weight": 0.24,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ],
+          "edgeKind": "failure_repair_route",
+          "label": "repair water bucket",
+          "condition": "deterministic failure decoder selects this repair route",
+          "callsChain": "craft a water bucket",
+          "targetChainName": "craft a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+        },
+        {
+          "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
+          "source": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "target": "agent:andy:instruction:task-flint-and-steel-v1",
+          "type": "success",
+          "color": "blue",
+          "weight": 0.24,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ],
+          "edgeKind": "failure_repair_route",
+          "label": "repair flint and steel",
+          "condition": "deterministic failure decoder selects this repair route",
+          "callsChain": "acquire flint and steel",
+          "targetChainName": "acquire flint and steel",
+          "targetInstructionNodeId": "agent:andy:instruction:task-flint-and-steel-v1"
+        },
+        {
+          "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure->agent:andy:instruction:task-stone-shovel-v1:success:repair:craft_a_stone_shovel",
+          "source": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+          "target": "agent:andy:instruction:task-stone-shovel-v1",
+          "type": "success",
+          "color": "blue",
+          "weight": 0.24,
+          "chainIds": [
+            "native-craft-wooden-sword-v1"
+          ],
+          "edgeKind": "failure_repair_route",
+          "label": "repair stone shovel",
+          "condition": "deterministic failure decoder selects this repair route",
+          "callsChain": "craft a stone shovel",
+          "targetChainName": "craft a stone shovel",
+          "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
+        },
+        {
           "id": "agent:andy:chain-node:seed-wooden-sword-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
           "target": "agent:andy:instruction:task-water-bucket-v1",
@@ -24788,6 +25057,7 @@
           "color": "red",
           "weight": 0.8,
           "chainIds": [
+            "native-craft-wooden-sword-v1",
             "seed-wooden-sword-v1"
           ],
           "edgeKind": "short_term_memory_crafting_failure",
@@ -25000,6 +25270,7 @@
           "weight": 0.7,
           "chainIds": [
             "stm-retrieve-crafting-table-location-v1",
+            "native-craft-wooden-sword-v1",
             "seed-wooden-sword-v1",
             "task-1775236557331",
             "task-iron-sword-v1",
@@ -25046,6 +25317,213 @@
       ],
       "visualLinks": [],
       "chains": [
+        {
+          "id": "native-craft-wooden-sword-v1",
+          "instruction": "craft a wooden sword",
+          "origin": "human",
+          "instructionNodeId": "agent:andy:instruction:native-craft-wooden-sword-v1",
+          "sourcePlayer": "<current_sender>",
+          "createdAt": "2026-08-21T14:08:42.000+08:00",
+          "updatedAt": "2026-08-21T14:08:42.000+08:00",
+          "replayCount": 0,
+          "lastScore": null,
+          "chainType": "task-memory",
+          "stepCount": 5,
+          "orderedNodeIds": [
+            "agent:andy:instruction:native-craft-wooden-sword-v1",
+            "agent:andy:unit:aa5d8e092766",
+            "agent:andy:unit:548bb8d937c5",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:383caee3c405"
+          ],
+          "steps": [
+            {
+              "index": 1,
+              "nodeId": "agent:andy:unit:aa5d8e092766",
+              "label": "collect any log x3",
+              "originalLabel": "collect any log x3",
+              "normalizedVisualLabel": "collect logs",
+              "displayQuantity": "x3",
+              "detail": "Collect 3 any log.",
+              "rawCommand": "!collectBlocks(\"any_log\", 3)",
+              "category": "collect",
+              "executableCommands": [
+                "!collectBlocks(\"any_log\", 3)"
+              ],
+              "skills": [
+                {
+                  "command": "collectBlocks",
+                  "args": [
+                    "any_log",
+                    3
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": {
+                "type": "collect",
+                "item": "log",
+                "blockToBreak": "log",
+                "block_to_break": "log",
+                "verifyItem": "log",
+                "verify_item": "log",
+                "inventoryItemToVerify": "log",
+                "targetCount": 3,
+                "target_count": 3,
+                "successMode": "gain",
+                "pureActionCommand": "!collectBlocks(\"log\", 1)",
+                "pure_command": "!collectBlocks(\"log\", 1)",
+                "commandTemplate": "",
+                "command_template": "",
+                "bindingKey": "",
+                "binding_key": "",
+                "outputFamily": "logs",
+                "output_family": "logs",
+                "numericalLabel": "3",
+                "verifierLabel": "inventory logs increased",
+                "successCondition": "inventory logs gained >= 3",
+                "repeatCondition": "inventory progress increased but target is not reached",
+                "repairCondition": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+                "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+                "normalizedVisualLabel": "collect logs",
+                "visualFamilyKey": "collect:logs",
+                "displayQuantity": "x3",
+                "currentCounter": null
+              },
+              "feedback": "Native collect searches, locks one log species, gathers three, and emits plank bindings.",
+              "ok": true
+            },
+            {
+              "index": 2,
+              "nodeId": "agent:andy:unit:548bb8d937c5",
+              "label": "craft planks x2",
+              "originalLabel": "craft planks x2",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 2 planks using the upstream-bound selected_plank_type.",
+              "rawCommand": "!craftRecipe(\"{{selected_plank_type}}\", 2)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"{{selected_plank_type}}\", 2)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "{{selected_plank_type}}",
+                    2
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "Craft two recipe applications of the plank type selected by collection.",
+              "ok": true
+            },
+            {
+              "index": 3,
+              "nodeId": "agent:andy:unit:4b6944cf0bf2",
+              "label": "craft crafting table x1",
+              "originalLabel": "craft crafting table x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 crafting table.",
+              "rawCommand": "!craftRecipe(\"crafting_table\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"crafting_table\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "crafting_table",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "Craft one crafting table through the native inventory UI.",
+              "ok": true
+            },
+            {
+              "index": 4,
+              "nodeId": "agent:andy:unit:e51e58097e37",
+              "label": "craft stick x1",
+              "originalLabel": "craft stick x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 stick.",
+              "rawCommand": "!craftRecipe(\"stick\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"stick\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "stick",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "Craft one stick recipe application through the native inventory UI.",
+              "ok": true
+            },
+            {
+              "index": 5,
+              "nodeId": "agent:andy:unit:383caee3c405",
+              "label": "craft wooden sword x1",
+              "originalLabel": "craft wooden sword x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 wooden sword.",
+              "rawCommand": "!craftRecipe(\"wooden_sword\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"wooden_sword\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "wooden_sword",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "Craft one wooden sword through a native crafting-table interaction.",
+              "ok": true
+            }
+          ],
+          "visibleNodeIds": [
+            "agent:andy:instruction:native-craft-wooden-sword-v1",
+            "agent:andy:unit:aa5d8e092766",
+            "agent:andy:unit:548bb8d937c5",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:383caee3c405",
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:task-flint-and-steel-v1",
+            "agent:andy:instruction:task-stone-shovel-v1",
+            "agent:andy:chain-node:crafting-node-failure-v1",
+            "agent:andy:instruction:task-crafting-table-v1"
+          ],
+          "failureNodeIds": [
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "edgeCount": 16,
+          "hasFailureEdges": true
+        },
         {
           "id": "seed-wooden-sword-v1",
           "instruction": "craft a wooden sword and give it to me",
@@ -30404,7 +30882,7 @@
         }
       ],
       "editMetadata": {
-        "file": "/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-develop/bots/andy/memory_graph_edits.json",
+        "file": "/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-native-andy/bots/andy/memory_graph_edits.json",
         "updatedAt": "2026-07-09T05:41:33.348Z",
         "nodeEditCount": 26,
         "edgeEditCount": 1,

@@ -1,11 +1,15 @@
 import readline from 'node:readline';
 import { BodyClient } from './src/native/body_client.js';
 import { NativeCommandRouter } from './src/native/command_router.js';
+import { NativeInstructionRuntime } from './src/native/instruction_runtime.js';
 import { importEpisode } from './src/native/episode_importer.js';
 import path from 'node:path';
 
 const body = new BodyClient({ peerRole: 'COGNITION' });
 const router = new NativeCommandRouter(body);
+const instructions = new NativeInstructionRuntime(router, {
+    onConcise: (line) => process.stdout.write(`[native-trace] ${line}\n`),
+});
 let reconnectTimer = null;
 let lastTelemetryLogMs = 0;
 
@@ -26,7 +30,8 @@ body.on('state.telemetry', (state) => {
 });
 body.on('local.instruction', async ({ instruction }) => {
     try {
-        await router.execute(instruction);
+        const result = await instructions.execute(instruction, { origin: 'OPERATOR' });
+        process.stdout.write(`${result}\n`);
     } catch (error) {
         console.error(`[native-body] local instruction failed: ${error.message}`);
     }
@@ -88,8 +93,8 @@ function scheduleReconnect() {
 const input = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
 input.on('line', async (line) => {
     try {
-        const result = await router.execute(line);
-        console.log('[native-body]', result);
+        const result = await instructions.execute(line, { origin: 'STDIN' });
+        console.log(result);
     } catch (error) {
         console.error(`[native-body] command failed: ${error.code ?? error.message}`);
     }

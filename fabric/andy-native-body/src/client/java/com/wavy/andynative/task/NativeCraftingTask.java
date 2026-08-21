@@ -155,13 +155,14 @@ public final class NativeCraftingTask {
                 fail(client, planner, replay, bus, "CRAFTING_TABLE_REQUIRED", nowNanos);
                 return;
             }
-            placedTableTarget = client.player.getBlockPos().toImmutable();
             try {
-                replay.load(NativeCommandPrograms.placeHere(
+                NativeCommandPrograms.PlacementProgram placement = NativeCommandPrograms.placeNearPlayer(
                     client,
                     "crafting_table",
                     "native craftRecipe auto-place crafting_table"
-                ));
+                );
+                placedTableTarget = placement.target();
+                replay.load(placement.program());
                 replay.start(bus);
                 setPhase("placing_crafting_table", nowNanos);
             } catch (RuntimeException error) {

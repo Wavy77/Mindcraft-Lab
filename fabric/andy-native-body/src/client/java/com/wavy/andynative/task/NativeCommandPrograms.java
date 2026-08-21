@@ -2,9 +2,13 @@ package com.wavy.andynative.task;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 
 public final class NativeCommandPrograms {
     private NativeCommandPrograms() {
@@ -57,6 +61,59 @@ public final class NativeCommandPrograms {
         return singleAction("place_block", fields, sourceText);
     }
 
+    /** Finds an ordinary, visible placement square near Andy for temporary work blocks. */
+    public static PlacementProgram placeNearPlayer(
+        MinecraftClient client,
+        String itemIdentifier,
+        String sourceText
+    ) {
+        if (client.player == null || client.world == null) {
+            throw new IllegalStateException("BODY_NOT_IN_WORLD");
+        }
+        String item = stripNamespace(itemIdentifier);
+        BlockPos origin = client.player.getBlockPos().toImmutable();
+        for (BlockPos target : placementCandidates(origin, 4)) {
+            // Auto-placement deliberately requires actual air. Replaceable plants such
+            // as short grass can intercept the preflight raycast to the support block.
+            if (!client.world.getBlockState(target).isAir()) continue;
+            if (!client.world.getBlockState(target.up()).getCollisionShape(client.world, target.up()).isEmpty()) continue;
+            BlockPos clicked = target.down();
+            if (client.world.getBlockState(clicked).getCollisionShape(client.world, clicked).isEmpty()) continue;
+            Vec3d aimPoint = Vec3d.ofCenter(clicked).add(0.0, 0.499, 0.0);
+            if (NativeTargeting.findInteractionStance(client, clicked, aimPoint, target).isEmpty()) continue;
+
+            JsonObject fields = new JsonObject();
+            fields.addProperty("item", item);
+            fields.addProperty("result_block", placedBlockForItem(item));
+            fields.add("result_coord", coordinate(target));
+            fields.add("clicked_block", coordinate(clicked));
+            fields.addProperty("clicked_face", Direction.UP.asString());
+            return new PlacementProgram(singleAction("place_block", fields, sourceText), target.toImmutable());
+        }
+        throw new IllegalStateException("NO_REACHABLE_PLACEMENT_TARGET");
+    }
+
+    static List<BlockPos> placementCandidates(BlockPos origin, int radius) {
+        List<BlockPos> result = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                result.add(origin.add(dx, 0, dz).toImmutable());
+            }
+        }
+        result.sort(Comparator
+            .comparingInt((BlockPos pos) -> horizontalSquaredDistance(origin, pos))
+            .thenComparingInt(BlockPos::getX)
+            .thenComparingInt(BlockPos::getZ));
+        return List.copyOf(result);
+    }
+
+    private static int horizontalSquaredDistance(BlockPos origin, BlockPos candidate) {
+        int dx = candidate.getX() - origin.getX();
+        int dz = candidate.getZ() - origin.getZ();
+        return dx * dx + dz * dz;
+    }
+
     private static JsonObject singleAction(String type, JsonObject fields, String sourceText) {
         JsonObject action = new JsonObject();
         action.addProperty("index", 0);
@@ -95,5 +152,8 @@ public final class NativeCommandPrograms {
     private static String stripNamespace(String identifier) {
         int separator = identifier.indexOf(':');
         return separator < 0 ? identifier : identifier.substring(separator + 1);
+    }
+
+    public record PlacementProgram(JsonObject program, BlockPos target) {
     }
 }

@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "native-craft-wooden-sword-v1",
+      "instruction": "craft a wooden sword",
+      "aliases": [
+        "craft wooden sword"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "human",
+      "target_item": "wooden_sword",
+      "replay_steps": [
+        "!collectBlocks(\"any_log\", 3)",
+        "!craftRecipe(\"{{selected_plank_type}}\", 2)",
+        "!craftRecipe(\"crafting_table\", 1)",
+        "!craftRecipe(\"stick\", 1)",
+        "!craftRecipe(\"wooden_sword\", 1)"
+      ],
+      "observed_steps": [
+        {
+          "command": "!collectBlocks(\"any_log\", 3)",
+          "feedback": "Native collect searches, locks one log species, gathers three, and emits plank bindings.",
+          "ok": true
+        },
+        {
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", 2)",
+          "feedback": "Craft two recipe applications of the plank type selected by collection.",
+          "ok": true
+        },
+        {
+          "command": "!craftRecipe(\"crafting_table\", 1)",
+          "feedback": "Craft one crafting table through the native inventory UI.",
+          "ok": true
+        },
+        {
+          "command": "!craftRecipe(\"stick\", 1)",
+          "feedback": "Craft one stick recipe application through the native inventory UI.",
+          "ok": true
+        },
+        {
+          "command": "!craftRecipe(\"wooden_sword\", 1)",
+          "feedback": "Craft one wooden sword through a native crafting-table interaction.",
+          "ok": true
+        }
+      ],
+      "semantic_concepts": [
+        "concept:craft_item",
+        "concept:gather_wood",
+        "concept:get_weapon",
+        "concept:sword",
+        "concept:wood"
+      ],
+      "connections": [
+        "concept:craft_item",
+        "concept:gather_wood",
+        "concept:get_weapon",
+        "concept:sword",
+        "concept:wood",
+        "family:sword",
+        "item:wooden_sword",
+        "material:wood",
+        "motif:craft_recipe",
+        "motif:crafting_table",
+        "motif:gather_from_world",
+        "motif:stick_support"
+      ],
+      "created_at": "2026-08-21T14:08:42.000+08:00",
+      "updated_at": "2026-08-21T14:08:42.000+08:00"
+    }
+  ]
+}

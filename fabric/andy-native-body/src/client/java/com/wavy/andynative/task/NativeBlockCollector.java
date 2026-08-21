@@ -20,12 +20,14 @@ import org.slf4j.LoggerFactory;
 /** Compatibility implementation for legacy !collectBlocks(type, count). */
 public final class NativeBlockCollector {
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/collect_blocks");
-    private static final int SEARCH_RADIUS = 32;
-    private static final int SEARCH_VERTICAL_RADIUS = 16;
+    private static final int SEARCH_RADIUS = 48;
+    private static final int SEARCH_VERTICAL_RADIUS = 24;
     private static final long BREAK_TIMEOUT = Duration.ofSeconds(60).toNanos();
     private static final long PICKUP_TIMEOUT = Duration.ofSeconds(12).toNanos();
 
     private String requestedBlock = "";
+    private String selectedLogType = "";
+    private String selectedPlankType = "";
     private Set<String> acceptedBlocks = Set.of();
     private Set<String> acceptedDrops = Set.of();
     private String state = "idle";
@@ -54,8 +56,10 @@ public final class NativeBlockCollector {
         replay.cancel(bus, planner, "collect_blocks_started");
         bus.release(MotorSource.AUTONOMOUS);
         requestedBlock = normalized;
-        acceptedBlocks = acceptedBlockPaths(normalized);
-        acceptedDrops = acceptedDropPaths(normalized);
+        selectedLogType = "";
+        selectedPlankType = "";
+        acceptedBlocks = isAnyLog(normalized) ? Set.of() : acceptedBlockPaths(normalized);
+        acceptedDrops = isAnyLog(normalized) ? Set.of() : acceptedDropPaths(normalized);
         requested = count;
         collected = 0;
         inventoryBefore = 0;
@@ -88,18 +92,32 @@ public final class NativeBlockCollector {
     }
 
     private void search(MinecraftClient client, MotorProgramReplay replay, MotorIntentBus bus, long nowNanos) {
-        NativeTargeting.InteractionTarget found = NativeTargeting.findNearestBlock(
-            client,
-            acceptedBlocks,
-            SEARCH_RADIUS,
-            SEARCH_VERTICAL_RADIUS
-        ).orElse(null);
+        NativeTargeting.InteractionTarget found = isAnyLog(requestedBlock) && selectedLogType.isBlank()
+            ? NativeTargeting.findNearestLog(client, SEARCH_RADIUS, SEARCH_VERTICAL_RADIUS).orElse(null)
+            : NativeTargeting.findNearestBlock(
+                client,
+                acceptedBlocks,
+                SEARCH_RADIUS,
+                SEARCH_VERTICAL_RADIUS
+            ).orElse(null);
         if (found == null) {
             failWithoutReplay("NO_REACHABLE_BLOCK_IN_SEARCH_RADIUS", nowNanos);
             return;
         }
         target = found.block();
         originalBlock = client.world.getBlockState(target).getBlock();
+        if (isAnyLog(requestedBlock) && selectedLogType.isBlank()) {
+            selectedLogType = Registries.BLOCK.getId(originalBlock).getPath();
+            selectedPlankType = plankTypeForLog(selectedLogType);
+            if (selectedPlankType.isBlank()) {
+                failWithoutReplay("UNSUPPORTED_LOG_TO_PLANK_MAPPING:" + selectedLogType, nowNanos);
+                return;
+            }
+            // Lock the remainder of this request to one species so the collected
+            // ingredients always satisfy the selected plank recipe.
+            acceptedBlocks = Set.of(selectedLogType);
+            acceptedDrops = Set.of(selectedLogType);
+        }
         inventoryBefore = countAcceptedDrops(client);
         inventoryObserved = inventoryBefore;
         replay.load(NativeCommandPrograms.breakBlock(
@@ -239,6 +257,8 @@ public final class NativeBlockCollector {
         result.addProperty("collected", collected);
         result.addProperty("inventory_before", inventoryBefore);
         result.addProperty("inventory_observed", inventoryObserved);
+        if (!selectedLogType.isBlank()) result.addProperty("selected_log_type", selectedLogType);
+        if (!selectedPlankType.isBlank()) result.addProperty("selected_plank_type", selectedPlankType);
         if (target != null) {
             JsonObject coordinate = new JsonObject();
             coordinate.addProperty("x", target.getX());
@@ -274,6 +294,22 @@ public final class NativeBlockCollector {
             }
         }
         return Set.copyOf(result);
+    }
+
+    public static boolean isAnyLog(String requested) {
+        String normalized = stripNamespace(requested);
+        return Set.of("any_log", "any_logs", "log", "logs").contains(normalized);
+    }
+
+    public static String plankTypeForLog(String logIdentifier) {
+        String normalized = stripNamespace(logIdentifier).replaceFirst("^stripped_", "");
+        if ("bamboo_block".equals(normalized)) return "bamboo_planks";
+        for (String suffix : new String[] { "_log", "_wood", "_stem", "_hyphae" }) {
+            if (normalized.endsWith(suffix)) {
+                return normalized.substring(0, normalized.length() - suffix.length()) + "_planks";
+            }
+        }
+        return "";
     }
 
     public static Set<String> acceptedDropPaths(String requested) {
