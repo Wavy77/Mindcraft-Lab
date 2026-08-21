@@ -8,7 +8,10 @@ import path from 'node:path';
 const body = new BodyClient({ peerRole: 'COGNITION' });
 const router = new NativeCommandRouter(body);
 const instructions = new NativeInstructionRuntime(router, {
-    onConcise: (line) => process.stdout.write(`[native-trace] ${line}\n`),
+    onConcise: (line) => {
+        process.stdout.write(`[native-trace] ${line}\n`);
+        body.notify('local.trace', { line });
+    },
 });
 let reconnectTimer = null;
 let lastTelemetryLogMs = 0;

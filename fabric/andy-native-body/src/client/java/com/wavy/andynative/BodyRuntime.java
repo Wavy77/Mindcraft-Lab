@@ -256,6 +256,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 }
                 case "task.status" -> server.broadcast("task.status", combinedTaskStatus());
                 case "local.instruction" -> server.broadcast("local.instruction", payload);
+                case "local.trace" -> server.broadcast("local.trace", payload);
                 default -> {
                     command.peer().sendError(command.envelope().sequence(), "UNKNOWN_COMMAND");
                     return;

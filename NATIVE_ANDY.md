@@ -73,7 +73,7 @@ It accepts stdin and `/andy` forwarded instructions. Current compatibility comma
 
 The native startup modules contain no import of Mineflayer, `initBot`, or the legacy Mindcraft bot constructor. There is no native-to-Mineflayer fallback.
 
-Every command received from stdin or `/andy` writes a paired trace under `bots/andy/logs/` and `bots/andy/debug logs/`. The concise trace retains command-node starts, signals, and failure bundles; the debug trace retains every command, BODY status event, output, and terminal state. Native `!runChain` executes each command-bearing node in order with fail-stop behavior and returns both trace paths.
+Every command received from stdin or `/andy` writes a paired trace under `bots/andy/logs/` and `bots/andy/debug logs/`. The concise trace retains command-node starts, signals, and failure bundles and is mirrored to the operator's Minecraft chat; the debug trace retains every command, BODY status event, output, and terminal state. Native `!runChain` executes each command-bearing node in order with fail-stop behavior and returns both trace paths.
 
 The native chain overlay lives in `bots/andy/native_chains.json` and is merged into the memory visualizer without changing `task_memories.json`. Its first compatibility chain is `!runChain("craft a wooden sword")`: collect one compatible log species, craft matching planks, craft a table, craft sticks, and craft the sword. Native collection performs its own world search, so the old standalone `!searchForBlock` node is intentionally absent; the old `!givePlayer` node is also absent until native player-to-player handoff exists.
 

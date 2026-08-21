@@ -7,8 +7,10 @@ import com.wavy.andynative.hud.MotorHudState;
 import com.wavy.andynative.hud.MotorHudStateProvider;
 import com.wavy.andynative.hud.OperatorBodyTelemetry;
 import com.wavy.andynative.ipc.LocalIpcClient;
+import com.wavy.andynative.protocol.ProtocolEnvelope;
 import java.io.Closeable;
 import java.io.IOException;
+import java.util.concurrent.ArrayBlockingQueue;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
@@ -23,6 +25,7 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
     private final LocalIpcClient client;
     private final AndyConfig config;
     private final OperatorBodyTelemetry bodyTelemetry = new OperatorBodyTelemetry();
+    private final ArrayBlockingQueue<String> traceFeedback = new ArrayBlockingQueue<>(256);
     private volatile boolean motorHudVisible;
     private boolean teleopActive;
     private boolean recording;
@@ -35,7 +38,7 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
     public OperatorController(AndyConfig config) throws IOException {
         this.config = config;
         this.client = new LocalIpcClient(config.socketPath(), config.readOrCreateSharedSecret(), "TELEOP");
-        this.client.setMessageListener(bodyTelemetry::accept);
+        this.client.setMessageListener(this::acceptMessage);
         this.motorHudVisible = config.showMotorHud();
     }
 
@@ -48,6 +51,7 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
                 leaveTeleop(minecraft, "andy_native_body.teleop.unavailable");
             }
         }
+        drainTraceFeedback(minecraft);
 
         if (!teleopActive) {
             return;
@@ -140,6 +144,27 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         JsonObject payload = new JsonObject();
         payload.addProperty("instruction", instruction);
         return client.send("local.instruction", payload);
+    }
+
+    private void acceptMessage(ProtocolEnvelope envelope) {
+        bodyTelemetry.accept(envelope);
+        if (!"local.trace".equals(envelope.type())) return;
+        JsonObject payload = envelope.payload();
+        if (!payload.has("line") || payload.get("line").isJsonNull()) return;
+        String line = payload.get("line").getAsString();
+        if (line.isBlank()) return;
+        if (!traceFeedback.offer(line)) {
+            traceFeedback.poll();
+            traceFeedback.offer(line);
+        }
+    }
+
+    private void drainTraceFeedback(MinecraftClient minecraft) {
+        if (minecraft.player == null) return;
+        String line;
+        while ((line = traceFeedback.poll()) != null) {
+            minecraft.player.sendMessage(Text.literal("[Andy] " + line), false);
+        }
     }
 
     private MotorSnapshot capture(MinecraftClient minecraft) {
