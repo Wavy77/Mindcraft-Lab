@@ -31,8 +31,16 @@ public final class NativeGuiInput {
     }
 
     public static boolean clickSlot(HandledScreen<?> screen, Slot slot, boolean shift) {
+        return clickSlot(screen, slot, 0, shift);
+    }
+
+    public static boolean rightClickSlot(HandledScreen<?> screen, Slot slot) {
+        return clickSlot(screen, slot, 1, false);
+    }
+
+    private static boolean clickSlot(HandledScreen<?> screen, Slot slot, int button, boolean shift) {
         HandledScreenAccessor accessor = (HandledScreenAccessor) screen;
-        MouseInput mouse = new MouseInput(0, shift ? InputUtil.GLFW_MOD_SHIFT : 0);
+        MouseInput mouse = new MouseInput(button, shift ? InputUtil.GLFW_MOD_SHIFT : 0);
         Click click = new Click(
             accessor.andyNativeBody$getX() + slot.x + 8.0,
             accessor.andyNativeBody$getY() + slot.y + 8.0,

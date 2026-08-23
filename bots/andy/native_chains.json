@@ -67,6 +67,70 @@
       ],
       "created_at": "2026-08-21T14:08:42.000+08:00",
       "updated_at": "2026-08-21T14:08:42.000+08:00"
+    },
+    {
+      "id": "native-obtain-water-bucket-v1",
+      "instruction": "obtain a water bucket",
+      "aliases": [
+        "craft a water bucket",
+        "craft water bucket",
+        "obtain water bucket"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "codex",
+      "target_item": "water_bucket",
+      "replay_steps": [
+        "!collectBlocks(\"any_log\", 4)",
+        "!craftRecipe(\"{{selected_plank_type}}\", 4)",
+        "!craftRecipe(\"crafting_table\", 1)",
+        "!craftRecipe(\"stick\", 1)",
+        "!craftRecipe(\"wooden_pickaxe\", 1)",
+        "!collectBlocks(\"stone\", 3)",
+        "!craftRecipe(\"stone_pickaxe\", 1)",
+        "!collectBlocks(\"stone\", 8)",
+        "!craftRecipe(\"furnace\", 1)",
+        "!collectBlocks(\"iron_ore\", 3)",
+        "!smeltItem(\"raw_iron\", 3)",
+        "!craftRecipe(\"bucket\", 1)",
+        "!useOn(\"bucket\", \"water\")"
+      ],
+      "observed_steps": [
+        {
+          "command": "!collectBlocks(\"any_log\", 4)",
+          "feedback": "Native collection performs its own local Fabric-world search and binds the collected log species.",
+          "ok": true
+        },
+        {
+          "command": "!smeltItem(\"raw_iron\", 3)",
+          "feedback": "Find or place a furnace, right-click it, use native GUI clicks for input and fuel, and require an iron-ingot inventory delta.",
+          "ok": true
+        },
+        {
+          "command": "!useOn(\"bucket\", \"water\")",
+          "feedback": "Search for reachable source water, select an empty bucket, aim, right-click, and require a water-bucket inventory delta.",
+          "ok": true
+        }
+      ],
+      "semantic_concepts": [
+        "concept:craft_item",
+        "concept:gather_wood",
+        "concept:smelt_item",
+        "concept:water"
+      ],
+      "connections": [
+        "concept:craft_item",
+        "concept:gather_wood",
+        "concept:smelt_item",
+        "concept:water",
+        "item:water_bucket",
+        "motif:craft_recipe",
+        "motif:crafting_table",
+        "motif:gather_from_world",
+        "motif:smelting",
+        "motif:use_on"
+      ],
+      "created_at": "2026-08-23T11:02:58.000+08:00",
+      "updated_at": "2026-08-23T11:02:58.000+08:00"
     }
   ]
 }

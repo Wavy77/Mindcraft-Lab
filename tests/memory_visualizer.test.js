@@ -72,6 +72,14 @@ test('commandToMemoryUnit produces readable labels for saved commands', () => {
 
     const portalReplay = commandToMemoryUnit('!replayLog("tempreplay.txt")');
     assert.equal(portalReplay.label, 'replay portal log');
+
+    const smelt = commandToMemoryUnit('!smeltItem("raw_iron", 3)');
+    assert.equal(smelt.category, 'craft');
+    assert.equal(smelt.label, 'smelt raw iron x3');
+
+    const fillBucket = commandToMemoryUnit('!useOn("bucket", "water")');
+    assert.equal(fillBucket.category, 'interact');
+    assert.equal(fillBucket.label, 'use bucket on water');
 });
 
 test('buildStaticMemoryGraph turns replay memories into executable chains without semantic clutter', (t) => {

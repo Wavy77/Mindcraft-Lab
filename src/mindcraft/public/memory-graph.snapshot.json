@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-08-21T06:23:58.897Z",
+  "generatedAt": "2026-08-23T03:16:43.605Z",
   "botsDir": "/Users/wavy/Documents/Internshit/Mindcraft/mindcraft-native-andy/bots",
   "totals": {
     "agents": 1,
-    "chains": 16,
-    "memoryUnits": 145
+    "chains": 17,
+    "memoryUnits": 152
   },
   "agents": [
     {
@@ -12,9 +12,9 @@
       "summary": "",
       "turnCount": 0,
       "lastSender": null,
-      "chainCount": 16,
-      "memoryUnitCount": 145,
-      "instructionCount": 24,
+      "chainCount": 17,
+      "memoryUnitCount": 152,
+      "instructionCount": 25,
       "semanticConceptCount": 0,
       "maxDepth": 34,
       "nodes": [
@@ -164,7 +164,7 @@
             "agent:andy:unit:383caee3c405"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -475,14 +475,16 @@
           "lastResolvedCommand": null,
           "bindingKey": null,
           "category": "craft",
-          "activationCount": 4,
+          "activationCount": 5,
           "chainIds": [
             "native-craft-wooden-sword-v1",
+            "native-obtain-water-bucket-v1",
             "seed-wooden-sword-v1",
             "task-1775236557331",
             "task-iron-sword-v1"
           ],
           "depths": [
+            3,
             3,
             4,
             4,
@@ -544,12 +546,14 @@
           "semanticConnections": [],
           "incomingEdges": [
             "agent:andy:unit:548bb8d937c5",
+            "agent:andy:unit:ddd3aa482e34",
             "agent:andy:unit:4dcbba1314e9",
             "agent:andy:unit:bd7c7474e149"
           ],
           "outgoingEdges": [
             "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
             "agent:andy:unit:e51e58097e37",
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
             "agent:andy:chain-node:task-1775236557331:failure",
             "agent:andy:unit:5f84250255ff",
@@ -577,17 +581,18 @@
           "pinFinder": null,
           "semanticText": null,
           "origins": [
-            "human"
+            "human",
+            "codex"
           ],
-          "origin": "human",
+          "origin": "human|codex",
           "expandsTo": [],
           "visualPosition": {
             "x": 1073.6002428745667,
             "y": 498.9722224483323
           },
           "editorEdited": true,
-          "depth": 3.75,
-          "sharedAcrossChains": 4
+          "depth": 3.6,
+          "sharedAcrossChains": 5
         },
         {
           "id": "agent:andy:unit:e51e58097e37",
@@ -601,12 +606,14 @@
           "lastResolvedCommand": null,
           "bindingKey": null,
           "category": "craft",
-          "activationCount": 2,
+          "activationCount": 3,
           "chainIds": [
             "native-craft-wooden-sword-v1",
+            "native-obtain-water-bucket-v1",
             "seed-wooden-sword-v1"
           ],
           "depths": [
+            4,
             4,
             5
           ],
@@ -670,6 +677,8 @@
           "outgoingEdges": [
             "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
             "agent:andy:unit:383caee3c405",
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:1a710462ac3d",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure"
           ],
           "macroRole": null,
@@ -694,12 +703,13 @@
           "pinFinder": null,
           "semanticText": null,
           "origins": [
-            "human"
+            "human",
+            "codex"
           ],
-          "origin": "human",
+          "origin": "human|codex",
           "expandsTo": [],
-          "depth": 4.5,
-          "sharedAcrossChains": 2
+          "depth": 4.333333333333333,
+          "sharedAcrossChains": 3
         },
         {
           "id": "agent:andy:unit:383caee3c405",
@@ -813,6 +823,1564 @@
           "expandsTo": [],
           "depth": 5.5,
           "sharedAcrossChains": 2
+        },
+        {
+          "id": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "type": "instruction",
+          "label": "obtain a water bucket",
+          "originalLabel": "obtain a water bucket",
+          "name": "obtain a water bucket",
+          "detail": "obtain a water bucket",
+          "instructionName": "obtain a water bucket",
+          "goalName": "obtain a water bucket",
+          "canonicalInstructionStarter": true,
+          "originalInstructionNode": true,
+          "visualRole": "instruction",
+          "visualShape": "square",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            0
+          ],
+          "executable": false,
+          "executableCommands": [],
+          "skills": [],
+          "expandsTo": [
+            "agent:andy:unit:04bc4a8d6a46"
+          ],
+          "requiredItems": [],
+          "successCondition": "All ordered executable child nodes complete successfully.",
+          "failureRepairStrategy": "Expand into ordered child nodes; stop and report the first child failure.",
+          "sourceActionIndices": [],
+          "failureCondition": "Any child node fails or no executable path exists.",
+          "blueEdgeTarget": "agent:andy:unit:04bc4a8d6a46",
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "visualFamilyKey": "instruction:native-obtain-water-bucket-v1",
+          "hardFields": [
+            "expandsTo"
+          ],
+          "softFields": [
+            "instructionName"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
+            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
+            "agent:andy:chain-node:task-1775236557331:failure",
+            "agent:andy:chain-node:task-iron-sword-v1:failure",
+            "agent:andy:chain-node:task-water-bucket-v1:failure",
+            "agent:andy:chain-node:task-flint-and-steel-v1:failure",
+            "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure",
+            "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure",
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
+            "agent:andy:chain-node:task-stone-shovel-v1:failure",
+            "agent:andy:chain-node:task-crafting-table-v1:failure",
+            "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure",
+            "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure",
+            "agent:andy:chain-node:task-find-lava-v1:failure",
+            "agent:andy:chain-node:goal-portal-template-replay-v1:failure"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:04bc4a8d6a46"
+          ],
+          "macro": null,
+          "macroRole": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "depth": 0,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "category": "failure",
+          "label": "failure",
+          "originalLabel": "failure",
+          "name": "failure",
+          "detail": "Active deterministic v1 failure node. Decodes structured failure context, routes known repairs, then returns an S-signal directly to the failed source node.",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            14
+          ],
+          "executable": true,
+          "executableCommands": [],
+          "skills": [
+            {
+              "command": "failure.output_failed",
+              "args": []
+            }
+          ],
+          "successCondition": "Known failure reason is repaired and source node S-signal resumes.",
+          "failureCondition": "Unknown reason or repair circuit fails; output failed.",
+          "decoderRules": [
+            "missing_or_unusable_crafting_table",
+            "missing_craft_requirements",
+            "missing_water_bucket",
+            "pathfinding_or_runtime_failure"
+          ],
+          "repairRoutes": [
+            "runChain(\"craft crafting table\")",
+            "craft/acquire parsed missing requirements",
+            "runChain(\"craft a water bucket\")"
+          ],
+          "recentFailureContexts": [],
+          "lastDecodedReason": null,
+          "hardFields": [
+            "successCondition"
+          ],
+          "softFields": [
+            "decoderRules",
+            "repairRoutes",
+            "recentFailureContexts"
+          ],
+          "semanticConnections": [],
+          "requiredItems": [],
+          "sourceActionIndices": [],
+          "incomingEdges": [
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
+            "agent:andy:unit:04bc4a8d6a46",
+            "agent:andy:unit:ddd3aa482e34",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:1a710462ac3d",
+            "agent:andy:unit:42decf3ba8a1",
+            "agent:andy:unit:5fe10ea9e30e",
+            "agent:andy:unit:e0621a26ae98",
+            "agent:andy:unit:f257366aeba6",
+            "agent:andy:unit:5e71ac8b9d2c",
+            "agent:andy:unit:f23357081ce8",
+            "agent:andy:unit:b67634719906",
+            "agent:andy:unit:8cf0285f169b"
+          ],
+          "outgoingEdges": [
+            "agent:andy:instruction:task-flint-and-steel-v1",
+            "agent:andy:instruction:task-stone-shovel-v1"
+          ],
+          "macro": null,
+          "macroRole": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "blueEdgeTarget": null,
+          "redEdgeTarget": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 14,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:04bc4a8d6a46",
+          "type": "memory-unit",
+          "label": "collect any log x4",
+          "originalLabel": "collect any log x4",
+          "name": "collect any log x4",
+          "detail": "Collect 4 any log.",
+          "rawCommand": "!collectBlocks(\"any_log\", 4)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "collect",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            1
+          ],
+          "feedback": "Native collection performs its own local Fabric-world search and binds the collected log species.",
+          "executable": true,
+          "executableCommands": [
+            "!collectBlocks(\"any_log\", 4)"
+          ],
+          "skills": [
+            {
+              "command": "collectBlocks",
+              "args": [
+                "any_log",
+                4
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory logs gained >= 4",
+          "repeatCondition": "inventory progress increased but target is not reached",
+          "repairCondition": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "failureRepairStrategy": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+          "macro": {
+            "type": "collect",
+            "item": "log",
+            "blockToBreak": "log",
+            "block_to_break": "log",
+            "verifyItem": "log",
+            "verify_item": "log",
+            "inventoryItemToVerify": "log",
+            "targetCount": 4,
+            "target_count": 4,
+            "successMode": "gain",
+            "pureActionCommand": "!collectBlocks(\"log\", 1)",
+            "pure_command": "!collectBlocks(\"log\", 1)",
+            "commandTemplate": "",
+            "command_template": "",
+            "bindingKey": "",
+            "binding_key": "",
+            "outputFamily": "logs",
+            "output_family": "logs",
+            "numericalLabel": "4",
+            "verifierLabel": "inventory logs increased",
+            "successCondition": "inventory logs gained >= 4",
+            "repeatCondition": "inventory progress increased but target is not reached",
+            "repairCondition": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+            "normalizedVisualLabel": "collect logs",
+            "visualFamilyKey": "collect:logs",
+            "displayQuantity": "x4",
+            "currentCounter": null
+          },
+          "itemName": "log",
+          "blockToBreak": "log",
+          "verifyItem": "log",
+          "outputFamily": "logs",
+          "targetCount": 4,
+          "currentCounter": null,
+          "pureActionCommand": "!collectBlocks(\"log\", 1)",
+          "sourceActionIndices": [
+            1
+          ],
+          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": "collect logs",
+          "visualFamilyKey": "collect:logs",
+          "displayQuantity": "x4",
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:instruction:native-obtain-water-bucket-v1"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:ddd3aa482e34"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 1,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:ddd3aa482e34",
+          "type": "memory-unit",
+          "label": "craft planks x4",
+          "originalLabel": "craft planks x4",
+          "name": "craft planks x4",
+          "detail": "Craft 4 planks using the upstream-bound selected_plank_type.",
+          "rawCommand": "!craftRecipe(\"{{selected_plank_type}}\", 4)",
+          "commandTemplate": "!craftRecipe(\"{{selected_plank_type}}\", 4)",
+          "lastResolvedCommand": null,
+          "bindingKey": "selected_plank_type",
+          "category": "craft",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            2
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"{{selected_plank_type}}\", 4)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "{{selected_plank_type}}",
+                4
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory planks increased by 4 or contains at least 4",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": "planks",
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            2
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:ddd3aa482e34",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:04bc4a8d6a46"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:4b6944cf0bf2"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 2,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:1a710462ac3d",
+          "type": "memory-unit",
+          "label": "craft wooden pickaxe x1",
+          "originalLabel": "craft wooden pickaxe x1",
+          "name": "craft wooden pickaxe x1",
+          "detail": "Craft 1 wooden pickaxe.",
+          "rawCommand": "!craftRecipe(\"wooden_pickaxe\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 3,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-1775236557331",
+            "task-iron-sword-v1"
+          ],
+          "depths": [
+            5,
+            6,
+            6
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"wooden_pickaxe\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "wooden_pickaxe",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory wooden_pickaxe increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            5,
+            6
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:1a710462ac3d",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:5f84250255ff"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:42decf3ba8a1",
+            "agent:andy:chain-node:task-1775236557331:failure",
+            "agent:andy:unit:db8d2165dc07",
+            "agent:andy:chain-node:task-iron-sword-v1:failure",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex",
+            "human"
+          ],
+          "origin": "codex|human",
+          "expandsTo": [],
+          "depth": 5.666666666666667,
+          "sharedAcrossChains": 3
+        },
+        {
+          "id": "agent:andy:unit:42decf3ba8a1",
+          "type": "memory-unit",
+          "label": "collect stone x3",
+          "originalLabel": "collect stone x3",
+          "name": "collect stone x3",
+          "detail": "Collect 3 stone.",
+          "rawCommand": "!collectBlocks(\"stone\", 3)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "collect",
+          "activationCount": 3,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-1775236557331",
+            "task-iron-sword-v1"
+          ],
+          "depths": [
+            6,
+            8,
+            8
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!collectBlocks(\"stone\", 3)"
+          ],
+          "skills": [
+            {
+              "command": "collectBlocks",
+              "args": [
+                "stone",
+                3
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory cobblestone gained >= 3",
+          "repeatCondition": "inventory progress increased but target is not reached",
+          "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "failureRepairStrategy": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+          "macro": {
+            "type": "collect",
+            "item": "stone",
+            "blockToBreak": "stone",
+            "block_to_break": "stone",
+            "verifyItem": "cobblestone",
+            "verify_item": "cobblestone",
+            "inventoryItemToVerify": "cobblestone",
+            "targetCount": 3,
+            "target_count": 3,
+            "successMode": "gain",
+            "pureActionCommand": "!collectBlocks(\"stone\", 1)",
+            "pure_command": "!collectBlocks(\"stone\", 1)",
+            "commandTemplate": "",
+            "command_template": "",
+            "bindingKey": "",
+            "binding_key": "",
+            "outputFamily": "",
+            "output_family": "",
+            "numericalLabel": "3",
+            "verifierLabel": "inventory cobblestone increased",
+            "successCondition": "inventory cobblestone gained >= 3",
+            "repeatCondition": "inventory progress increased but target is not reached",
+            "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+            "normalizedVisualLabel": "collect stone",
+            "visualFamilyKey": "collect:stone",
+            "displayQuantity": "x3",
+            "currentCounter": null
+          },
+          "itemName": "cobblestone",
+          "blockToBreak": "stone",
+          "verifyItem": "cobblestone",
+          "outputFamily": null,
+          "targetCount": 3,
+          "currentCounter": null,
+          "pureActionCommand": "!collectBlocks(\"stone\", 1)",
+          "sourceActionIndices": [
+            6,
+            8
+          ],
+          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": "collect stone",
+          "visualFamilyKey": "collect:stone",
+          "displayQuantity": "x3",
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:1a710462ac3d",
+            "agent:andy:unit:db8d2165dc07"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:5fe10ea9e30e",
+            "agent:andy:chain-node:task-1775236557331:failure",
+            "agent:andy:unit:12c311b2c6ae",
+            "agent:andy:chain-node:task-iron-sword-v1:failure"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex",
+            "human"
+          ],
+          "origin": "codex|human",
+          "expandsTo": [],
+          "depth": 7.333333333333333,
+          "sharedAcrossChains": 3
+        },
+        {
+          "id": "agent:andy:unit:5fe10ea9e30e",
+          "type": "memory-unit",
+          "label": "craft stone pickaxe x1",
+          "originalLabel": "craft stone pickaxe x1",
+          "name": "craft stone pickaxe x1",
+          "detail": "Craft 1 stone pickaxe.",
+          "rawCommand": "!craftRecipe(\"stone_pickaxe\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 2,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-iron-sword-v1"
+          ],
+          "depths": [
+            7,
+            9
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"stone_pickaxe\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "stone_pickaxe",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory stone_pickaxe increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            7,
+            9
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:5fe10ea9e30e",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:42decf3ba8a1"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:e0621a26ae98",
+            "agent:andy:chain-node:task-iron-sword-v1:failure",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex",
+            "human"
+          ],
+          "origin": "codex|human",
+          "expandsTo": [],
+          "depth": 8,
+          "sharedAcrossChains": 2
+        },
+        {
+          "id": "agent:andy:unit:e0621a26ae98",
+          "type": "memory-unit",
+          "label": "collect stone x8",
+          "originalLabel": "collect stone x8",
+          "name": "collect stone x8",
+          "detail": "Collect 8 stone.",
+          "rawCommand": "!collectBlocks(\"stone\", 8)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "collect",
+          "activationCount": 2,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-iron-sword-v1"
+          ],
+          "depths": [
+            8,
+            10
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!collectBlocks(\"stone\", 8)"
+          ],
+          "skills": [
+            {
+              "command": "collectBlocks",
+              "args": [
+                "stone",
+                8
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory cobblestone gained >= 8",
+          "repeatCondition": "inventory progress increased but target is not reached",
+          "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "failureRepairStrategy": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+          "macro": {
+            "type": "collect",
+            "item": "stone",
+            "blockToBreak": "stone",
+            "block_to_break": "stone",
+            "verifyItem": "cobblestone",
+            "verify_item": "cobblestone",
+            "inventoryItemToVerify": "cobblestone",
+            "targetCount": 8,
+            "target_count": 8,
+            "successMode": "gain",
+            "pureActionCommand": "!collectBlocks(\"stone\", 1)",
+            "pure_command": "!collectBlocks(\"stone\", 1)",
+            "commandTemplate": "",
+            "command_template": "",
+            "bindingKey": "",
+            "binding_key": "",
+            "outputFamily": "",
+            "output_family": "",
+            "numericalLabel": "8",
+            "verifierLabel": "inventory cobblestone increased",
+            "successCondition": "inventory cobblestone gained >= 8",
+            "repeatCondition": "inventory progress increased but target is not reached",
+            "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+            "normalizedVisualLabel": "collect stone",
+            "visualFamilyKey": "collect:stone",
+            "displayQuantity": "x8",
+            "currentCounter": null
+          },
+          "itemName": "cobblestone",
+          "blockToBreak": "stone",
+          "verifyItem": "cobblestone",
+          "outputFamily": null,
+          "targetCount": 8,
+          "currentCounter": null,
+          "pureActionCommand": "!collectBlocks(\"stone\", 1)",
+          "sourceActionIndices": [
+            8,
+            10
+          ],
+          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": "collect stone",
+          "visualFamilyKey": "collect:stone",
+          "displayQuantity": "x8",
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:5fe10ea9e30e"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:f257366aeba6",
+            "agent:andy:chain-node:task-iron-sword-v1:failure"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex",
+            "human"
+          ],
+          "origin": "codex|human",
+          "expandsTo": [],
+          "depth": 9,
+          "sharedAcrossChains": 2
+        },
+        {
+          "id": "agent:andy:unit:f257366aeba6",
+          "type": "memory-unit",
+          "label": "craft furnace x1",
+          "originalLabel": "craft furnace x1",
+          "name": "craft furnace x1",
+          "detail": "Craft 1 furnace.",
+          "rawCommand": "!craftRecipe(\"furnace\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 2,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-iron-sword-v1"
+          ],
+          "depths": [
+            9,
+            11
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"furnace\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "furnace",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory furnace increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            9,
+            11
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:f257366aeba6",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:e0621a26ae98"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:5e71ac8b9d2c",
+            "agent:andy:chain-node:task-iron-sword-v1:failure",
+            "agent:andy:unit:ab0398d2ac46",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex",
+            "human"
+          ],
+          "origin": "codex|human",
+          "expandsTo": [],
+          "depth": 10,
+          "sharedAcrossChains": 2
+        },
+        {
+          "id": "agent:andy:unit:5e71ac8b9d2c",
+          "type": "memory-unit",
+          "label": "collect iron ore x3",
+          "originalLabel": "collect iron ore x3",
+          "name": "collect iron ore x3",
+          "detail": "Collect 3 iron ore.",
+          "rawCommand": "!collectBlocks(\"iron_ore\", 3)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "collect",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            10
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!collectBlocks(\"iron_ore\", 3)"
+          ],
+          "skills": [
+            {
+              "command": "collectBlocks",
+              "args": [
+                "iron_ore",
+                3
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory raw_iron gained >= 3",
+          "repeatCondition": "inventory progress increased but target is not reached",
+          "repairCondition": "searchForBlock(\"iron_ore\") again, reposition, then retry collect x1",
+          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "failureRepairStrategy": "searchForBlock(\"iron_ore\") again, reposition, then retry collect x1",
+          "macro": {
+            "type": "collect",
+            "item": "iron_ore",
+            "blockToBreak": "iron_ore",
+            "block_to_break": "iron_ore",
+            "verifyItem": "raw_iron",
+            "verify_item": "raw_iron",
+            "inventoryItemToVerify": "raw_iron",
+            "targetCount": 3,
+            "target_count": 3,
+            "successMode": "gain",
+            "pureActionCommand": "!collectBlocks(\"iron_ore\", 1)",
+            "pure_command": "!collectBlocks(\"iron_ore\", 1)",
+            "commandTemplate": "",
+            "command_template": "",
+            "bindingKey": "",
+            "binding_key": "",
+            "outputFamily": "",
+            "output_family": "",
+            "numericalLabel": "3",
+            "verifierLabel": "inventory raw_iron increased",
+            "successCondition": "inventory raw_iron gained >= 3",
+            "repeatCondition": "inventory progress increased but target is not reached",
+            "repairCondition": "searchForBlock(\"iron_ore\") again, reposition, then retry collect x1",
+            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+            "normalizedVisualLabel": "collect iron ore",
+            "visualFamilyKey": "collect:iron_ore",
+            "displayQuantity": "x3",
+            "currentCounter": null
+          },
+          "itemName": "raw_iron",
+          "blockToBreak": "iron_ore",
+          "verifyItem": "raw_iron",
+          "outputFamily": null,
+          "targetCount": 3,
+          "currentCounter": null,
+          "pureActionCommand": "!collectBlocks(\"iron_ore\", 1)",
+          "sourceActionIndices": [
+            10
+          ],
+          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": "collect iron ore",
+          "visualFamilyKey": "collect:iron_ore",
+          "displayQuantity": "x3",
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:f257366aeba6"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:f23357081ce8"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 10,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:f23357081ce8",
+          "type": "memory-unit",
+          "label": "smelt raw iron x3",
+          "originalLabel": "smelt raw iron x3",
+          "name": "smelt raw iron x3",
+          "detail": "Smelt 3 raw iron through a native furnace interaction.",
+          "rawCommand": "!smeltItem(\"raw_iron\", 3)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            11
+          ],
+          "feedback": "Find or place a furnace, right-click it, use native GUI clicks for input and fuel, and require an iron-ingot inventory delta.",
+          "executable": true,
+          "executableCommands": [
+            "!smeltItem(\"raw_iron\", 3)"
+          ],
+          "skills": [
+            {
+              "command": "smeltItem",
+              "args": [
+                "raw_iron",
+                3
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [
+            "raw_iron"
+          ],
+          "successCondition": "Command feedback must complete without failure markers.",
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "failureRepairStrategy": "Stop the chain and report the failed node, command, reason, and remaining nodes.",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            11
+          ],
+          "failureCondition": "Fire red dotted edge if command feedback fails.",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:f23357081ce8",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:5e71ac8b9d2c"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:b67634719906"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 11,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:b67634719906",
+          "type": "memory-unit",
+          "label": "craft bucket x1",
+          "originalLabel": "craft bucket x1",
+          "name": "craft bucket x1",
+          "detail": "Craft 1 bucket.",
+          "rawCommand": "!craftRecipe(\"bucket\", 1)",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "craft",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            12
+          ],
+          "feedback": "",
+          "executable": true,
+          "executableCommands": [
+            "!craftRecipe(\"bucket\", 1)"
+          ],
+          "skills": [
+            {
+              "command": "craftRecipe",
+              "args": [
+                "bucket",
+                1
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [],
+          "successCondition": "inventory bucket increased by 1 or contains at least 1",
+          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
+          "repairCondition": "repair missing craft ingredients when a subgoal is available",
+          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            12
+          ],
+          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "craft:b67634719906",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills",
+            "successCondition"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections",
+            "repeatCondition",
+            "repairCondition",
+            "failCondition"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:f23357081ce8"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:unit:8cf0285f169b",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 12,
+          "sharedAcrossChains": 1
+        },
+        {
+          "id": "agent:andy:unit:8cf0285f169b",
+          "type": "memory-unit",
+          "label": "use bucket on water",
+          "originalLabel": "use bucket on water",
+          "name": "use bucket on water",
+          "detail": "Use bucket on water through native aim and right-click input.",
+          "rawCommand": "!useOn(\"bucket\", \"water\")",
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "category": "interact",
+          "activationCount": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "depths": [
+            13
+          ],
+          "feedback": "Search for reachable source water, select an empty bucket, aim, right-click, and require a water-bucket inventory delta.",
+          "executable": true,
+          "executableCommands": [
+            "!useOn(\"bucket\", \"water\")"
+          ],
+          "skills": [
+            {
+              "command": "useOn",
+              "args": [
+                "bucket",
+                "water"
+              ],
+              "source": "BOT_COMMANDS.md"
+            }
+          ],
+          "requiredItems": [
+            "bucket"
+          ],
+          "successCondition": "Command feedback must complete without failure markers.",
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "failureRepairStrategy": "Stop the chain and report the failed node, command, reason, and remaining nodes.",
+          "macro": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "sourceActionIndices": [
+            13
+          ],
+          "failureCondition": "Fire red dotted edge if command feedback fails.",
+          "blueEdgeTarget": null,
+          "redEdgeTarget": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "normalizedVisualLabel": null,
+          "visualFamilyKey": "interact:8cf0285f169b",
+          "displayQuantity": null,
+          "hardFields": [
+            "rawCommand",
+            "executableCommands",
+            "skills"
+          ],
+          "softFields": [
+            "label",
+            "detail",
+            "semanticConnections"
+          ],
+          "semanticConnections": [],
+          "incomingEdges": [
+            "agent:andy:unit:b67634719906"
+          ],
+          "outgoingEdges": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure"
+          ],
+          "macroRole": null,
+          "storedOutputs": [],
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
+            "codex"
+          ],
+          "origin": "codex",
+          "expandsTo": [],
+          "depth": 13,
+          "sharedAcrossChains": 1
         },
         {
           "id": "agent:andy:instruction:seed-wooden-sword-v1",
@@ -962,7 +2530,7 @@
             "agent:andy:unit:ca29767dacde"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -1508,7 +3076,7 @@
             "agent:andy:unit:805ae9d3b190"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -2046,118 +3614,6 @@
           "sharedAcrossChains": 2
         },
         {
-          "id": "agent:andy:unit:1a710462ac3d",
-          "type": "memory-unit",
-          "label": "craft wooden pickaxe x1",
-          "originalLabel": "craft wooden pickaxe x1",
-          "name": "craft wooden pickaxe x1",
-          "detail": "Craft 1 wooden pickaxe.",
-          "rawCommand": "!craftRecipe(\"wooden_pickaxe\", 1)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "craft",
-          "activationCount": 2,
-          "chainIds": [
-            "task-1775236557331",
-            "task-iron-sword-v1"
-          ],
-          "depths": [
-            6,
-            6
-          ],
-          "feedback": "",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"wooden_pickaxe\", 1)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "wooden_pickaxe",
-                1
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory wooden_pickaxe increased by 1 or contains at least 1",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": null,
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            6
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:task-1775236557331:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:1a710462ac3d",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:5f84250255ff"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:task-1775236557331:failure",
-            "agent:andy:unit:db8d2165dc07",
-            "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:chain-node:crafting-node-failure-v1"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 6,
-          "sharedAcrossChains": 2
-        },
-        {
           "id": "agent:andy:unit:db8d2165dc07",
           "type": "memory-unit",
           "label": "search stone",
@@ -2262,147 +3718,6 @@
           "origin": "human",
           "expandsTo": [],
           "depth": 7,
-          "sharedAcrossChains": 2
-        },
-        {
-          "id": "agent:andy:unit:42decf3ba8a1",
-          "type": "memory-unit",
-          "label": "collect stone x3",
-          "originalLabel": "collect stone x3",
-          "name": "collect stone x3",
-          "detail": "Collect 3 stone.",
-          "rawCommand": "!collectBlocks(\"stone\", 3)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "collect",
-          "activationCount": 2,
-          "chainIds": [
-            "task-1775236557331",
-            "task-iron-sword-v1"
-          ],
-          "depths": [
-            8,
-            8
-          ],
-          "feedback": "Action output:\nCollected 3 stone.\n",
-          "executable": true,
-          "executableCommands": [
-            "!collectBlocks(\"stone\", 3)"
-          ],
-          "skills": [
-            {
-              "command": "collectBlocks",
-              "args": [
-                "stone",
-                3
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory cobblestone gained >= 3",
-          "repeatCondition": "inventory progress increased but target is not reached",
-          "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
-          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
-          "failureRepairStrategy": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
-          "macro": {
-            "type": "collect",
-            "item": "stone",
-            "blockToBreak": "stone",
-            "block_to_break": "stone",
-            "verifyItem": "cobblestone",
-            "verify_item": "cobblestone",
-            "inventoryItemToVerify": "cobblestone",
-            "targetCount": 3,
-            "target_count": 3,
-            "successMode": "gain",
-            "pureActionCommand": "!collectBlocks(\"stone\", 1)",
-            "pure_command": "!collectBlocks(\"stone\", 1)",
-            "commandTemplate": "",
-            "command_template": "",
-            "bindingKey": "",
-            "binding_key": "",
-            "outputFamily": "",
-            "output_family": "",
-            "numericalLabel": "3",
-            "verifierLabel": "inventory cobblestone increased",
-            "successCondition": "inventory cobblestone gained >= 3",
-            "repeatCondition": "inventory progress increased but target is not reached",
-            "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
-            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
-            "normalizedVisualLabel": "collect stone",
-            "visualFamilyKey": "collect:stone",
-            "displayQuantity": "x3",
-            "currentCounter": null
-          },
-          "itemName": "cobblestone",
-          "blockToBreak": "stone",
-          "verifyItem": "cobblestone",
-          "outputFamily": null,
-          "targetCount": 3,
-          "currentCounter": null,
-          "pureActionCommand": "!collectBlocks(\"stone\", 1)",
-          "sourceActionIndices": [
-            8
-          ],
-          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:task-1775236557331:failure",
-          "normalizedVisualLabel": "collect stone",
-          "visualFamilyKey": "collect:stone",
-          "displayQuantity": "x3",
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:db8d2165dc07"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:task-1775236557331:failure",
-            "agent:andy:unit:12c311b2c6ae",
-            "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:unit:5fe10ea9e30e"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 8,
           "sharedAcrossChains": 2
         },
         {
@@ -2878,7 +4193,7 @@
             "agent:andy:unit:72abdb0f5534"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -3180,361 +4495,6 @@
           "editorEdited": true,
           "expandsTo": [],
           "depth": 3,
-          "sharedAcrossChains": 1
-        },
-        {
-          "id": "agent:andy:unit:5fe10ea9e30e",
-          "type": "memory-unit",
-          "label": "craft stone pickaxe x1",
-          "originalLabel": "craft stone pickaxe x1",
-          "name": "craft stone pickaxe x1",
-          "detail": "Craft 1 stone pickaxe.",
-          "rawCommand": "!craftRecipe(\"stone_pickaxe\", 1)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "craft",
-          "activationCount": 1,
-          "chainIds": [
-            "task-iron-sword-v1"
-          ],
-          "depths": [
-            9
-          ],
-          "feedback": "Curated iron-sword task memory step; delivery logistics intentionally omitted.",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"stone_pickaxe\", 1)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "stone_pickaxe",
-                1
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory stone_pickaxe increased by 1 or contains at least 1",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": null,
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            9
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:task-iron-sword-v1:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:5fe10ea9e30e",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:42decf3ba8a1"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:unit:e0621a26ae98",
-            "agent:andy:chain-node:crafting-node-failure-v1"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 9,
-          "sharedAcrossChains": 1
-        },
-        {
-          "id": "agent:andy:unit:e0621a26ae98",
-          "type": "memory-unit",
-          "label": "collect stone x8",
-          "originalLabel": "collect stone x8",
-          "name": "collect stone x8",
-          "detail": "Collect 8 stone.",
-          "rawCommand": "!collectBlocks(\"stone\", 8)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "collect",
-          "activationCount": 1,
-          "chainIds": [
-            "task-iron-sword-v1"
-          ],
-          "depths": [
-            10
-          ],
-          "feedback": "Curated iron-sword task memory step; delivery logistics intentionally omitted.",
-          "executable": true,
-          "executableCommands": [
-            "!collectBlocks(\"stone\", 8)"
-          ],
-          "skills": [
-            {
-              "command": "collectBlocks",
-              "args": [
-                "stone",
-                8
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory cobblestone gained >= 8",
-          "repeatCondition": "inventory progress increased but target is not reached",
-          "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
-          "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
-          "failureRepairStrategy": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
-          "macro": {
-            "type": "collect",
-            "item": "stone",
-            "blockToBreak": "stone",
-            "block_to_break": "stone",
-            "verifyItem": "cobblestone",
-            "verify_item": "cobblestone",
-            "inventoryItemToVerify": "cobblestone",
-            "targetCount": 8,
-            "target_count": 8,
-            "successMode": "gain",
-            "pureActionCommand": "!collectBlocks(\"stone\", 1)",
-            "pure_command": "!collectBlocks(\"stone\", 1)",
-            "commandTemplate": "",
-            "command_template": "",
-            "bindingKey": "",
-            "binding_key": "",
-            "outputFamily": "",
-            "output_family": "",
-            "numericalLabel": "8",
-            "verifierLabel": "inventory cobblestone increased",
-            "successCondition": "inventory cobblestone gained >= 8",
-            "repeatCondition": "inventory progress increased but target is not reached",
-            "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
-            "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
-            "normalizedVisualLabel": "collect stone",
-            "visualFamilyKey": "collect:stone",
-            "displayQuantity": "x8",
-            "currentCounter": null
-          },
-          "itemName": "cobblestone",
-          "blockToBreak": "stone",
-          "verifyItem": "cobblestone",
-          "outputFamily": null,
-          "targetCount": 8,
-          "currentCounter": null,
-          "pureActionCommand": "!collectBlocks(\"stone\", 1)",
-          "sourceActionIndices": [
-            10
-          ],
-          "failureCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:task-iron-sword-v1:failure",
-          "normalizedVisualLabel": "collect stone",
-          "visualFamilyKey": "collect:stone",
-          "displayQuantity": "x8",
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:5fe10ea9e30e"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:unit:f257366aeba6"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 10,
-          "sharedAcrossChains": 1
-        },
-        {
-          "id": "agent:andy:unit:f257366aeba6",
-          "type": "memory-unit",
-          "label": "craft furnace x1",
-          "originalLabel": "craft furnace x1",
-          "name": "craft furnace x1",
-          "detail": "Craft 1 furnace.",
-          "rawCommand": "!craftRecipe(\"furnace\", 1)",
-          "commandTemplate": null,
-          "lastResolvedCommand": null,
-          "bindingKey": null,
-          "category": "craft",
-          "activationCount": 1,
-          "chainIds": [
-            "task-iron-sword-v1"
-          ],
-          "depths": [
-            11
-          ],
-          "feedback": "Curated iron-sword task memory step; delivery logistics intentionally omitted.",
-          "executable": true,
-          "executableCommands": [
-            "!craftRecipe(\"furnace\", 1)"
-          ],
-          "skills": [
-            {
-              "command": "craftRecipe",
-              "args": [
-                "furnace",
-                1
-              ],
-              "source": "BOT_COMMANDS.md"
-            }
-          ],
-          "requiredItems": [],
-          "successCondition": "inventory furnace increased by 1 or contains at least 1",
-          "repeatCondition": "retry only after a repair action changes available ingredients or crafting context",
-          "repairCondition": "repair missing craft ingredients when a subgoal is available",
-          "failCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "failureRepairStrategy": "repair missing craft ingredients when a subgoal is available",
-          "macro": null,
-          "itemName": null,
-          "blockToBreak": null,
-          "verifyItem": null,
-          "outputFamily": null,
-          "targetCount": null,
-          "currentCounter": null,
-          "pureActionCommand": null,
-          "sourceActionIndices": [
-            11
-          ],
-          "failureCondition": "inventory target is not verified after allowed attempts or no repair path exists",
-          "blueEdgeTarget": null,
-          "redEdgeTarget": "agent:andy:chain-node:task-iron-sword-v1:failure",
-          "normalizedVisualLabel": null,
-          "visualFamilyKey": "craft:f257366aeba6",
-          "displayQuantity": null,
-          "hardFields": [
-            "rawCommand",
-            "executableCommands",
-            "skills",
-            "successCondition"
-          ],
-          "softFields": [
-            "label",
-            "detail",
-            "semanticConnections",
-            "repeatCondition",
-            "repairCondition",
-            "failCondition"
-          ],
-          "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:unit:e0621a26ae98"
-          ],
-          "outgoingEdges": [
-            "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:unit:ab0398d2ac46",
-            "agent:andy:chain-node:crafting-node-failure-v1"
-          ],
-          "macroRole": null,
-          "storedOutputs": [],
-          "outputItem": null,
-          "requiredQuantity": null,
-          "targetItem": null,
-          "maxAttempts": null,
-          "signalModeSupported": [],
-          "connectedMacroNodeIds": [],
-          "subchainCalls": [],
-          "actionLines": [],
-          "actionCoordinateMode": null,
-          "portalReplayLineIndex": null,
-          "portalReplayTemplateFile": null,
-          "portalReplayOutputFile": null,
-          "portalReplaySource": null,
-          "targetFluid": null,
-          "relativeCoord": null,
-          "pinSource": null,
-          "pinOutput": null,
-          "pinFinder": null,
-          "semanticText": null,
-          "origins": [
-            "human"
-          ],
-          "origin": "human",
-          "expandsTo": [],
-          "depth": 11,
           "sharedAcrossChains": 1
         },
         {
@@ -3886,15 +4846,15 @@
         {
           "id": "agent:andy:unit:d3c622e437ff",
           "type": "memory-unit",
-          "label": "smelt item raw iron 2",
-          "originalLabel": "smelt item raw iron 2",
-          "name": "smelt item raw iron 2",
-          "detail": "!smeltItem(\"raw_iron\", 2)",
+          "label": "smelt raw iron x2",
+          "originalLabel": "smelt raw iron x2",
+          "name": "smelt raw iron x2",
+          "detail": "Smelt 2 raw iron through a native furnace interaction.",
           "rawCommand": "!smeltItem(\"raw_iron\", 2)",
           "commandTemplate": null,
           "lastResolvedCommand": null,
           "bindingKey": null,
-          "category": "system",
+          "category": "craft",
           "activationCount": 1,
           "chainIds": [
             "task-iron-sword-v1"
@@ -3940,7 +4900,7 @@
           "blueEdgeTarget": null,
           "redEdgeTarget": "agent:andy:chain-node:task-iron-sword-v1:failure",
           "normalizedVisualLabel": null,
-          "visualFamilyKey": "system:d3c622e437ff",
+          "visualFamilyKey": "craft:d3c622e437ff",
           "displayQuantity": null,
           "hardFields": [
             "rawCommand",
@@ -4138,23 +5098,7 @@
             "instructionName"
           ],
           "semanticConnections": [],
-          "incomingEdges": [
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
-            "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
-            "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-            "agent:andy:chain-node:task-1775236557331:failure",
-            "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:chain-node:task-flint-and-steel-v1:failure",
-            "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure",
-            "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure",
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
-            "agent:andy:chain-node:task-stone-shovel-v1:failure",
-            "agent:andy:chain-node:task-crafting-table-v1:failure",
-            "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure",
-            "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure",
-            "agent:andy:chain-node:task-find-lava-v1:failure",
-            "agent:andy:chain-node:goal-portal-template-replay-v1:failure"
-          ],
+          "incomingEdges": [],
           "outgoingEdges": [
             "agent:andy:chain-node:task-water-bucket-v1:failure",
             "agent:andy:canonical-command:38c61e5001f6"
@@ -4278,6 +5222,7 @@
             "agent:andy:canonical-command:ddcf4c450a47"
           ],
           "outgoingEdges": [
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -6754,6 +7699,7 @@
           "incomingEdges": [
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
             "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
             "agent:andy:chain-node:task-1775236557331:failure",
             "agent:andy:chain-node:task-iron-sword-v1:failure",
@@ -6888,7 +7834,7 @@
             "agent:andy:chain-node:task-flint-and-steel-v1:craft_flint_and_steel"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
           "macro": null,
@@ -9501,7 +10447,7 @@
             "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:verify_nether_portal"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -10486,7 +11432,7 @@
             "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -12164,14 +13110,14 @@
           "executableCommands": [],
           "skills": [],
           "expandsTo": [
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1"
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1"
           ],
           "requiredItems": [],
           "successCondition": "All ordered executable child nodes complete successfully.",
           "failureRepairStrategy": "Expand into ordered child nodes; stop and report the first child failure.",
           "sourceActionIndices": [],
           "failureCondition": "Any child node fails or no executable path exists.",
-          "blueEdgeTarget": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+          "blueEdgeTarget": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
           "redEdgeTarget": "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
           "visualFamilyKey": "instruction:goal-construct-nether-portal-v1",
           "hardFields": [
@@ -12184,7 +13130,7 @@
           "incomingEdges": [],
           "outgoingEdges": [
             "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1"
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1"
           ],
           "macro": null,
           "macroRole": null,
@@ -12279,13 +13225,13 @@
           "sourceActionIndices": [],
           "incomingEdges": [
             "agent:andy:instruction:goal-construct-nether-portal-v1",
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -12335,7 +13281,7 @@
           "sharedAcrossChains": 1
         },
         {
-          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
           "type": "instruction",
           "category": "instruction",
           "label": "craft a water bucket",
@@ -12375,8 +13321,8 @@
           "visualShape": "square",
           "callsChain": "craft a water bucket",
           "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1",
-          "canonicalInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "canonicalInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "visualFamilyKey": "instruction-reference:goal-construct-nether-portal-v1:craft_water_bucket",
           "subchainCalls": [
             {
@@ -12386,8 +13332,8 @@
               "command": "!runChain(\"craft a water bucket\")",
               "callsChain": "craft a water bucket",
               "targetChainName": "craft a water bucket",
-              "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1",
-              "visualTarget": "agent:andy:instruction:task-water-bucket-v1"
+              "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1",
+              "visualTarget": "agent:andy:instruction:native-obtain-water-bucket-v1"
             }
           ],
           "hardFields": [
@@ -12406,7 +13352,7 @@
           "outgoingEdges": [
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1"
+            "agent:andy:instruction:native-obtain-water-bucket-v1"
           ],
           "macro": null,
           "macroRole": null,
@@ -12446,11 +13392,6 @@
             "human"
           ],
           "origin": "human",
-          "visualPosition": {
-            "x": 382.9004800460176,
-            "y": 1553.0107144682142
-          },
-          "editorEdited": true,
           "expandsTo": [],
           "depth": 1,
           "sharedAcrossChains": 1
@@ -12522,7 +13463,7 @@
           "semanticConnections": [],
           "sourceActionIndices": [],
           "incomingEdges": [
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1"
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1"
           ],
           "outgoingEdges": [
             "agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold",
@@ -12892,6 +13833,7 @@
           "incomingEdges": [
             "agent:andy:chain-node:task-flint-and-steel-v1:instruction-ref:craft_stone_shovel:task_stone_shovel_v1",
             "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
             "agent:andy:chain-node:task-1775236557331:failure",
             "agent:andy:chain-node:task-iron-sword-v1:failure",
@@ -13017,7 +13959,7 @@
             "agent:andy:chain-node:task-stone-shovel-v1:craft_stone_shovel"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1"
           ],
           "macro": null,
@@ -14317,7 +15259,7 @@
             "agent:andy:chain-node:task-crafting-table-v1:craft_crafting_table"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -15011,7 +15953,7 @@
             "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_usage"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -15631,7 +16573,7 @@
             "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:verify_local_cluster_finished"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -16393,7 +17335,7 @@
             "agent:andy:chain-node:task-find-lava-v1:move_search_again"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -16838,7 +17780,7 @@
             "agent:andy:chain-node:goal-portal-template-replay-v1:line_033"
           ],
           "outgoingEdges": [
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -20244,11 +21186,12 @@
           "originalLabel": "Lackage",
           "name": "Lackage",
           "detail": "Missing/unusable crafting table repair node. It acquires a crafting table through the craft crafting table chain, then returns an S-signal directly to the failed source node.",
-          "activationCount": 15,
+          "activationCount": 16,
           "chainIds": [
             "stm-retrieve-crafting-table-location-v1",
             "native-craft-wooden-sword-v1",
             "seed-wooden-sword-v1",
+            "native-obtain-water-bucket-v1",
             "task-1775236557331",
             "task-iron-sword-v1",
             "task-water-bucket-v1",
@@ -20277,9 +21220,10 @@
           "incomingEdges": [
             "agent:andy:unit:383caee3c405",
             "agent:andy:unit:1a710462ac3d",
-            "agent:andy:unit:12c311b2c6ae",
             "agent:andy:unit:5fe10ea9e30e",
             "agent:andy:unit:f257366aeba6",
+            "agent:andy:unit:b67634719906",
+            "agent:andy:unit:12c311b2c6ae",
             "agent:andy:unit:72abdb0f5534",
             "agent:andy:canonical-command:72f99220b874",
             "agent:andy:canonical-command:4141ec81372a",
@@ -20332,12 +21276,89 @@
           "pinFinder": null,
           "semanticText": null,
           "origins": [
+            "human",
+            "codex"
+          ],
+          "origin": "human|codex",
+          "expandsTo": [],
+          "depth": 3,
+          "sharedAcrossChains": 9
+        },
+        {
+          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+          "type": "memory-unit",
+          "category": "manual",
+          "label": "new node",
+          "originalLabel": "new node",
+          "name": "new node",
+          "detail": "",
+          "rawCommand": "",
+          "activationCount": 1,
+          "chainIds": [],
+          "depths": [],
+          "executable": false,
+          "executableCommands": [],
+          "skills": [],
+          "successCondition": "",
+          "failureCondition": null,
+          "outputItem": null,
+          "requiredQuantity": null,
+          "targetItem": null,
+          "description": "",
+          "visualPosition": {
+            "x": 382.9004800460176,
+            "y": 1553.0107144682142
+          },
+          "custom": true,
+          "editorCreated": true,
+          "semanticConnections": [],
+          "requiredItems": [],
+          "sourceActionIndices": [],
+          "incomingEdges": [],
+          "outgoingEdges": [],
+          "hardFields": [],
+          "softFields": [],
+          "macro": null,
+          "macroRole": null,
+          "itemName": null,
+          "blockToBreak": null,
+          "verifyItem": null,
+          "commandTemplate": null,
+          "lastResolvedCommand": null,
+          "bindingKey": null,
+          "outputFamily": null,
+          "targetCount": null,
+          "currentCounter": null,
+          "pureActionCommand": null,
+          "repeatCondition": null,
+          "repairCondition": null,
+          "failCondition": null,
+          "blueEdgeTarget": null,
+          "redEdgeTarget": null,
+          "storedOutputs": [],
+          "maxAttempts": null,
+          "signalModeSupported": [],
+          "connectedMacroNodeIds": [],
+          "subchainCalls": [],
+          "actionLines": [],
+          "actionCoordinateMode": null,
+          "portalReplayLineIndex": null,
+          "portalReplayTemplateFile": null,
+          "portalReplayOutputFile": null,
+          "portalReplaySource": null,
+          "targetFluid": null,
+          "relativeCoord": null,
+          "pinSource": null,
+          "pinOutput": null,
+          "pinFinder": null,
+          "semanticText": null,
+          "origins": [
             "human"
           ],
           "origin": "human",
           "expandsTo": [],
-          "depth": 3,
-          "sharedAcrossChains": 8
+          "depth": 0,
+          "sharedAcrossChains": 0
         },
         {
           "id": "agent:andy:instruction:manual-chunk-crafting_table-1f06262c",
@@ -20508,9 +21529,10 @@
           "target": "agent:andy:unit:e51e58097e37",
           "type": "success",
           "color": "blue",
-          "weight": 2,
+          "weight": 3,
           "chainIds": [
             "native-craft-wooden-sword-v1",
+            "native-obtain-water-bucket-v1",
             "seed-wooden-sword-v1"
           ],
           "subchain": false,
@@ -20550,6 +21572,301 @@
           "weight": 0.45,
           "chainIds": [
             "native-craft-wooden-sword-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:instruction:native-obtain-water-bucket-v1->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:instruction:native-obtain-water-bucket-v1->agent:andy:unit:04bc4a8d6a46:success",
+          "source": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "target": "agent:andy:unit:04bc4a8d6a46",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:04bc4a8d6a46->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:04bc4a8d6a46",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:04bc4a8d6a46->agent:andy:unit:ddd3aa482e34:success",
+          "source": "agent:andy:unit:04bc4a8d6a46",
+          "target": "agent:andy:unit:ddd3aa482e34",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:ddd3aa482e34->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:ddd3aa482e34",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:ddd3aa482e34->agent:andy:unit:4b6944cf0bf2:success",
+          "source": "agent:andy:unit:ddd3aa482e34",
+          "target": "agent:andy:unit:4b6944cf0bf2",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:4b6944cf0bf2->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:4b6944cf0bf2",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:e51e58097e37->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:e51e58097e37",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:e51e58097e37->agent:andy:unit:1a710462ac3d:success",
+          "source": "agent:andy:unit:e51e58097e37",
+          "target": "agent:andy:unit:1a710462ac3d",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:1a710462ac3d->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:1a710462ac3d",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:1a710462ac3d->agent:andy:unit:42decf3ba8a1:success",
+          "source": "agent:andy:unit:1a710462ac3d",
+          "target": "agent:andy:unit:42decf3ba8a1",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:42decf3ba8a1->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:42decf3ba8a1",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:42decf3ba8a1->agent:andy:unit:5fe10ea9e30e:success",
+          "source": "agent:andy:unit:42decf3ba8a1",
+          "target": "agent:andy:unit:5fe10ea9e30e",
+          "type": "success",
+          "color": "blue",
+          "weight": 2,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-iron-sword-v1"
+          ],
+          "subchain": false,
+          "reference": false
+        },
+        {
+          "id": "agent:andy:unit:5fe10ea9e30e->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:5fe10ea9e30e",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:5fe10ea9e30e->agent:andy:unit:e0621a26ae98:success",
+          "source": "agent:andy:unit:5fe10ea9e30e",
+          "target": "agent:andy:unit:e0621a26ae98",
+          "type": "success",
+          "color": "blue",
+          "weight": 2,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-iron-sword-v1"
+          ],
+          "subchain": false,
+          "reference": false
+        },
+        {
+          "id": "agent:andy:unit:e0621a26ae98->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:e0621a26ae98",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:e0621a26ae98->agent:andy:unit:f257366aeba6:success",
+          "source": "agent:andy:unit:e0621a26ae98",
+          "target": "agent:andy:unit:f257366aeba6",
+          "type": "success",
+          "color": "blue",
+          "weight": 2,
+          "chainIds": [
+            "native-obtain-water-bucket-v1",
+            "task-iron-sword-v1"
+          ],
+          "subchain": false,
+          "reference": false
+        },
+        {
+          "id": "agent:andy:unit:f257366aeba6->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:f257366aeba6",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:f257366aeba6->agent:andy:unit:5e71ac8b9d2c:success",
+          "source": "agent:andy:unit:f257366aeba6",
+          "target": "agent:andy:unit:5e71ac8b9d2c",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:5e71ac8b9d2c->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:5e71ac8b9d2c",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:5e71ac8b9d2c->agent:andy:unit:f23357081ce8:success",
+          "source": "agent:andy:unit:5e71ac8b9d2c",
+          "target": "agent:andy:unit:f23357081ce8",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:f23357081ce8->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:f23357081ce8",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:f23357081ce8->agent:andy:unit:b67634719906:success",
+          "source": "agent:andy:unit:f23357081ce8",
+          "target": "agent:andy:unit:b67634719906",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:b67634719906->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:b67634719906",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:b67634719906->agent:andy:unit:8cf0285f169b:success",
+          "source": "agent:andy:unit:b67634719906",
+          "target": "agent:andy:unit:8cf0285f169b",
+          "type": "success",
+          "color": "blue",
+          "weight": 1,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ]
+        },
+        {
+          "id": "agent:andy:unit:8cf0285f169b->agent:andy:chain-node:native-obtain-water-bucket-v1:failure:failure",
+          "source": "agent:andy:unit:8cf0285f169b",
+          "target": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.45,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
           ]
         },
         {
@@ -21093,17 +22410,6 @@
           ]
         },
         {
-          "id": "agent:andy:unit:42decf3ba8a1->agent:andy:unit:5fe10ea9e30e:success",
-          "source": "agent:andy:unit:42decf3ba8a1",
-          "target": "agent:andy:unit:5fe10ea9e30e",
-          "type": "success",
-          "color": "blue",
-          "weight": 1,
-          "chainIds": [
-            "task-iron-sword-v1"
-          ]
-        },
-        {
           "id": "agent:andy:unit:5fe10ea9e30e->agent:andy:chain-node:task-iron-sword-v1:failure:failure",
           "source": "agent:andy:unit:5fe10ea9e30e",
           "target": "agent:andy:chain-node:task-iron-sword-v1:failure",
@@ -21115,34 +22421,12 @@
           ]
         },
         {
-          "id": "agent:andy:unit:5fe10ea9e30e->agent:andy:unit:e0621a26ae98:success",
-          "source": "agent:andy:unit:5fe10ea9e30e",
-          "target": "agent:andy:unit:e0621a26ae98",
-          "type": "success",
-          "color": "blue",
-          "weight": 1,
-          "chainIds": [
-            "task-iron-sword-v1"
-          ]
-        },
-        {
           "id": "agent:andy:unit:e0621a26ae98->agent:andy:chain-node:task-iron-sword-v1:failure:failure",
           "source": "agent:andy:unit:e0621a26ae98",
           "target": "agent:andy:chain-node:task-iron-sword-v1:failure",
           "type": "failure",
           "color": "red",
           "weight": 0.45,
-          "chainIds": [
-            "task-iron-sword-v1"
-          ]
-        },
-        {
-          "id": "agent:andy:unit:e0621a26ae98->agent:andy:unit:f257366aeba6:success",
-          "source": "agent:andy:unit:e0621a26ae98",
-          "target": "agent:andy:unit:f257366aeba6",
-          "type": "success",
-          "color": "blue",
-          "weight": 1,
           "chainIds": [
             "task-iron-sword-v1"
           ]
@@ -22784,9 +24068,9 @@
           ]
         },
         {
-          "id": "agent:andy:instruction:goal-construct-nether-portal-v1->agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1:success",
+          "id": "agent:andy:instruction:goal-construct-nether-portal-v1->agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1:success",
           "source": "agent:andy:instruction:goal-construct-nether-portal-v1",
-          "target": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+          "target": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
           "type": "success",
           "color": "blue",
           "weight": 1,
@@ -22795,8 +24079,8 @@
           ]
         },
         {
-          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1->agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1:success",
-          "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1->agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1:success",
+          "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
           "target": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
           "type": "success",
           "color": "blue",
@@ -22806,8 +24090,8 @@
           ]
         },
         {
-          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1->agent:andy:chain-node:goal-construct-nether-portal-v1:failure:failure",
-          "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1->agent:andy:chain-node:goal-construct-nether-portal-v1:failure:failure",
+          "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
           "target": "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
           "type": "failure",
           "color": "red",
@@ -22819,12 +24103,12 @@
           "command": "!runChain(\"craft a water bucket\")",
           "callsChain": "craft a water bucket",
           "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
-          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1->agent:andy:instruction:task-water-bucket-v1:instruction-reference",
-          "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1->agent:andy:instruction:native-obtain-water-bucket-v1:instruction-reference",
+          "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "instruction-reference",
           "color": "yellow",
           "weight": 0.32,
@@ -22836,8 +24120,8 @@
           "command": "!runChain(\"craft a water bucket\")",
           "callsChain": "craft a water bucket",
           "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1",
-          "canonicalInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "canonicalInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "edgeKind": "instruction_reference"
         },
         {
@@ -24278,9 +25562,9 @@
           ]
         },
         {
-          "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24290,9 +25574,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:native-craft-wooden-sword-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24329,9 +25613,43 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:seed-wooden-sword-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
+          "source": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "target": "agent:andy:instruction:task-flint-and-steel-v1",
+          "type": "success",
+          "color": "blue",
+          "weight": 0.24,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "edgeKind": "failure_repair_route",
+          "label": "repair flint and steel",
+          "condition": "deterministic failure decoder selects this repair route",
+          "callsChain": "acquire flint and steel",
+          "targetChainName": "acquire flint and steel",
+          "targetInstructionNodeId": "agent:andy:instruction:task-flint-and-steel-v1"
+        },
+        {
+          "id": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure->agent:andy:instruction:task-stone-shovel-v1:success:repair:craft_a_stone_shovel",
+          "source": "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+          "target": "agent:andy:instruction:task-stone-shovel-v1",
+          "type": "success",
+          "color": "blue",
+          "weight": 0.24,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "edgeKind": "failure_repair_route",
+          "label": "repair stone shovel",
+          "condition": "deterministic failure decoder selects this repair route",
+          "callsChain": "craft a stone shovel",
+          "targetChainName": "craft a stone shovel",
+          "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
+        },
+        {
+          "id": "agent:andy:chain-node:seed-wooden-sword-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24341,9 +25659,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:seed-wooden-sword-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24380,9 +25698,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:task-1775236557331:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:task-1775236557331:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:task-1775236557331:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24392,9 +25710,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:task-1775236557331:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24431,9 +25749,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:task-iron-sword-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:task-iron-sword-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:task-iron-sword-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24443,9 +25761,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:task-iron-sword-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24482,6 +25800,23 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
+          "id": "agent:andy:chain-node:task-water-bucket-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "source": "agent:andy:chain-node:task-water-bucket-v1:failure",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "type": "success",
+          "color": "blue",
+          "weight": 0.24,
+          "chainIds": [
+            "task-water-bucket-v1"
+          ],
+          "edgeKind": "failure_repair_route",
+          "label": "repair water bucket",
+          "condition": "deterministic failure decoder selects this repair route",
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
+        },
+        {
           "id": "agent:andy:chain-node:task-water-bucket-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
           "source": "agent:andy:chain-node:task-water-bucket-v1:failure",
           "target": "agent:andy:instruction:task-flint-and-steel-v1",
@@ -24516,9 +25851,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:task-flint-and-steel-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:task-flint-and-steel-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:task-flint-and-steel-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24528,9 +25863,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:task-flint-and-steel-v1:failure->agent:andy:instruction:task-stone-shovel-v1:success:repair:craft_a_stone_shovel",
@@ -24550,9 +25885,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24562,9 +25897,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24601,9 +25936,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24613,9 +25948,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24652,9 +25987,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24664,9 +25999,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:goal-construct-nether-portal-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24703,9 +26038,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:task-stone-shovel-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:task-stone-shovel-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:task-stone-shovel-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24715,9 +26050,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:task-stone-shovel-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24737,9 +26072,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-flint-and-steel-v1"
         },
         {
-          "id": "agent:andy:chain-node:task-crafting-table-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:task-crafting-table-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:task-crafting-table-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24749,9 +26084,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:task-crafting-table-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24788,9 +26123,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24800,9 +26135,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24839,9 +26174,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24851,9 +26186,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24890,9 +26225,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:task-find-lava-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:task-find-lava-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:task-find-lava-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24902,9 +26237,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:task-find-lava-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -24941,9 +26276,9 @@
           "targetInstructionNodeId": "agent:andy:instruction:task-stone-shovel-v1"
         },
         {
-          "id": "agent:andy:chain-node:goal-portal-template-replay-v1:failure->agent:andy:instruction:task-water-bucket-v1:success:repair:craft_a_water_bucket",
+          "id": "agent:andy:chain-node:goal-portal-template-replay-v1:failure->agent:andy:instruction:native-obtain-water-bucket-v1:success:repair:craft_a_water_bucket",
           "source": "agent:andy:chain-node:goal-portal-template-replay-v1:failure",
-          "target": "agent:andy:instruction:task-water-bucket-v1",
+          "target": "agent:andy:instruction:native-obtain-water-bucket-v1",
           "type": "success",
           "color": "blue",
           "weight": 0.24,
@@ -24953,9 +26288,9 @@
           "edgeKind": "failure_repair_route",
           "label": "repair water bucket",
           "condition": "deterministic failure decoder selects this repair route",
-          "callsChain": "craft a water bucket",
-          "targetChainName": "craft a water bucket",
-          "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+          "callsChain": "obtain a water bucket",
+          "targetChainName": "obtain a water bucket",
+          "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
         },
         {
           "id": "agent:andy:chain-node:goal-portal-template-replay-v1:failure->agent:andy:instruction:task-flint-and-steel-v1:success:repair:acquire_flint_and_steel",
@@ -25072,22 +26407,9 @@
           "color": "red",
           "weight": 0.8,
           "chainIds": [
+            "native-obtain-water-bucket-v1",
             "task-1775236557331",
             "task-iron-sword-v1"
-          ],
-          "edgeKind": "short_term_memory_crafting_failure",
-          "label": "crafting table missing",
-          "condition": "craft failed because no usable crafting table was available"
-        },
-        {
-          "id": "agent:andy:unit:12c311b2c6ae->agent:andy:chain-node:crafting-node-failure-v1:failure:missing-crafting-table",
-          "source": "agent:andy:unit:12c311b2c6ae",
-          "target": "agent:andy:chain-node:crafting-node-failure-v1",
-          "type": "failure",
-          "color": "red",
-          "weight": 0.8,
-          "chainIds": [
-            "task-1775236557331"
           ],
           "edgeKind": "short_term_memory_crafting_failure",
           "label": "crafting table missing",
@@ -25101,6 +26423,7 @@
           "color": "red",
           "weight": 0.8,
           "chainIds": [
+            "native-obtain-water-bucket-v1",
             "task-iron-sword-v1"
           ],
           "edgeKind": "short_term_memory_crafting_failure",
@@ -25115,7 +26438,36 @@
           "color": "red",
           "weight": 0.8,
           "chainIds": [
+            "native-obtain-water-bucket-v1",
             "task-iron-sword-v1"
+          ],
+          "edgeKind": "short_term_memory_crafting_failure",
+          "label": "crafting table missing",
+          "condition": "craft failed because no usable crafting table was available"
+        },
+        {
+          "id": "agent:andy:unit:b67634719906->agent:andy:chain-node:crafting-node-failure-v1:failure:missing-crafting-table",
+          "source": "agent:andy:unit:b67634719906",
+          "target": "agent:andy:chain-node:crafting-node-failure-v1",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.8,
+          "chainIds": [
+            "native-obtain-water-bucket-v1"
+          ],
+          "edgeKind": "short_term_memory_crafting_failure",
+          "label": "crafting table missing",
+          "condition": "craft failed because no usable crafting table was available"
+        },
+        {
+          "id": "agent:andy:unit:12c311b2c6ae->agent:andy:chain-node:crafting-node-failure-v1:failure:missing-crafting-table",
+          "source": "agent:andy:unit:12c311b2c6ae",
+          "target": "agent:andy:chain-node:crafting-node-failure-v1",
+          "type": "failure",
+          "color": "red",
+          "weight": 0.8,
+          "chainIds": [
+            "task-1775236557331"
           ],
           "edgeKind": "short_term_memory_crafting_failure",
           "label": "crafting table missing",
@@ -25272,6 +26624,7 @@
             "stm-retrieve-crafting-table-location-v1",
             "native-craft-wooden-sword-v1",
             "seed-wooden-sword-v1",
+            "native-obtain-water-bucket-v1",
             "task-1775236557331",
             "task-iron-sword-v1",
             "task-water-bucket-v1",
@@ -25511,7 +26864,7 @@
             "agent:andy:unit:e51e58097e37",
             "agent:andy:unit:383caee3c405",
             "agent:andy:chain-node:native-craft-wooden-sword-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
@@ -25522,6 +26875,531 @@
             "agent:andy:chain-node:crafting-node-failure-v1"
           ],
           "edgeCount": 16,
+          "hasFailureEdges": true
+        },
+        {
+          "id": "native-obtain-water-bucket-v1",
+          "instruction": "obtain a water bucket",
+          "origin": "codex",
+          "instructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1",
+          "sourcePlayer": "<current_sender>",
+          "createdAt": "2026-08-23T11:02:58.000+08:00",
+          "updatedAt": "2026-08-23T11:02:58.000+08:00",
+          "replayCount": 0,
+          "lastScore": null,
+          "chainType": "task-memory",
+          "stepCount": 13,
+          "orderedNodeIds": [
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
+            "agent:andy:unit:04bc4a8d6a46",
+            "agent:andy:unit:ddd3aa482e34",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:1a710462ac3d",
+            "agent:andy:unit:42decf3ba8a1",
+            "agent:andy:unit:5fe10ea9e30e",
+            "agent:andy:unit:e0621a26ae98",
+            "agent:andy:unit:f257366aeba6",
+            "agent:andy:unit:5e71ac8b9d2c",
+            "agent:andy:unit:f23357081ce8",
+            "agent:andy:unit:b67634719906",
+            "agent:andy:unit:8cf0285f169b"
+          ],
+          "steps": [
+            {
+              "index": 1,
+              "nodeId": "agent:andy:unit:04bc4a8d6a46",
+              "label": "collect any log x4",
+              "originalLabel": "collect any log x4",
+              "normalizedVisualLabel": "collect logs",
+              "displayQuantity": "x4",
+              "detail": "Collect 4 any log.",
+              "rawCommand": "!collectBlocks(\"any_log\", 4)",
+              "category": "collect",
+              "executableCommands": [
+                "!collectBlocks(\"any_log\", 4)"
+              ],
+              "skills": [
+                {
+                  "command": "collectBlocks",
+                  "args": [
+                    "any_log",
+                    4
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": {
+                "type": "collect",
+                "item": "log",
+                "blockToBreak": "log",
+                "block_to_break": "log",
+                "verifyItem": "log",
+                "verify_item": "log",
+                "inventoryItemToVerify": "log",
+                "targetCount": 4,
+                "target_count": 4,
+                "successMode": "gain",
+                "pureActionCommand": "!collectBlocks(\"log\", 1)",
+                "pure_command": "!collectBlocks(\"log\", 1)",
+                "commandTemplate": "",
+                "command_template": "",
+                "bindingKey": "",
+                "binding_key": "",
+                "outputFamily": "logs",
+                "output_family": "logs",
+                "numericalLabel": "4",
+                "verifierLabel": "inventory logs increased",
+                "successCondition": "inventory logs gained >= 4",
+                "repeatCondition": "inventory progress increased but target is not reached",
+                "repairCondition": "searchForBlock(\"log\") again, reposition, then retry collect x1",
+                "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+                "normalizedVisualLabel": "collect logs",
+                "visualFamilyKey": "collect:logs",
+                "displayQuantity": "x4",
+                "currentCounter": null
+              },
+              "feedback": "Native collection performs its own local Fabric-world search and binds the collected log species.",
+              "ok": true
+            },
+            {
+              "index": 2,
+              "nodeId": "agent:andy:unit:ddd3aa482e34",
+              "label": "craft planks x4",
+              "originalLabel": "craft planks x4",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 4 planks using the upstream-bound selected_plank_type.",
+              "rawCommand": "!craftRecipe(\"{{selected_plank_type}}\", 4)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"{{selected_plank_type}}\", 4)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "{{selected_plank_type}}",
+                    4
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 3,
+              "nodeId": "agent:andy:unit:4b6944cf0bf2",
+              "label": "craft crafting table x1",
+              "originalLabel": "craft crafting table x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 crafting table.",
+              "rawCommand": "!craftRecipe(\"crafting_table\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"crafting_table\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "crafting_table",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 4,
+              "nodeId": "agent:andy:unit:e51e58097e37",
+              "label": "craft stick x1",
+              "originalLabel": "craft stick x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 stick.",
+              "rawCommand": "!craftRecipe(\"stick\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"stick\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "stick",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 5,
+              "nodeId": "agent:andy:unit:1a710462ac3d",
+              "label": "craft wooden pickaxe x1",
+              "originalLabel": "craft wooden pickaxe x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 wooden pickaxe.",
+              "rawCommand": "!craftRecipe(\"wooden_pickaxe\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"wooden_pickaxe\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "wooden_pickaxe",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 6,
+              "nodeId": "agent:andy:unit:42decf3ba8a1",
+              "label": "collect stone x3",
+              "originalLabel": "collect stone x3",
+              "normalizedVisualLabel": "collect stone",
+              "displayQuantity": "x3",
+              "detail": "Collect 3 stone.",
+              "rawCommand": "!collectBlocks(\"stone\", 3)",
+              "category": "collect",
+              "executableCommands": [
+                "!collectBlocks(\"stone\", 3)"
+              ],
+              "skills": [
+                {
+                  "command": "collectBlocks",
+                  "args": [
+                    "stone",
+                    3
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": {
+                "type": "collect",
+                "item": "stone",
+                "blockToBreak": "stone",
+                "block_to_break": "stone",
+                "verifyItem": "cobblestone",
+                "verify_item": "cobblestone",
+                "inventoryItemToVerify": "cobblestone",
+                "targetCount": 3,
+                "target_count": 3,
+                "successMode": "gain",
+                "pureActionCommand": "!collectBlocks(\"stone\", 1)",
+                "pure_command": "!collectBlocks(\"stone\", 1)",
+                "commandTemplate": "",
+                "command_template": "",
+                "bindingKey": "",
+                "binding_key": "",
+                "outputFamily": "",
+                "output_family": "",
+                "numericalLabel": "3",
+                "verifierLabel": "inventory cobblestone increased",
+                "successCondition": "inventory cobblestone gained >= 3",
+                "repeatCondition": "inventory progress increased but target is not reached",
+                "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+                "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+                "normalizedVisualLabel": "collect stone",
+                "visualFamilyKey": "collect:stone",
+                "displayQuantity": "x3",
+                "currentCounter": null
+              },
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 7,
+              "nodeId": "agent:andy:unit:5fe10ea9e30e",
+              "label": "craft stone pickaxe x1",
+              "originalLabel": "craft stone pickaxe x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 stone pickaxe.",
+              "rawCommand": "!craftRecipe(\"stone_pickaxe\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"stone_pickaxe\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "stone_pickaxe",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 8,
+              "nodeId": "agent:andy:unit:e0621a26ae98",
+              "label": "collect stone x8",
+              "originalLabel": "collect stone x8",
+              "normalizedVisualLabel": "collect stone",
+              "displayQuantity": "x8",
+              "detail": "Collect 8 stone.",
+              "rawCommand": "!collectBlocks(\"stone\", 8)",
+              "category": "collect",
+              "executableCommands": [
+                "!collectBlocks(\"stone\", 8)"
+              ],
+              "skills": [
+                {
+                  "command": "collectBlocks",
+                  "args": [
+                    "stone",
+                    8
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": {
+                "type": "collect",
+                "item": "stone",
+                "blockToBreak": "stone",
+                "block_to_break": "stone",
+                "verifyItem": "cobblestone",
+                "verify_item": "cobblestone",
+                "inventoryItemToVerify": "cobblestone",
+                "targetCount": 8,
+                "target_count": 8,
+                "successMode": "gain",
+                "pureActionCommand": "!collectBlocks(\"stone\", 1)",
+                "pure_command": "!collectBlocks(\"stone\", 1)",
+                "commandTemplate": "",
+                "command_template": "",
+                "bindingKey": "",
+                "binding_key": "",
+                "outputFamily": "",
+                "output_family": "",
+                "numericalLabel": "8",
+                "verifierLabel": "inventory cobblestone increased",
+                "successCondition": "inventory cobblestone gained >= 8",
+                "repeatCondition": "inventory progress increased but target is not reached",
+                "repairCondition": "searchForBlock(\"stone\") again, reposition, then retry collect x1",
+                "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+                "normalizedVisualLabel": "collect stone",
+                "visualFamilyKey": "collect:stone",
+                "displayQuantity": "x8",
+                "currentCounter": null
+              },
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 9,
+              "nodeId": "agent:andy:unit:f257366aeba6",
+              "label": "craft furnace x1",
+              "originalLabel": "craft furnace x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 furnace.",
+              "rawCommand": "!craftRecipe(\"furnace\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"furnace\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "furnace",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 10,
+              "nodeId": "agent:andy:unit:5e71ac8b9d2c",
+              "label": "collect iron ore x3",
+              "originalLabel": "collect iron ore x3",
+              "normalizedVisualLabel": "collect iron ore",
+              "displayQuantity": "x3",
+              "detail": "Collect 3 iron ore.",
+              "rawCommand": "!collectBlocks(\"iron_ore\", 3)",
+              "category": "collect",
+              "executableCommands": [
+                "!collectBlocks(\"iron_ore\", 3)"
+              ],
+              "skills": [
+                {
+                  "command": "collectBlocks",
+                  "args": [
+                    "iron_ore",
+                    3
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": {
+                "type": "collect",
+                "item": "iron_ore",
+                "blockToBreak": "iron_ore",
+                "block_to_break": "iron_ore",
+                "verifyItem": "raw_iron",
+                "verify_item": "raw_iron",
+                "inventoryItemToVerify": "raw_iron",
+                "targetCount": 3,
+                "target_count": 3,
+                "successMode": "gain",
+                "pureActionCommand": "!collectBlocks(\"iron_ore\", 1)",
+                "pure_command": "!collectBlocks(\"iron_ore\", 1)",
+                "commandTemplate": "",
+                "command_template": "",
+                "bindingKey": "",
+                "binding_key": "",
+                "outputFamily": "",
+                "output_family": "",
+                "numericalLabel": "3",
+                "verifierLabel": "inventory raw_iron increased",
+                "successCondition": "inventory raw_iron gained >= 3",
+                "repeatCondition": "inventory progress increased but target is not reached",
+                "repairCondition": "searchForBlock(\"iron_ore\") again, reposition, then retry collect x1",
+                "failCondition": "max attempts, no-progress attempts, or repair attempts exceeded",
+                "normalizedVisualLabel": "collect iron ore",
+                "visualFamilyKey": "collect:iron_ore",
+                "displayQuantity": "x3",
+                "currentCounter": null
+              },
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 11,
+              "nodeId": "agent:andy:unit:f23357081ce8",
+              "label": "smelt raw iron x3",
+              "originalLabel": "smelt raw iron x3",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Smelt 3 raw iron through a native furnace interaction.",
+              "rawCommand": "!smeltItem(\"raw_iron\", 3)",
+              "category": "craft",
+              "executableCommands": [
+                "!smeltItem(\"raw_iron\", 3)"
+              ],
+              "skills": [
+                {
+                  "command": "smeltItem",
+                  "args": [
+                    "raw_iron",
+                    3
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "Find or place a furnace, right-click it, use native GUI clicks for input and fuel, and require an iron-ingot inventory delta.",
+              "ok": true
+            },
+            {
+              "index": 12,
+              "nodeId": "agent:andy:unit:b67634719906",
+              "label": "craft bucket x1",
+              "originalLabel": "craft bucket x1",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Craft 1 bucket.",
+              "rawCommand": "!craftRecipe(\"bucket\", 1)",
+              "category": "craft",
+              "executableCommands": [
+                "!craftRecipe(\"bucket\", 1)"
+              ],
+              "skills": [
+                {
+                  "command": "craftRecipe",
+                  "args": [
+                    "bucket",
+                    1
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "",
+              "ok": true
+            },
+            {
+              "index": 13,
+              "nodeId": "agent:andy:unit:8cf0285f169b",
+              "label": "use bucket on water",
+              "originalLabel": "use bucket on water",
+              "normalizedVisualLabel": null,
+              "displayQuantity": null,
+              "detail": "Use bucket on water through native aim and right-click input.",
+              "rawCommand": "!useOn(\"bucket\", \"water\")",
+              "category": "interact",
+              "executableCommands": [
+                "!useOn(\"bucket\", \"water\")"
+              ],
+              "skills": [
+                {
+                  "command": "useOn",
+                  "args": [
+                    "bucket",
+                    "water"
+                  ],
+                  "source": "BOT_COMMANDS.md"
+                }
+              ],
+              "macro": null,
+              "feedback": "Search for reachable source water, select an empty bucket, aim, right-click, and require a water-bucket inventory delta.",
+              "ok": true
+            }
+          ],
+          "visibleNodeIds": [
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
+            "agent:andy:unit:04bc4a8d6a46",
+            "agent:andy:unit:ddd3aa482e34",
+            "agent:andy:unit:4b6944cf0bf2",
+            "agent:andy:unit:e51e58097e37",
+            "agent:andy:unit:1a710462ac3d",
+            "agent:andy:unit:42decf3ba8a1",
+            "agent:andy:unit:5fe10ea9e30e",
+            "agent:andy:unit:e0621a26ae98",
+            "agent:andy:unit:f257366aeba6",
+            "agent:andy:unit:5e71ac8b9d2c",
+            "agent:andy:unit:f23357081ce8",
+            "agent:andy:unit:b67634719906",
+            "agent:andy:unit:8cf0285f169b",
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:instruction:task-flint-and-steel-v1",
+            "agent:andy:instruction:task-stone-shovel-v1",
+            "agent:andy:chain-node:crafting-node-failure-v1",
+            "agent:andy:instruction:task-crafting-table-v1"
+          ],
+          "failureNodeIds": [
+            "agent:andy:chain-node:native-obtain-water-bucket-v1:failure",
+            "agent:andy:chain-node:crafting-node-failure-v1"
+          ],
+          "edgeCount": 34,
           "hasFailureEdges": true
         },
         {
@@ -25777,7 +27655,7 @@
             "agent:andy:unit:383caee3c405",
             "agent:andy:unit:ca29767dacde",
             "agent:andy:chain-node:seed-wooden-sword-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
@@ -26189,7 +28067,7 @@
             "agent:andy:unit:96c8898d4e44",
             "agent:andy:unit:805ae9d3b190",
             "agent:andy:chain-node:task-1775236557331:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
@@ -26730,13 +28608,13 @@
             {
               "index": 15,
               "nodeId": "agent:andy:unit:d3c622e437ff",
-              "label": "smelt item raw iron 2",
-              "originalLabel": "smelt item raw iron 2",
+              "label": "smelt raw iron x2",
+              "originalLabel": "smelt raw iron x2",
               "normalizedVisualLabel": null,
               "displayQuantity": null,
-              "detail": "!smeltItem(\"raw_iron\", 2)",
+              "detail": "Smelt 2 raw iron through a native furnace interaction.",
               "rawCommand": "!smeltItem(\"raw_iron\", 2)",
-              "category": "system",
+              "category": "craft",
               "executableCommands": [
                 "!smeltItem(\"raw_iron\", 2)"
               ],
@@ -26801,7 +28679,7 @@
             "agent:andy:unit:d3c622e437ff",
             "agent:andy:unit:72abdb0f5534",
             "agent:andy:chain-node:task-iron-sword-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
@@ -27528,6 +29406,7 @@
             "agent:andy:canonical-command:e21e565b5fdd",
             "agent:andy:canonical-command:ddcf4c450a47",
             "agent:andy:chain-node:task-water-bucket-v1:failure",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
@@ -27537,7 +29416,7 @@
             "agent:andy:chain-node:task-water-bucket-v1:failure",
             "agent:andy:chain-node:crafting-node-failure-v1"
           ],
-          "edgeCount": 48,
+          "edgeCount": 49,
           "hasFailureEdges": true
         },
         {
@@ -28245,7 +30124,7 @@
             "agent:andy:chain-node:task-flint-and-steel-v1:craft_flint_and_steel",
             "agent:andy:chain-node:task-flint-and-steel-v1:failure",
             "agent:andy:instruction:task-stone-shovel-v1",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
             "agent:andy:instruction:task-crafting-table-v1"
           ],
@@ -28478,7 +30357,7 @@
             "agent:andy:chain-node:goal-build-nether-portal-from-lava-pool:failure",
             "agent:andy:instruction:goal-find-portal-lava-anchor-v1",
             "agent:andy:instruction:goal-portal-template-replay-v1",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -28922,7 +30801,7 @@
             "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:map_anchor_direction_to_rot",
             "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output",
             "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:goal-portal-template-replay-v1:line_001"
@@ -28947,7 +30826,7 @@
           "stepCount": 4,
           "orderedNodeIds": [
             "agent:andy:instruction:goal-construct-nether-portal-v1",
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool"
@@ -28955,7 +30834,7 @@
           "steps": [
             {
               "index": 1,
-              "nodeId": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+              "nodeId": "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
               "label": "craft a water bucket",
               "detail": "the craft a water bucket instruction chain P-signal is satisfied, or that chain completes successfully.",
               "rawCommand": "!runChain(\"craft a water bucket\")",
@@ -28976,7 +30855,7 @@
               "ok": true,
               "callsChain": "craft a water bucket",
               "targetChainName": "craft a water bucket",
-              "targetInstructionNodeId": "agent:andy:instruction:task-water-bucket-v1"
+              "targetInstructionNodeId": "agent:andy:instruction:native-obtain-water-bucket-v1"
             },
             {
               "index": 2,
@@ -29065,12 +30944,12 @@
           ],
           "visibleNodeIds": [
             "agent:andy:instruction:goal-construct-nether-portal-v1",
-            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:task_water_bucket_v1",
+            "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:craft_water_bucket:native_obtain_water_bucket_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:acquire_flint_and_steel:task_flint_and_steel_v1",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:collect_dirt_scaffold",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:instruction-ref:build_nether_portal_from_lava_pool:goal_build_nether_portal_from_lava_pool",
             "agent:andy:chain-node:goal-construct-nether-portal-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:goal-build-nether-portal-from-lava-pool",
             "agent:andy:instruction:task-stone-shovel-v1"
@@ -29419,7 +31298,7 @@
             "agent:andy:chain-node:task-stone-shovel-v1:collect_stone_for_tools",
             "agent:andy:chain-node:task-stone-shovel-v1:craft_stone_shovel",
             "agent:andy:chain-node:task-stone-shovel-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:chain-node:crafting-node-failure-v1",
             "agent:andy:instruction:task-crafting-table-v1"
@@ -29592,7 +31471,7 @@
             "agent:andy:chain-node:task-crafting-table-v1:craft_planks",
             "agent:andy:chain-node:task-crafting-table-v1:craft_crafting_table",
             "agent:andy:chain-node:task-crafting-table-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:remember_location",
@@ -29767,7 +31646,7 @@
             "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:actual_short_term_memory",
             "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:short_term_memory_usage",
             "agent:andy:chain-node:stm-retrieve-crafting-table-location-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:system:actual-short-term-memory-v1",
@@ -29949,7 +31828,7 @@
             "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:collect_local_oak_logs",
             "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:verify_local_cluster_finished",
             "agent:andy:chain-node:learned_finish_local_oak_log_cluster_v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -30044,7 +31923,7 @@
             "agent:andy:chain-node:task-find-lava-v1:search_lava",
             "agent:andy:chain-node:task-find-lava-v1:move_search_again",
             "agent:andy:chain-node:task-find-lava-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1"
           ],
@@ -30800,7 +32679,7 @@
             "agent:andy:chain-node:goal-portal-template-replay-v1:line_032",
             "agent:andy:chain-node:goal-portal-template-replay-v1:line_033",
             "agent:andy:chain-node:goal-portal-template-replay-v1:failure",
-            "agent:andy:instruction:task-water-bucket-v1",
+            "agent:andy:instruction:native-obtain-water-bucket-v1",
             "agent:andy:instruction:task-flint-and-steel-v1",
             "agent:andy:instruction:task-stone-shovel-v1",
             "agent:andy:chain-node:goal-find-portal-lava-anchor-v1:store_portal_anchor_output"

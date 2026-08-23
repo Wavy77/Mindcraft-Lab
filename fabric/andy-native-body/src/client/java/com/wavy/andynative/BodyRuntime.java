@@ -18,6 +18,8 @@ import com.wavy.andynative.task.NativeWoodCollector;
 import com.wavy.andynative.task.NativeBlockCollector;
 import com.wavy.andynative.task.NativeCommandPrograms;
 import com.wavy.andynative.task.NativeCraftingTask;
+import com.wavy.andynative.task.NativeSmeltingTask;
+import com.wavy.andynative.task.NativeUseOnTask;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -40,6 +42,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     private final NativeWoodCollector woodCollector = new NativeWoodCollector();
     private final NativeBlockCollector blockCollector = new NativeBlockCollector();
     private final NativeCraftingTask craftingTask = new NativeCraftingTask();
+    private final NativeSmeltingTask smeltingTask = new NativeSmeltingTask();
+    private final NativeUseOnTask useOnTask = new NativeUseOnTask();
     private long clientTick;
     private boolean backgroundInputConfigured;
     private volatile boolean motorHudVisible;
@@ -64,6 +68,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         woodCollector.tick(client, planner, bus, nowNanos);
         blockCollector.tick(client, planner, replay, bus, nowNanos);
         craftingTask.tick(client, planner, replay, bus, nowNanos);
+        smeltingTask.tick(client, planner, replay, bus, nowNanos);
+        useOnTask.tick(client, planner, replay, bus, nowNanos);
         replay.tick(client, bus, planner, nowNanos);
         planner.tick(client, bus, nowNanos);
         if (woodCollector.consumeStatusChanged()) {
@@ -74,6 +80,12 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         }
         if (craftingTask.consumeStatusChanged()) {
             server.broadcast("task.status", craftingTask.status());
+        }
+        if (smeltingTask.consumeStatusChanged()) {
+            server.broadcast("task.status", smeltingTask.status());
+        }
+        if (useOnTask.consumeStatusChanged()) {
+            server.broadcast("task.status", useOnTask.status());
         }
         if (replay.consumeStatusChanged()) {
             server.broadcast("replay.status", replay.status());
@@ -221,27 +233,33 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                 case "replay.pause", "replay.cancel" -> replay.cancel(client, bus, planner, type);
                 case "replay.status" -> server.broadcast("replay.status", replay.status());
                 case "task.collect_wood" -> {
-                    blockCollector.cancel(planner, replay, bus, "collect_wood_started");
-                    craftingTask.cancel(client, planner, replay, bus, "collect_wood_started");
-                    replay.cancel(client, bus, planner, "collect_wood_started");
+                    cancelNativeTasks(client, "collect_wood_started");
                     int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
                     woodCollector.start(count, planner, bus);
                 }
                 case "task.collect_blocks" -> {
-                    woodCollector.cancel(planner, bus, "collect_blocks_started");
-                    craftingTask.cancel(client, planner, replay, bus, "collect_blocks_started");
-                    replay.cancel(client, bus, planner, "collect_blocks_started");
+                    cancelNativeTasks(client, "collect_blocks_started");
                     String block = string(payload, "block", "");
                     int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
                     blockCollector.start(block, count, planner, replay, bus);
                 }
                 case "task.craft_recipe" -> {
-                    woodCollector.cancel(planner, bus, "craft_recipe_started");
-                    blockCollector.cancel(planner, replay, bus, "craft_recipe_started");
-                    replay.cancel(client, bus, planner, "craft_recipe_started");
+                    cancelNativeTasks(client, "craft_recipe_started");
                     String item = string(payload, "item", "");
                     int applications = payload.has("applications") ? payload.get("applications").getAsInt() : 1;
                     craftingTask.start(item, applications, planner, replay, bus);
+                }
+                case "task.smelt_item" -> {
+                    cancelNativeTasks(client, "smelt_item_started");
+                    String item = string(payload, "item", "");
+                    int count = payload.has("count") ? payload.get("count").getAsInt() : 1;
+                    smeltingTask.start(item, count, planner, replay, bus);
+                }
+                case "task.use_on" -> {
+                    cancelNativeTasks(client, "use_on_started");
+                    String tool = string(payload, "tool", "");
+                    String target = string(payload, "target", "");
+                    useOnTask.start(tool, target, planner, replay, bus);
                 }
                 case "task.place_here" -> {
                     cancelNativeTasks(client, "place_here_started");
@@ -290,6 +308,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         woodCollector.cancel(planner, bus, reason);
         blockCollector.cancel(planner, replay, bus, reason);
         craftingTask.cancel(client, planner, replay, bus, reason);
+        smeltingTask.cancel(client, planner, replay, bus, reason);
+        useOnTask.cancel(client, planner, replay, bus, reason);
         replay.cancel(client, bus, planner, reason);
     }
 
@@ -299,6 +319,8 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         status.add("collect_wood", woodCollector.status());
         status.add("collect_blocks", blockCollector.status());
         status.add("craft_recipe", craftingTask.status());
+        status.add("smelt_item", smeltingTask.status());
+        status.add("use_on", useOnTask.status());
         return status;
     }
 

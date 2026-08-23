@@ -38,6 +38,16 @@ function quotedName(line, commandName) {
     return match[2];
 }
 
+function twoQuotedNames(line, commandName) {
+    const escaped = commandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = line.match(new RegExp(
+        `^${escaped}\\(\\s*(["'])([^"']+)\\1\\s*,\\s*(["'])([^"']+)\\3\\s*\\)$`,
+        'i',
+    ));
+    if (!match) throw new Error(`usage: ${commandName}("name", "target")`);
+    return { first: match[2], second: match[4] };
+}
+
 export class NativeCommandRouter {
     constructor(bodyClient) {
         this.body = bodyClient;
@@ -91,6 +101,24 @@ export class NativeCommandRouter {
                     'task.craft_recipe',
                     { item: name, applications: count, source: 'AUTONOMOUS' },
                     'craft_recipe',
+                    options,
+                );
+            }
+            case '!smeltItem': {
+                const { name, count } = quotedNameAndCount(line, '!smeltItem');
+                return this.#requestTask(
+                    'task.smelt_item',
+                    { item: name, count, source: 'AUTONOMOUS' },
+                    'smelt_item',
+                    options,
+                );
+            }
+            case '!useOn': {
+                const { first: tool, second: target } = twoQuotedNames(line, '!useOn');
+                return this.#requestTask(
+                    'task.use_on',
+                    { tool, target, source: 'AUTONOMOUS' },
+                    'use_on',
                     options,
                 );
             }

@@ -32,6 +32,10 @@ function labelForCommand(command) {
     }
     const craft = command.match(/^!craftRecipe\(\s*["']([^"']+)["']\s*,\s*(\d+)\s*\)$/i);
     if (craft) return `craft ${craft[1].replaceAll('_', ' ')} x${craft[2]}`;
+    const smelt = command.match(/^!smeltItem\(\s*["']([^"']+)["']\s*,\s*(\d+)\s*\)$/i);
+    if (smelt) return `smelt ${smelt[1].replaceAll('_', ' ')} x${smelt[2]}`;
+    const useOn = command.match(/^!useOn\(\s*["']([^"']+)["']\s*,\s*["']([^"']+)["']\s*\)$/i);
+    if (useOn) return `use ${useOn[1].replaceAll('_', ' ')} on ${useOn[2].replaceAll('_', ' ')}`;
     return command.replace(/^!/, '').replace(/\(.*/, '').replaceAll('_', ' ');
 }
 

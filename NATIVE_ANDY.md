@@ -64,6 +64,8 @@ It accepts stdin and `/andy` forwarded instructions. Current compatibility comma
 - `!goToCoordinates(x, y, z, range)` or space-separated coordinates
 - `!collectBlocks("block", count)`
 - `!craftRecipe("item", recipeApplications)`
+- `!smeltItem("input_item", count)`
+- `!useOn("bucket", "water")` (also supports source lava)
 - `!placeHere("block_item")`
 - `!breakBlockAt(x, y, z)`
 - `!runChain("instruction")`
@@ -75,7 +77,7 @@ The native startup modules contain no import of Mineflayer, `initBot`, or the le
 
 Every command received from stdin or `/andy` writes a paired trace under `bots/andy/logs/` and `bots/andy/debug logs/`. The concise trace retains command-node starts, signals, and failure bundles and is mirrored to the operator's Minecraft chat; the debug trace retains every command, BODY status event, output, and terminal state. Native `!runChain` executes each command-bearing node in order with fail-stop behavior and returns both trace paths.
 
-The native chain overlay lives in `bots/andy/native_chains.json` and is merged into the memory visualizer without changing `task_memories.json`. Its first compatibility chain is `!runChain("craft a wooden sword")`: collect one compatible log species, craft matching planks, craft a table, craft sticks, and craft the sword. Native collection performs its own world search, so the old standalone `!searchForBlock` node is intentionally absent; the old `!givePlayer` node is also absent until native player-to-player handoff exists.
+The native chain overlay lives in `bots/andy/native_chains.json` and is merged into the memory visualizer without changing `task_memories.json`. It includes `!runChain("craft a wooden sword")` and `!runChain("obtain a water bucket")`. Native collection performs its own Fabric-world search, so old standalone `!searchForBlock` nodes are intentionally absent. The water-bucket overlay also omits the redundant explicit furnace-placement node because native smelting finds or places its furnace itself, and it replaces the legacy surface/move-away sequence with a bounded search for reachable source water. Legacy memories remain unchanged.
 
 ## Planner and replay status
 
@@ -85,7 +87,9 @@ Baritone 1.21.11 is pinned at `bc3dcde2fdb7568ec3a1aade475f1a8ebe574e09`. `scrip
 
 `MotorProgramReplay` executes movement, jumping, breaking, placement, fluid, bucket, item-on-block, pin metadata, and supported conditions through the REPLAY source. It approaches, aligns Andy's raycast with bounded mouse input, chooses a suitable tool, moves required items into the hotbar through visible inventory-screen clicks when necessary, attacks/uses through vanilla paths, observes authoritative block/fluid state, and exposes action index, source line, pre-state, observed state, and failure reason.
 
-`!collectBlocks` scans Andy's loaded Fabric world, asks the planner for each reachable stance, breaks through held attack input, walks over the server-created drop, and counts only confirmed inventory gains. `!craftRecipe` resolves recipes from Andy's recipe book, opens the inventory or physically uses a crafting table, clicks one recipe application at a time, and verifies each output delta. Three-by-three crafting requires a reachable table or a crafting table in Andy's inventory; an automatically placed table remains in the world for reuse. These compatibility tasks use native client raycasts and server-authoritative world state, not Mineflayer objects or a Node Minecraft connection.
+`!collectBlocks` scans Andy's loaded Fabric world, asks the planner for each reachable stance, breaks through held attack input, walks over the server-created drop, and counts only confirmed inventory gains. `!craftRecipe` resolves recipes from Andy's recipe book, opens the inventory or physically uses a crafting table, clicks one recipe application at a time, and verifies each output delta. Three-by-three crafting requires a reachable table or a crafting table in Andy's inventory; an automatically placed table remains in the world for reuse.
+
+`!smeltItem` finds a reachable furnace or physically places one from Andy's inventory, aims and right-clicks to open it, moves the requested input and enough ordinary fuel with visible native GUI clicks, waits for vanilla cooking, takes the output, and succeeds only after the expected inventory gain. The first slice requires the requested input and selected fuel each to be available in a single inventory stack and refuses incompatible pre-existing furnace contents. `!useOn("bucket", "water")` finds reachable source water with a dry stance, selects or moves the empty bucket into Andy's hotbar, aims, right-clicks, and requires the empty-bucket-to-water-bucket inventory transition. These compatibility tasks use native client raycasts and server-authoritative world state, not Mineflayer objects or a Node Minecraft connection.
 
 ## Recording and learning artifacts
 
@@ -102,5 +106,5 @@ After installing the existing lockfile into this isolated checkout, the legacy c
 The 2026-08-21 two-player session live-verified separate player connections, F5/F6 teleoperation, native attack/use/hotbar input, local-socket-only cognition, and the complete craft, place, collect, and coordinate-break paths. The following remain future gates:
 
 - Baritone terrain traversal after its motor-output adapter audit
-- crafting-screen support beyond ordinary recipe-book crafting (furnaces, smithing, and arbitrary container organization)
+- smithing and arbitrary container organization beyond the new furnace compatibility slice
 - long terrain-heavy collection runs beyond the conservative flat-ground planner

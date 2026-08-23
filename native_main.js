@@ -57,7 +57,11 @@ body.on('task.status', (task) => {
     }
     const progress = task.task === 'craft_recipe'
         ? `${task.crafted ?? 0}/${task.requested ?? 0}`
-        : `${task.collected ?? 0}/${task.requested ?? 0}`;
+        : task.task === 'smelt_item'
+            ? `${task.smelted ?? 0}/${task.requested ?? 0}`
+            : task.task === 'use_on'
+                ? `${task.result_inventory_observed ?? 0} ${task.result_item ?? ''}`.trim()
+                : `${task.collected ?? 0}/${task.requested ?? 0}`;
     process.stdout.write(
         `[native-task] ${task.task} state=${task.state} phase=${task.phase} `
         + `progress=${progress} target=${JSON.stringify(task.target ?? null)} `

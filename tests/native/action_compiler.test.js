@@ -69,7 +69,7 @@ test('native command router maps collect wood to the native body task', async ()
     ]);
 });
 
-test('native command router maps legacy collect, craft, and place signatures without Mineflayer', async () => {
+test('native command router maps legacy collect, craft, smelt, use-on, and place signatures without Mineflayer', async () => {
     const requests = [];
     const router = new NativeCommandRouter({
         request: async (type, payload) => {
@@ -80,6 +80,8 @@ test('native command router maps legacy collect, craft, and place signatures wit
 
     await router.execute('!collectBlocks("stone", 3)');
     await router.execute("!craftRecipe('stone_pickaxe', 1)");
+    await router.execute('!smeltItem("raw_iron", 3)');
+    await router.execute('!useOn("bucket", "water")');
     await router.execute('!placeHere("crafting_table")');
 
     assert.deepEqual(requests, [
@@ -90,6 +92,14 @@ test('native command router maps legacy collect, craft, and place signatures wit
         {
             type: 'task.craft_recipe',
             payload: { item: 'stone_pickaxe', applications: 1, source: 'AUTONOMOUS' },
+        },
+        {
+            type: 'task.smelt_item',
+            payload: { item: 'raw_iron', count: 3, source: 'AUTONOMOUS' },
+        },
+        {
+            type: 'task.use_on',
+            payload: { tool: 'bucket', target: 'water', source: 'AUTONOMOUS' },
         },
         {
             type: 'task.place_here',
@@ -109,6 +119,8 @@ test('native compatibility commands reject malformed or unsafe counts before IPC
 
     await assert.rejects(router.execute('!collectBlocks("dirt", 0)'), /between 1 and 64/);
     await assert.rejects(router.execute('!craftRecipe("stick", 65)'), /between 1 and 64/);
+    await assert.rejects(router.execute('!smeltItem("raw_iron", 0)'), /between 1 and 64/);
+    await assert.rejects(router.execute('!useOn("bucket", water)'), /usage/);
     await assert.rejects(router.execute('!placeHere(crafting_table)'), /usage/);
     assert.deepEqual(requests, []);
 });

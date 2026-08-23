@@ -622,7 +622,7 @@ function executableNodeMetadata(command) {
 }
 
 function commandCategory(action) {
-    if (action.startsWith('craft')) return 'craft';
+    if (action.startsWith('craft') || action.startsWith('smelt')) return 'craft';
     if (action.startsWith('search')) return 'search';
     if (action.startsWith('collect')) return 'collect';
     if (action.startsWith('give')) return 'handoff';
@@ -730,6 +730,19 @@ export function commandToMemoryUnit(command) {
                     ? `Craft ${first}.`
                     : `Craft ${count} ${first}.`;
             }
+            break;
+        }
+        case 'smeltItem': {
+            const count = typeof args[1] === 'number' ? args[1] : null;
+            label = count == null ? `smelt ${first}` : `smelt ${first} x${count}`;
+            detail = count == null
+                ? `Smelt ${first} through a native furnace interaction.`
+                : `Smelt ${count} ${first} through a native furnace interaction.`;
+            break;
+        }
+        case 'useOn': {
+            label = `use ${first} on ${second}`;
+            detail = `Use ${first} on ${second} through native aim and right-click input.`;
             break;
         }
         case 'givePlayer': {

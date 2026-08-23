@@ -35,6 +35,26 @@ class FakeBody extends EventEmitter {
                 crafted: payload.applications,
                 requested: payload.applications,
             }));
+        } else if (type === 'task.smelt_item') {
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'smelt_item',
+                state: 'succeeded',
+                reason: 'requested_items_smelted',
+                item: payload.item,
+                output_item: 'iron_ingot',
+                smelted: payload.count,
+                requested: payload.count,
+            }));
+        } else if (type === 'task.use_on') {
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'use_on',
+                state: 'succeeded',
+                reason: 'bucket_filled_from_source',
+                tool: payload.tool,
+                target_type: payload.target,
+                result_item: 'water_bucket',
+                result_inventory_observed: 1,
+            }));
         } else if (type === 'state.request') {
             queueMicrotask(() => this.emit('state.telemetry', { connected_to_world: true, client_tick: 42 }));
         }
@@ -100,6 +120,37 @@ test('every direct native instruction produces paired logs, including state requ
     const debugPath = output.match(/^\[NATIVE_COMMAND\] debug_log=(.+)$/m)[1];
     assert.match(await readFile(logPath, 'utf8'), /\[S_START\] "!state"/);
     assert.match(await readFile(debugPath, 'utf8'), /\[STATUS\] event=state.telemetry/);
+});
+
+test('native water-bucket chain executes smelting and source-water right-click command nodes', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({
+        entries: [{
+            id: 'water-bucket',
+            instruction: 'obtain a water bucket',
+            replay_steps: [
+                '!smeltItem("raw_iron", 3)',
+                '!craftRecipe("bucket", 1)',
+                '!useOn("bucket", "water")',
+            ],
+        }],
+    }), 'utf8');
+    const body = new FakeBody();
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("obtain a water bucket")', { timeoutMs: 1000 });
+    assert.match(output, /state=success/);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ type }) => type),
+        ['task.smelt_item', 'task.craft_recipe', 'task.use_on'],
+    );
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[S_START\] "smelt raw iron x3"/m);
+    assert.match(concise, /\[SIGNAL\] "use bucket on water" → "complete" ✔/);
 });
 
 test('native command failures write the concise failure bundle', async (t) => {

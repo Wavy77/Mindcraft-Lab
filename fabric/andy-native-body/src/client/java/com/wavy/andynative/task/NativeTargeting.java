@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -70,6 +71,36 @@ public final class NativeTargeting {
         Vec3d aimPoint,
         BlockPos forbiddenFeet
     ) {
+        return findInteractionStance(
+            client,
+            raycastTarget,
+            aimPoint,
+            forbiddenFeet,
+            RaycastContext.FluidHandling.NONE
+        );
+    }
+
+    public static Optional<InteractionStance> findFluidInteractionStance(
+        MinecraftClient client,
+        BlockPos source,
+        Vec3d aimPoint
+    ) {
+        return findInteractionStance(
+            client,
+            source,
+            aimPoint,
+            source,
+            RaycastContext.FluidHandling.SOURCE_ONLY
+        );
+    }
+
+    private static Optional<InteractionStance> findInteractionStance(
+        MinecraftClient client,
+        BlockPos raycastTarget,
+        Vec3d aimPoint,
+        BlockPos forbiddenFeet,
+        RaycastContext.FluidHandling fluidHandling
+    ) {
         if (client.player == null || client.world == null) return Optional.empty();
         return candidateStances(raycastTarget)
             .filter(feet -> forbiddenFeet == null || !feet.equals(forbiddenFeet))
@@ -77,10 +108,70 @@ public final class NativeTargeting {
             .map(feet -> new InteractionStance(feet.toImmutable(), raycastTarget.toImmutable(), aimPoint))
             .filter(stance -> Vec3d.ofBottomCenter(stance.feet()).add(0.0, client.player.getStandingEyeHeight(), 0.0)
                 .distanceTo(stance.aimPoint()) <= MAX_INTERACTION_DISTANCE)
-            .filter(stance -> raycastHits(client, stance))
+            .filter(stance -> raycastHits(client, stance, fluidHandling))
             .min(Comparator.comparingDouble(stance ->
                 client.player.squaredDistanceTo(Vec3d.ofBottomCenter(stance.feet()))
             ));
+    }
+
+    public static Optional<InteractionTarget> findNearestSourceFluid(
+        MinecraftClient client,
+        String requestedFluid,
+        int horizontalRadius,
+        int verticalRadius
+    ) {
+        if (client.player == null || client.world == null) return Optional.empty();
+        String fluid = requestedFluid.startsWith("minecraft:")
+            ? requestedFluid.substring("minecraft:".length())
+            : requestedFluid;
+        BlockPos origin = client.player.getBlockPos();
+        InteractionTarget best = null;
+        double bestScore = Double.POSITIVE_INFINITY;
+        for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
+            for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
+                for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
+                    BlockPos candidate = origin.add(dx, dy, dz);
+                    var fluidState = client.world.getFluidState(candidate);
+                    boolean matches = switch (fluid) {
+                        case "water" -> fluidState.isIn(FluidTags.WATER);
+                        case "lava" -> fluidState.isIn(FluidTags.LAVA);
+                        default -> false;
+                    };
+                    if (!matches || !fluidState.isStill()) continue;
+                    Optional<InteractionStance> stance = findFluidInteractionStance(
+                        client,
+                        candidate,
+                        Vec3d.ofCenter(candidate)
+                    );
+                    if (stance.isEmpty()) continue;
+                    double verticalPenalty = Math.abs(candidate.getY() - client.player.getY()) * 16.0;
+                    double score = client.player.squaredDistanceTo(Vec3d.ofCenter(candidate)) + verticalPenalty;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = new InteractionTarget(candidate.toImmutable(), stance.get());
+                    }
+                }
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    /** The ordinary crosshair target ignores fluids. Bucket use performs its own
+     * source-fluid raycast, so native bucket input must validate the same ray. */
+    public static boolean currentPlayerRaycastHitsSourceFluid(
+        MinecraftClient client,
+        BlockPos source,
+        Vec3d aimPoint
+    ) {
+        if (client.player == null || client.world == null) return false;
+        BlockHitResult hit = client.world.raycast(new RaycastContext(
+            client.player.getEyePos(),
+            aimPoint,
+            RaycastContext.ShapeType.OUTLINE,
+            RaycastContext.FluidHandling.SOURCE_ONLY,
+            client.player
+        ));
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(source);
     }
 
     public static Optional<InteractionTarget> findNearestBlock(
@@ -138,13 +229,17 @@ public final class NativeTargeting {
             && !groundState.getCollisionShape(client.world, groundPos).isEmpty();
     }
 
-    private static boolean raycastHits(MinecraftClient client, InteractionStance stance) {
+    private static boolean raycastHits(
+        MinecraftClient client,
+        InteractionStance stance,
+        RaycastContext.FluidHandling fluidHandling
+    ) {
         Vec3d eye = Vec3d.ofBottomCenter(stance.feet()).add(0.0, client.player.getStandingEyeHeight(), 0.0);
         BlockHitResult hit = client.world.raycast(new RaycastContext(
             eye,
             stance.aimPoint(),
             RaycastContext.ShapeType.OUTLINE,
-            RaycastContext.FluidHandling.NONE,
+            fluidHandling,
             client.player
         ));
         return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(stance.raycastTarget());
