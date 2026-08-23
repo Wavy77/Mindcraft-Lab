@@ -7,6 +7,8 @@ import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import java.time.Duration;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.client.MinecraftClient;
@@ -22,7 +24,7 @@ public final class NativeBlockCollector {
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/collect_blocks");
     private static final int SEARCH_RADIUS = 48;
     private static final int SEARCH_VERTICAL_RADIUS = 24;
-    private static final long BREAK_TIMEOUT = Duration.ofSeconds(60).toNanos();
+    private static final long BREAK_TIMEOUT = Duration.ofMinutes(5).toNanos();
     private static final long PICKUP_TIMEOUT = Duration.ofSeconds(12).toNanos();
 
     private String requestedBlock = "";
@@ -39,6 +41,10 @@ public final class NativeBlockCollector {
     private int inventoryObserved;
     private BlockPos target;
     private Block originalBlock;
+    private List<NativeTargeting.InteractionTarget> searchCandidates = List.of();
+    private int searchCandidateIndex;
+    private int routeRejected;
+    private String lastRouteProbe = "";
     private long phaseStartedNanos;
     private boolean statusChanged;
 
@@ -66,6 +72,10 @@ public final class NativeBlockCollector {
         inventoryObserved = 0;
         target = null;
         originalBlock = null;
+        searchCandidates = List.of();
+        searchCandidateIndex = 0;
+        routeRejected = 0;
+        lastRouteProbe = "";
         reason = "";
         state = "running";
         setPhase("searching", System.nanoTime());
@@ -84,24 +94,42 @@ public final class NativeBlockCollector {
             return;
         }
         switch (phase) {
-            case "searching" -> search(client, replay, bus, nowNanos);
+            case "searching" -> search(client, planner, replay, bus, nowNanos);
             case "breaking" -> monitorBreak(client, planner, replay, bus, nowNanos);
             case "collecting_drop" -> collectDrop(client, planner, replay, bus, nowNanos);
             default -> fail(planner, replay, bus, "INVALID_TASK_PHASE", nowNanos);
         }
     }
 
-    private void search(MinecraftClient client, MotorProgramReplay replay, MotorIntentBus bus, long nowNanos) {
-        NativeTargeting.InteractionTarget found = isAnyLog(requestedBlock) && selectedLogType.isBlank()
-            ? NativeTargeting.findNearestLog(client, SEARCH_RADIUS, SEARCH_VERTICAL_RADIUS).orElse(null)
-            : NativeTargeting.findNearestBlock(
-                client,
-                acceptedBlocks,
-                SEARCH_RADIUS,
-                SEARCH_VERTICAL_RADIUS
-            ).orElse(null);
-        if (found == null) {
-            failWithoutReplay("NO_REACHABLE_BLOCK_IN_SEARCH_RADIUS", nowNanos);
+    private void search(
+        MinecraftClient client,
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        long nowNanos
+    ) {
+        if (searchCandidates.isEmpty() && searchCandidateIndex == 0) {
+            searchCandidates = isAnyLog(requestedBlock) && selectedLogType.isBlank()
+                ? NativeTargeting.findLogCandidates(
+                    client, SEARCH_RADIUS, SEARCH_VERTICAL_RADIUS, 32, Set.of()
+                )
+                : NativeTargeting.findBlockCandidates(
+                    client, acceptedBlocks, SEARCH_RADIUS, SEARCH_VERTICAL_RADIUS, 48, Set.of()
+                );
+        }
+        if (searchCandidateIndex >= searchCandidates.size()) {
+            String failure = routeRejected > 0
+                ? "NO_PLANNER_REACHABLE_BLOCK_IN_SEARCH_RADIUS"
+                : "NO_INTERACTABLE_BLOCK_IN_SEARCH_RADIUS";
+            failWithoutReplay(failure, nowNanos);
+            return;
+        }
+        NativeTargeting.InteractionTarget found = searchCandidates.get(searchCandidateIndex++);
+        PlannerPort.RouteProbe probe = planner.probe(client, Vec3d.ofBottomCenter(found.stance().feet()));
+        lastRouteProbe = probe.reason();
+        if (!probe.reachable()) {
+            routeRejected++;
+            statusChanged = true;
             return;
         }
         target = found.block();
@@ -146,7 +174,12 @@ public final class NativeBlockCollector {
             return;
         }
         if (!"succeeded".equals(replayState)) return;
-        planner.goTo(new Vec3d(target.getX() + 0.5, client.player.getY(), target.getZ() + 0.5));
+        var pickupStance = NativeTargeting.findPlannerReachablePickupStance(client, planner, target);
+        if (pickupStance.isEmpty()) {
+            fail(planner, replay, bus, "NO_PLANNER_REACHABLE_PICKUP_STANCE", nowNanos);
+            return;
+        }
+        planner.goTo(Vec3d.ofBottomCenter(pickupStance.get()), MotorSource.AUTONOMOUS, 0.65);
         setPhase("collecting_drop", nowNanos);
     }
 
@@ -169,8 +202,20 @@ public final class NativeBlockCollector {
             } else {
                 target = null;
                 originalBlock = null;
+                searchCandidates = List.of();
+                searchCandidateIndex = 0;
                 setPhase("searching", nowNanos);
             }
+            return;
+        }
+        String plannerState = planner.status().has("state")
+            ? planner.status().get("state").getAsString()
+            : "unknown";
+        if ("failed".equals(plannerState)) {
+            String plannerDetail = planner.status().has("detail")
+                ? planner.status().get("detail").getAsString()
+                : "unknown";
+            fail(planner, replay, bus, "PICKUP_NAVIGATION_FAILED:" + plannerDetail, nowNanos);
             return;
         }
         if (nowNanos - phaseStartedNanos > PICKUP_TIMEOUT) {
@@ -257,6 +302,10 @@ public final class NativeBlockCollector {
         result.addProperty("collected", collected);
         result.addProperty("inventory_before", inventoryBefore);
         result.addProperty("inventory_observed", inventoryObserved);
+        result.addProperty("route_rejected", routeRejected);
+        result.addProperty("candidate_index", searchCandidateIndex);
+        result.addProperty("candidate_count", searchCandidates.size());
+        if (!lastRouteProbe.isBlank()) result.addProperty("last_route_probe", lastRouteProbe);
         if (!selectedLogType.isBlank()) result.addProperty("selected_log_type", selectedLogType);
         if (!selectedPlankType.isBlank()) result.addProperty("selected_plank_type", selectedPlankType);
         if (target != null) {
@@ -332,6 +381,6 @@ public final class NativeBlockCollector {
 
     private static String stripNamespace(String identifier) {
         int separator = identifier.indexOf(':');
-        return separator < 0 ? identifier : identifier.substring(separator + 1);
+        return (separator < 0 ? identifier : identifier.substring(separator + 1)).toLowerCase(Locale.ROOT);
     }
 }

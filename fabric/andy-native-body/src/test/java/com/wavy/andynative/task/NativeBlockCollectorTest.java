@@ -23,6 +23,7 @@ final class NativeBlockCollectorTest {
         assertTrue(NativeBlockCollector.acceptedBlockPaths("iron_ore").contains("deepslate_iron_ore"));
         assertEquals(Set.of("cobblestone"), NativeBlockCollector.acceptedDropPaths("stone"));
         assertEquals(Set.of("gravel", "flint"), NativeBlockCollector.acceptedDropPaths("gravel"));
+        assertEquals(Set.of("stone"), NativeBlockCollector.acceptedBlockPaths("Stone"));
     }
 
     @Test

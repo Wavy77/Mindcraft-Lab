@@ -22,7 +22,7 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
 public final class MotorProgramReplay {
-    private static final long ACTION_TIMEOUT_NANOS = 45_000_000_000L;
+    private static final long ACTION_TIMEOUT_NANOS = 240_000_000_000L;
     private static final double MAX_MOUSE_COUNTS = 20.0;
     // Vanilla movement advances in discrete, momentum-bearing steps. Requiring
     // an eight-centimetre center lock makes the body orbit a stance after a
@@ -100,7 +100,15 @@ public final class MotorProgramReplay {
         String why
     ) {
         inventoryAutomation.closeOpenedScreen(client);
-        cancel(bus, planner, why);
+        planner.cancel(client, why);
+        inventoryAutomation.reset();
+        bus.release(MotorSource.REPLAY);
+        if ("running".equals(state)) {
+            state = "interrupted";
+            reason = why;
+            setPhase("interrupted");
+            statusChanged = true;
+        }
     }
 
     public synchronized void tick(
@@ -247,7 +255,14 @@ public final class MotorProgramReplay {
             if (!"succeeded".equals(plannerState)) {
                 setPhase("navigating_to_interaction_stance");
                 if ("failed".equals(plannerState) || "cancelled".equals(plannerState)) {
-                    fail(bus, "INTERACTION_NAVIGATION_" + plannerState.toUpperCase(), observedState);
+                    String plannerDetail = planner.status().has("detail")
+                        ? planner.status().get("detail").getAsString()
+                        : "unknown";
+                    fail(
+                        bus,
+                        "INTERACTION_NAVIGATION_" + plannerState.toUpperCase() + ":" + plannerDetail,
+                        observedState
+                    );
                 }
                 return;
             }

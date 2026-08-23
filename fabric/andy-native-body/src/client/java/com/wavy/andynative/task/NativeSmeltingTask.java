@@ -166,11 +166,10 @@ public final class NativeSmeltingTask {
         MotorIntentBus bus,
         long nowNanos
     ) {
-        NativeTargeting.InteractionTarget found = NativeTargeting.findNearestBlock(
+        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
             client,
-            Set.of("furnace"),
-            16,
-            8
+            planner,
+            NativeTargeting.findBlockCandidates(client, Set.of("furnace"), 16, 8, 12, Set.of())
         ).orElse(null);
         if (found == null) {
             if (countItem(client, "furnace") < 1) {

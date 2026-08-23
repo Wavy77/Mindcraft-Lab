@@ -1,8 +1,13 @@
 package com.wavy.andynative.task;
 
+import com.wavy.andynative.planner.PlannerPort;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Set;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.stream.Stream;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
@@ -26,31 +31,38 @@ public final class NativeTargeting {
         int horizontalRadius,
         int verticalRadius
     ) {
-        if (client.player == null || client.world == null) return Optional.empty();
+        return findLogCandidates(client, horizontalRadius, verticalRadius, 1, Set.of())
+            .stream().findFirst();
+    }
+
+    public static List<InteractionTarget> findLogCandidates(
+        MinecraftClient client,
+        int horizontalRadius,
+        int verticalRadius,
+        int limit,
+        Set<BlockPos> excluded
+    ) {
+        if (client.player == null || client.world == null || limit < 1) return List.of();
         BlockPos origin = client.player.getBlockPos();
-        InteractionTarget best = null;
-        double bestScore = Double.POSITIVE_INFINITY;
+        int rawLimit = Math.max(128, limit * 16);
+        PriorityQueue<ScoredBlock> nearest = candidateQueue(rawLimit);
         for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
             for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
                 for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
                     BlockPos candidate = origin.add(dx, dy, dz);
+                    if (excluded.contains(candidate)) continue;
                     if (!client.world.getBlockState(candidate).isIn(BlockTags.LOGS)) continue;
                     // Prefer cutting trunks from their currently lowest log. Breaking a
                     // canopy log can leave the drop resting on lower trunk or leaf blocks,
                     // outside ordinary player pickup range.
                     if (client.world.getBlockState(candidate.down()).isIn(BlockTags.LOGS)) continue;
-                    Optional<InteractionStance> stance = findInteractionStance(client, candidate);
-                    if (stance.isEmpty()) continue;
                     double verticalPenalty = Math.abs(candidate.getY() - client.player.getY()) * 16.0;
                     double score = client.player.squaredDistanceTo(Vec3d.ofCenter(candidate)) + verticalPenalty;
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = new InteractionTarget(candidate.toImmutable(), stance.get());
-                    }
+                    offerCandidate(nearest, new ScoredBlock(candidate.toImmutable(), score), rawLimit);
                 }
             }
         }
-        return Optional.ofNullable(best);
+        return resolveCandidates(client, nearest, limit, RaycastContext.FluidHandling.NONE, false);
     }
 
     public static Optional<InteractionStance> findInteractionStance(MinecraftClient client, BlockPos target) {
@@ -120,17 +132,31 @@ public final class NativeTargeting {
         int horizontalRadius,
         int verticalRadius
     ) {
-        if (client.player == null || client.world == null) return Optional.empty();
+        return findSourceFluidCandidates(
+            client, requestedFluid, horizontalRadius, verticalRadius, 1, Set.of()
+        ).stream().findFirst();
+    }
+
+    public static List<InteractionTarget> findSourceFluidCandidates(
+        MinecraftClient client,
+        String requestedFluid,
+        int horizontalRadius,
+        int verticalRadius,
+        int limit,
+        Set<BlockPos> excluded
+    ) {
+        if (client.player == null || client.world == null || limit < 1) return List.of();
         String fluid = requestedFluid.startsWith("minecraft:")
             ? requestedFluid.substring("minecraft:".length())
             : requestedFluid;
         BlockPos origin = client.player.getBlockPos();
-        InteractionTarget best = null;
-        double bestScore = Double.POSITIVE_INFINITY;
+        int rawLimit = Math.max(256, limit * 32);
+        PriorityQueue<ScoredBlock> nearest = candidateQueue(rawLimit);
         for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
             for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
                 for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
                     BlockPos candidate = origin.add(dx, dy, dz);
+                    if (excluded.contains(candidate)) continue;
                     var fluidState = client.world.getFluidState(candidate);
                     boolean matches = switch (fluid) {
                         case "water" -> fluidState.isIn(FluidTags.WATER);
@@ -138,22 +164,13 @@ public final class NativeTargeting {
                         default -> false;
                     };
                     if (!matches || !fluidState.isStill()) continue;
-                    Optional<InteractionStance> stance = findFluidInteractionStance(
-                        client,
-                        candidate,
-                        Vec3d.ofCenter(candidate)
-                    );
-                    if (stance.isEmpty()) continue;
                     double verticalPenalty = Math.abs(candidate.getY() - client.player.getY()) * 16.0;
                     double score = client.player.squaredDistanceTo(Vec3d.ofCenter(candidate)) + verticalPenalty;
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = new InteractionTarget(candidate.toImmutable(), stance.get());
-                    }
+                    offerCandidate(nearest, new ScoredBlock(candidate.toImmutable(), score), rawLimit);
                 }
             }
         }
-        return Optional.ofNullable(best);
+        return resolveCandidates(client, nearest, limit, RaycastContext.FluidHandling.SOURCE_ONLY, true);
     }
 
     /** The ordinary crosshair target ignores fluids. Bucket use performs its own
@@ -180,27 +197,133 @@ public final class NativeTargeting {
         int horizontalRadius,
         int verticalRadius
     ) {
-        if (client.player == null || client.world == null || acceptedBlockPaths.isEmpty()) return Optional.empty();
+        return findBlockCandidates(
+            client, acceptedBlockPaths, horizontalRadius, verticalRadius, 1, Set.of()
+        ).stream().findFirst();
+    }
+
+    public static Optional<InteractionTarget> firstPlannerReachable(
+        MinecraftClient client,
+        PlannerPort planner,
+        List<InteractionTarget> candidates
+    ) {
+        for (InteractionTarget candidate : candidates) {
+            PlannerPort.RouteProbe probe = planner.probe(
+                client,
+                Vec3d.ofBottomCenter(candidate.stance().feet())
+            );
+            if (probe.reachable()) return Optional.of(candidate);
+        }
+        return Optional.empty();
+    }
+
+    /** Find a standable, routeable feet position close enough to collect the
+     * item entity produced at a block. The mined block itself is not always a
+     * valid goal: its head cell may still be solid in a tunnel. */
+    public static Optional<BlockPos> findPlannerReachablePickupStance(
+        MinecraftClient client,
+        PlannerPort planner,
+        BlockPos dropBlock
+    ) {
+        if (client.player == null || client.world == null) return Optional.empty();
+        List<BlockPos> candidates = new ArrayList<>();
+        for (int dy = -2; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos feet = dropBlock.add(dx, dy, dz);
+                    if (isStandable(client, feet)) candidates.add(feet.toImmutable());
+                }
+            }
+        }
+        Vec3d dropCenter = Vec3d.ofCenter(dropBlock);
+        candidates.sort(Comparator
+            .comparingDouble((BlockPos feet) -> Vec3d.ofBottomCenter(feet).squaredDistanceTo(dropCenter))
+            .thenComparingDouble(feet -> client.player.squaredDistanceTo(Vec3d.ofBottomCenter(feet))));
+        for (BlockPos feet : candidates) {
+            PlannerPort.RouteProbe probe = planner.probe(client, Vec3d.ofBottomCenter(feet));
+            if (probe.reachable()) return Optional.of(feet);
+        }
+        return Optional.empty();
+    }
+
+    public static List<InteractionTarget> findBlockCandidates(
+        MinecraftClient client,
+        Set<String> acceptedBlockPaths,
+        int horizontalRadius,
+        int verticalRadius,
+        int limit,
+        Set<BlockPos> excluded
+    ) {
+        if (client.player == null || client.world == null || acceptedBlockPaths.isEmpty() || limit < 1) {
+            return List.of();
+        }
         BlockPos origin = client.player.getBlockPos();
-        InteractionTarget best = null;
-        double bestScore = Double.POSITIVE_INFINITY;
+        int rawLimit = Math.max(256, limit * 48);
+        PriorityQueue<ScoredBlock> nearest = candidateQueue(rawLimit);
         for (int dy = -verticalRadius; dy <= verticalRadius; dy++) {
             for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
                 for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
                     BlockPos candidate = origin.add(dx, dy, dz);
+                    if (excluded.contains(candidate)) continue;
                     String path = Registries.BLOCK.getId(client.world.getBlockState(candidate).getBlock()).getPath();
                     if (!acceptedBlockPaths.contains(path)) continue;
-                    Optional<InteractionStance> stance = findInteractionStance(client, candidate);
-                    if (stance.isEmpty()) continue;
-                    double score = client.player.squaredDistanceTo(Vec3d.ofCenter(candidate));
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = new InteractionTarget(candidate.toImmutable(), stance.get());
-                    }
+                    if (!hasExposedFace(client, candidate)) continue;
+                    double verticalPenalty = Math.abs(candidate.getY() - client.player.getY()) * 8.0;
+                    double score = client.player.squaredDistanceTo(Vec3d.ofCenter(candidate)) + verticalPenalty;
+                    offerCandidate(nearest, new ScoredBlock(candidate.toImmutable(), score), rawLimit);
                 }
             }
         }
-        return Optional.ofNullable(best);
+        return resolveCandidates(client, nearest, limit, RaycastContext.FluidHandling.NONE, false);
+    }
+
+    private static PriorityQueue<ScoredBlock> candidateQueue(int limit) {
+        return new PriorityQueue<>(Math.max(1, limit), Comparator.comparingDouble(ScoredBlock::score).reversed());
+    }
+
+    private static void offerCandidate(PriorityQueue<ScoredBlock> queue, ScoredBlock candidate, int limit) {
+        if (queue.size() < limit) {
+            queue.add(candidate);
+        } else if (candidate.score() < queue.peek().score()) {
+            queue.poll();
+            queue.add(candidate);
+        }
+    }
+
+    private static List<InteractionTarget> resolveCandidates(
+        MinecraftClient client,
+        PriorityQueue<ScoredBlock> nearest,
+        int limit,
+        RaycastContext.FluidHandling fluidHandling,
+        boolean forbidTargetFeet
+    ) {
+        List<ScoredBlock> ordered = new ArrayList<>(nearest);
+        ordered.sort(Comparator.comparingDouble(ScoredBlock::score));
+        List<InteractionTarget> result = new ArrayList<>(limit);
+        Set<BlockPos> seen = new HashSet<>();
+        for (ScoredBlock candidate : ordered) {
+            if (!seen.add(candidate.pos())) continue;
+            Optional<InteractionStance> stance = findInteractionStance(
+                client,
+                candidate.pos(),
+                Vec3d.ofCenter(candidate.pos()),
+                forbidTargetFeet ? candidate.pos() : null,
+                fluidHandling
+            );
+            stance.ifPresent(value -> result.add(new InteractionTarget(candidate.pos(), value)));
+            if (result.size() >= limit) break;
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean hasExposedFace(MinecraftClient client, BlockPos pos) {
+        for (BlockPos neighbor : List.of(
+            pos.up(), pos.down(), pos.north(), pos.south(), pos.east(), pos.west()
+        )) {
+            BlockState state = client.world.getBlockState(neighbor);
+            if (state.getCollisionShape(client.world, neighbor).isEmpty()) return true;
+        }
+        return false;
     }
 
     private static Stream<BlockPos> candidateStances(BlockPos target) {
@@ -246,6 +369,9 @@ public final class NativeTargeting {
     }
 
     public record InteractionTarget(BlockPos block, InteractionStance stance) {
+    }
+
+    private record ScoredBlock(BlockPos pos, double score) {
     }
 
     public record InteractionStance(BlockPos feet, BlockPos raycastTarget, Vec3d aimPoint) {

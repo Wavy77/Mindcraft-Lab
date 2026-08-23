@@ -81,13 +81,15 @@ The native chain overlay lives in `bots/andy/native_chains.json` and is merged i
 
 ## Planner and replay status
 
-`PlannerPort` is implemented with a conservative player-input-only flat-ground planner so the full IPC → arbitration → mouse/key → vanilla physics path is testable now. It turns using bounded raw mouse counts, walks/sprints, jumps on collision, reports progress, and fails visibly on unsupported vertical goals.
+`PlannerPort` is implemented by `native_voxel_astar_v1`, a bounded three-dimensional A* planner over player-feet voxels. It plans cardinal walking, one-block step-ups, drops of at most three blocks, and conservative horizontal, ascending-stair, or descending-stair excavation. Route execution turns with bounded mouse counts and uses only `MotorIntentBus` movement, jump, sprint, attack, and hotbar intents; it never teleports or writes velocity or block state. If terrain changes or waypoint progress stalls, it stops input, replans up to four times, and reports the route, expansion count, planned/completed route breaks, current waypoint, timing, and failure reason in planner telemetry.
+
+Route excavation is deliberately narrow. The planner may clear ordinary axe-, shovel-, or pickaxe-mineable terrain, logs, and leaves; it selects a suitable inventory tool through visible native inventory automation when required. It will not route through fluids, fire-like hazards, protected workstations/containers/portals, block entities, unbreakable blocks, or tool-required blocks for which Andy lacks a suitable tool. Search and navigation are separate: Fabric-world search produces ranked interaction targets, then the planner must prove a route to a target's raycast-valid stance before a collection, furnace, crafting-table, or source-fluid task commits to it.
 
 Baritone 1.21.11 is pinned at `bc3dcde2fdb7568ec3a1aade475f1a8ebe574e09`. `scripts/fetch-baritone-pin.sh` verifies that exact source. It is intentionally not enabled yet: upstream movement/rotation output must be audited and adapted so it cannot bypass `MotorIntentBus`, teleoperation cancellation, or recording.
 
 `MotorProgramReplay` executes movement, jumping, breaking, placement, fluid, bucket, item-on-block, pin metadata, and supported conditions through the REPLAY source. It approaches, aligns Andy's raycast with bounded mouse input, chooses a suitable tool, moves required items into the hotbar through visible inventory-screen clicks when necessary, attacks/uses through vanilla paths, observes authoritative block/fluid state, and exposes action index, source line, pre-state, observed state, and failure reason.
 
-`!collectBlocks` scans Andy's loaded Fabric world, asks the planner for each reachable stance, breaks through held attack input, walks over the server-created drop, and counts only confirmed inventory gains. `!craftRecipe` resolves recipes from Andy's recipe book, opens the inventory or physically uses a crafting table, clicks one recipe application at a time, and verifies each output delta. Three-by-three crafting requires a reachable table or a crafting table in Andy's inventory; an automatically placed table remains in the world for reuse.
+`!collectBlocks` scans Andy's loaded Fabric world, ranks multiple raycast-valid candidates, asks A* to prove each route, breaks through held attack input, walks over the server-created drop, and counts only confirmed inventory gains. Block identifiers are case-insensitive at this compatibility boundary. `!craftRecipe` resolves recipes from Andy's recipe book, opens the inventory or physically uses a planner-reachable crafting table, clicks one recipe application at a time, and verifies each output delta. Three-by-three crafting requires a reachable table or a crafting table in Andy's inventory; an automatically placed table remains in the world for reuse.
 
 `!smeltItem` finds a reachable furnace or physically places one from Andy's inventory, aims and right-clicks to open it, moves the requested input and enough ordinary fuel with visible native GUI clicks, waits for vanilla cooking, takes the output, and succeeds only after the expected inventory gain. The first slice requires the requested input and selected fuel each to be available in a single inventory stack and refuses incompatible pre-existing furnace contents. `!useOn("bucket", "water")` finds reachable source water with a dry stance, selects or moves the empty bucket into Andy's hotbar, aims, right-clicks, and requires the empty-bucket-to-water-bucket inventory transition. These compatibility tasks use native client raycasts and server-authoritative world state, not Mineflayer objects or a Node Minecraft connection.
 
@@ -105,6 +107,7 @@ After installing the existing lockfile into this isolated checkout, the legacy c
 
 The 2026-08-21 two-player session live-verified separate player connections, F5/F6 teleoperation, native attack/use/hotbar input, local-socket-only cognition, and the complete craft, place, collect, and coordinate-break paths. The following remain future gates:
 
-- Baritone terrain traversal after its motor-output adapter audit
+- diagonal movement, gap jumping, ladders, swimming, doors, scaffolding, and bridge construction
+- asynchronous/chunk-streamed planning beyond the current bounded loaded-terrain A* search
 - smithing and arbitrary container organization beyond the new furnace compatibility slice
-- long terrain-heavy collection runs beyond the conservative flat-ground planner
+- long routes beyond the current 72-block horizontal and 40-block vertical planning bounds

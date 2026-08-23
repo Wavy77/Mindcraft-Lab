@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { compileActionLines } from '../../src/native/action_compiler.js';
 import { NativeCommandRouter } from '../../src/native/command_router.js';
@@ -139,4 +140,23 @@ test('native command router fails closed for unsupported free-form instructions'
         (error) => error.code === 'UNSUPPORTED_NATIVE_COMMAND',
     );
     assert.deepEqual(requests, []);
+});
+
+test('native planner failures preserve Fabric route diagnostics', async () => {
+    const body = new EventEmitter();
+    body.request = async (type) => {
+        if (type === 'planner.status') {
+            queueMicrotask(() => body.emit('planner.status', {
+                state: 'failed',
+                detail: 'route_no_route:no route through loaded terrain',
+            }));
+        }
+        return { status: 'accepted' };
+    };
+    const router = new NativeCommandRouter(body);
+
+    await assert.rejects(
+        router.execute('!goToCoordinates(1, 64, 1)', { waitForCompletion: true }),
+        /route_no_route:no route through loaded terrain/,
+    );
 });

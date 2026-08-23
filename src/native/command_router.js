@@ -272,7 +272,7 @@ export class NativeCommandRouter {
 
     #requireSuccess(status, operation) {
         if (status?.state === 'succeeded') return status;
-        const reason = status?.reason || `${operation} ended in ${status?.state || 'unknown'} state`;
+        const reason = status?.reason || status?.detail || `${operation} ended in ${status?.state || 'unknown'} state`;
         const error = new Error(reason);
         error.code = reason;
         error.status = status;

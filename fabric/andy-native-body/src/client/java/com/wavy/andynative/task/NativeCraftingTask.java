@@ -144,11 +144,10 @@ public final class NativeCraftingTask {
         MotorIntentBus bus,
         long nowNanos
     ) {
-        NativeTargeting.InteractionTarget found = NativeTargeting.findNearestBlock(
+        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
             client,
-            Set.of("crafting_table"),
-            16,
-            8
+            planner,
+            NativeTargeting.findBlockCandidates(client, Set.of("crafting_table"), 16, 8, 12, Set.of())
         ).orElse(null);
         if (found == null) {
             if (countItem(client, "crafting_table") < 1) {

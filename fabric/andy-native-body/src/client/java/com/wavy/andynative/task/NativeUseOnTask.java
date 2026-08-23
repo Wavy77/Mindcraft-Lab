@@ -118,11 +118,12 @@ public final class NativeUseOnTask {
             fail(client, planner, replay, bus, "USE_ON_TOOL_NOT_AVAILABLE", nowNanos);
             return;
         }
-        NativeTargeting.InteractionTarget found = NativeTargeting.findNearestSourceFluid(
+        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
             client,
-            targetType,
-            SEARCH_RADIUS,
-            SEARCH_VERTICAL_RADIUS
+            planner,
+            NativeTargeting.findSourceFluidCandidates(
+                client, targetType, SEARCH_RADIUS, SEARCH_VERTICAL_RADIUS, 24, java.util.Set.of()
+            )
         ).orElse(null);
         if (found == null) {
             fail(client, planner, replay, bus, "NO_REACHABLE_SOURCE_FLUID_IN_SEARCH_RADIUS", nowNanos);
