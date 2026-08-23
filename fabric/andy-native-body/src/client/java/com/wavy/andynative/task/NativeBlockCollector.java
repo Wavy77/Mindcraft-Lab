@@ -6,15 +6,22 @@ import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.block.Block;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +33,12 @@ public final class NativeBlockCollector {
     private static final int SEARCH_VERTICAL_RADIUS = 24;
     private static final long BREAK_TIMEOUT = Duration.ofMinutes(5).toNanos();
     private static final long PICKUP_TIMEOUT = Duration.ofSeconds(12).toNanos();
+    private static final long DROP_SETTLE_GRACE = Duration.ofMillis(750).toNanos();
+    private static final long DROP_FALLBACK_DELAY = Duration.ofSeconds(2).toNanos();
+    private static final long DROP_RELOCATE_DELAY = Duration.ofMillis(750).toNanos();
+    private static final int DROP_ENTITY_HORIZONTAL_RADIUS = 8;
+    private static final int DROP_ENTITY_VERTICAL_RADIUS = 16;
+    private static final int DROP_FALLBACK_DEPTH = 12;
 
     private String requestedBlock = "";
     private String selectedLogType = "";
@@ -45,6 +58,15 @@ public final class NativeBlockCollector {
     private int searchCandidateIndex;
     private int routeRejected;
     private String lastRouteProbe = "";
+    private Map<UUID, Integer> preBreakDropEntities = Map.of();
+    private UUID trackedDropUuid;
+    private Vec3d trackedDropPosition;
+    private String trackedDropItem = "";
+    private int trackedDropCount;
+    private boolean trackedDropOnGround;
+    private String pickupStrategy = "";
+    private int pickupRetargets;
+    private long pickupStartedNanos;
     private long phaseStartedNanos;
     private boolean statusChanged;
 
@@ -76,6 +98,7 @@ public final class NativeBlockCollector {
         searchCandidateIndex = 0;
         routeRejected = 0;
         lastRouteProbe = "";
+        resetPickupTracking();
         reason = "";
         state = "running";
         setPhase("searching", System.nanoTime());
@@ -96,6 +119,7 @@ public final class NativeBlockCollector {
         switch (phase) {
             case "searching" -> search(client, planner, replay, bus, nowNanos);
             case "breaking" -> monitorBreak(client, planner, replay, bus, nowNanos);
+            case "locating_drop" -> locateDrop(client, planner, replay, bus, nowNanos);
             case "collecting_drop" -> collectDrop(client, planner, replay, bus, nowNanos);
             default -> fail(planner, replay, bus, "INVALID_TASK_PHASE", nowNanos);
         }
@@ -148,6 +172,15 @@ public final class NativeBlockCollector {
         }
         inventoryBefore = countAcceptedDrops(client);
         inventoryObserved = inventoryBefore;
+        preBreakDropEntities = snapshotMatchingDropEntities(client);
+        trackedDropUuid = null;
+        trackedDropPosition = null;
+        trackedDropItem = "";
+        trackedDropCount = 0;
+        trackedDropOnGround = false;
+        pickupStrategy = "";
+        pickupRetargets = 0;
+        pickupStartedNanos = 0L;
         replay.load(NativeCommandPrograms.breakBlock(
             target,
             "!collectBlocks(\"" + requestedBlock + "\", " + requested + ")"
@@ -174,13 +207,65 @@ public final class NativeBlockCollector {
             return;
         }
         if (!"succeeded".equals(replayState)) return;
-        var pickupStance = NativeTargeting.findPlannerReachablePickupStance(client, planner, target);
-        if (pickupStance.isEmpty()) {
-            fail(planner, replay, bus, "NO_PLANNER_REACHABLE_PICKUP_STANCE", nowNanos);
+        inventoryObserved = countAcceptedDrops(client);
+        if (inventoryObserved > inventoryBefore) {
+            confirmCollected(planner, bus, nowNanos);
             return;
         }
-        planner.goTo(Vec3d.ofBottomCenter(pickupStance.get()), MotorSource.AUTONOMOUS, 0.65);
-        setPhase("collecting_drop", nowNanos);
+        pickupStartedNanos = nowNanos;
+        planner.cancel("collect_blocks_locating_drop");
+        bus.release(MotorSource.AUTONOMOUS);
+        setPhase("locating_drop", nowNanos);
+    }
+
+    private void locateDrop(
+        MinecraftClient client,
+        PlannerPort planner,
+        MotorProgramReplay replay,
+        MotorIntentBus bus,
+        long nowNanos
+    ) {
+        inventoryObserved = countAcceptedDrops(client);
+        if (inventoryObserved > inventoryBefore) {
+            confirmCollected(planner, bus, nowNanos);
+            return;
+        }
+        if (pickupTimedOut(nowNanos)) {
+            fail(planner, replay, bus, "PICKUP_NOT_CONFIRMED", nowNanos);
+            return;
+        }
+
+        Optional<ItemEntity> observedDrop = findProducedDropEntity(client);
+        if (observedDrop.isPresent()) {
+            ItemEntity drop = observedDrop.get();
+            observeDrop(drop);
+            long locatingNanos = nowNanos - phaseStartedNanos;
+            boolean sufficientlySettled = drop.isOnGround()
+                || (locatingNanos >= DROP_SETTLE_GRACE && Math.abs(drop.getVelocity().y) < 0.04);
+            if (sufficientlySettled || locatingNanos >= DROP_FALLBACK_DELAY) {
+                Optional<BlockPos> pickupStance = NativeTargeting.findPlannerReachablePickupStance(
+                    client,
+                    planner,
+                    drop.getEntityPos()
+                );
+                if (pickupStance.isPresent()) {
+                    beginPickupNavigation(planner, pickupStance.get(), "item_entity", nowNanos);
+                    return;
+                }
+            }
+        }
+
+        if (nowNanos - phaseStartedNanos >= DROP_FALLBACK_DELAY) {
+            Optional<BlockPos> fallback = NativeTargeting.findPlannerReachableFallenDropStance(
+                client,
+                planner,
+                target,
+                DROP_FALLBACK_DEPTH
+            );
+            if (fallback.isPresent()) {
+                beginPickupNavigation(planner, fallback.get(), "gravity_fallback", nowNanos);
+            }
+        }
     }
 
     private void collectDrop(
@@ -192,34 +277,29 @@ public final class NativeBlockCollector {
     ) {
         inventoryObserved = countAcceptedDrops(client);
         if (inventoryObserved > inventoryBefore) {
-            collected++;
-            planner.cancel("collect_blocks_drop_confirmed");
-            bus.release(MotorSource.AUTONOMOUS);
-            if (collected >= requested) {
-                state = "succeeded";
-                reason = "requested_blocks_collected";
-                setPhase("succeeded", nowNanos);
-            } else {
-                target = null;
-                originalBlock = null;
-                searchCandidates = List.of();
-                searchCandidateIndex = 0;
-                setPhase("searching", nowNanos);
-            }
+            confirmCollected(planner, bus, nowNanos);
             return;
         }
+        if (pickupTimedOut(nowNanos)) {
+            fail(planner, replay, bus, "PICKUP_NOT_CONFIRMED", nowNanos);
+            return;
+        }
+        findProducedDropEntity(client).ifPresent(this::observeDrop);
         String plannerState = planner.status().has("state")
             ? planner.status().get("state").getAsString()
             : "unknown";
-        if ("failed".equals(plannerState)) {
-            String plannerDetail = planner.status().has("detail")
-                ? planner.status().get("detail").getAsString()
-                : "unknown";
-            fail(planner, replay, bus, "PICKUP_NAVIGATION_FAILED:" + plannerDetail, nowNanos);
+        if ("failed".equals(plannerState) || "cancelled".equals(plannerState)) {
+            pickupRetargets++;
+            planner.cancel("collect_blocks_relocating_drop");
+            bus.release(MotorSource.AUTONOMOUS);
+            setPhase("locating_drop", nowNanos);
             return;
         }
-        if (nowNanos - phaseStartedNanos > PICKUP_TIMEOUT) {
-            fail(planner, replay, bus, "PICKUP_NOT_CONFIRMED", nowNanos);
+        if ("succeeded".equals(plannerState) && nowNanos - phaseStartedNanos >= DROP_RELOCATE_DELAY) {
+            pickupRetargets++;
+            planner.cancel("collect_blocks_drop_not_at_expected_position");
+            bus.release(MotorSource.AUTONOMOUS);
+            setPhase("locating_drop", nowNanos);
         }
     }
 
@@ -247,6 +327,94 @@ public final class NativeBlockCollector {
             }
         }
         return count;
+    }
+
+    private Map<UUID, Integer> snapshotMatchingDropEntities(MinecraftClient client) {
+        Map<UUID, Integer> result = new HashMap<>();
+        for (ItemEntity item : matchingDropEntities(client)) {
+            result.put(item.getUuid(), item.getStack().getCount());
+        }
+        return Map.copyOf(result);
+    }
+
+    private Optional<ItemEntity> findProducedDropEntity(MinecraftClient client) {
+        if (target == null) return Optional.empty();
+        Vec3d targetCenter = Vec3d.ofCenter(target);
+        return matchingDropEntities(client).stream()
+            .filter(item -> {
+                Integer priorCount = preBreakDropEntities.get(item.getUuid());
+                return priorCount == null || item.getStack().getCount() > priorCount;
+            })
+            .min(Comparator.comparingDouble(item -> item.squaredDistanceTo(targetCenter)));
+    }
+
+    private List<ItemEntity> matchingDropEntities(MinecraftClient client) {
+        if (target == null || client.world == null) return List.of();
+        Box search = new Box(target).expand(
+            DROP_ENTITY_HORIZONTAL_RADIUS,
+            DROP_ENTITY_VERTICAL_RADIUS,
+            DROP_ENTITY_HORIZONTAL_RADIUS
+        );
+        return client.world.getEntitiesByClass(
+            ItemEntity.class,
+            search,
+            item -> !item.isRemoved()
+                && !item.getStack().isEmpty()
+                && acceptedDrops.contains(Registries.ITEM.getId(item.getStack().getItem()).getPath())
+        );
+    }
+
+    private void observeDrop(ItemEntity drop) {
+        trackedDropUuid = drop.getUuid();
+        trackedDropPosition = drop.getEntityPos();
+        trackedDropItem = Registries.ITEM.getId(drop.getStack().getItem()).toString();
+        trackedDropCount = drop.getStack().getCount();
+        trackedDropOnGround = drop.isOnGround();
+    }
+
+    private void beginPickupNavigation(
+        PlannerPort planner,
+        BlockPos pickupFeet,
+        String strategy,
+        long nowNanos
+    ) {
+        pickupStrategy = strategy;
+        planner.goTo(Vec3d.ofBottomCenter(pickupFeet), MotorSource.AUTONOMOUS, 0.65);
+        setPhase("collecting_drop", nowNanos);
+    }
+
+    private void confirmCollected(PlannerPort planner, MotorIntentBus bus, long nowNanos) {
+        collected++;
+        planner.cancel("collect_blocks_drop_confirmed");
+        bus.release(MotorSource.AUTONOMOUS);
+        if (collected >= requested) {
+            state = "succeeded";
+            reason = "requested_blocks_collected";
+            setPhase("succeeded", nowNanos);
+            return;
+        }
+        target = null;
+        originalBlock = null;
+        searchCandidates = List.of();
+        searchCandidateIndex = 0;
+        resetPickupTracking();
+        setPhase("searching", nowNanos);
+    }
+
+    private boolean pickupTimedOut(long nowNanos) {
+        return pickupStartedNanos > 0L && nowNanos - pickupStartedNanos > PICKUP_TIMEOUT;
+    }
+
+    private void resetPickupTracking() {
+        preBreakDropEntities = Map.of();
+        trackedDropUuid = null;
+        trackedDropPosition = null;
+        trackedDropItem = "";
+        trackedDropCount = 0;
+        trackedDropOnGround = false;
+        pickupStrategy = "";
+        pickupRetargets = 0;
+        pickupStartedNanos = 0L;
     }
 
     private void fail(
@@ -305,6 +473,14 @@ public final class NativeBlockCollector {
         result.addProperty("route_rejected", routeRejected);
         result.addProperty("candidate_index", searchCandidateIndex);
         result.addProperty("candidate_count", searchCandidates.size());
+        result.addProperty("pickup_retargets", pickupRetargets);
+        if (!pickupStrategy.isBlank()) result.addProperty("pickup_strategy", pickupStrategy);
+        if (pickupStartedNanos > 0L) {
+            result.addProperty(
+                "pickup_elapsed_ms",
+                Math.max(0L, (System.nanoTime() - pickupStartedNanos) / 1_000_000L)
+            );
+        }
         if (!lastRouteProbe.isBlank()) result.addProperty("last_route_probe", lastRouteProbe);
         if (!selectedLogType.isBlank()) result.addProperty("selected_log_type", selectedLogType);
         if (!selectedPlankType.isBlank()) result.addProperty("selected_plank_type", selectedPlankType);
@@ -317,6 +493,17 @@ public final class NativeBlockCollector {
         }
         if (originalBlock != null) {
             result.addProperty("target_block", Registries.BLOCK.getId(originalBlock).toString());
+        }
+        if (trackedDropUuid != null && trackedDropPosition != null) {
+            JsonObject drop = new JsonObject();
+            drop.addProperty("uuid", trackedDropUuid.toString());
+            drop.addProperty("item", trackedDropItem);
+            drop.addProperty("count", trackedDropCount);
+            drop.addProperty("x", trackedDropPosition.x);
+            drop.addProperty("y", trackedDropPosition.y);
+            drop.addProperty("z", trackedDropPosition.z);
+            drop.addProperty("on_ground", trackedDropOnGround);
+            result.add("drop_entity", drop);
         }
         return result;
     }

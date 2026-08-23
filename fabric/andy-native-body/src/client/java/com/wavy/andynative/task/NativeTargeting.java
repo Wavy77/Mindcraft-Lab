@@ -225,25 +225,88 @@ public final class NativeTargeting {
         PlannerPort planner,
         BlockPos dropBlock
     ) {
+        return findPlannerReachablePickupStance(
+            client,
+            planner,
+            Vec3d.ofCenter(dropBlock),
+            dropBlock,
+            1,
+            2,
+            1
+        );
+    }
+
+    /** Route to the current server-synchronized item-entity position. Items can
+     * fall several blocks below the block that produced them, so this search is
+     * intentionally centered on the live entity rather than the old block. */
+    public static Optional<BlockPos> findPlannerReachablePickupStance(
+        MinecraftClient client,
+        PlannerPort planner,
+        Vec3d dropPosition
+    ) {
+        BlockPos origin = BlockPos.ofFloored(dropPosition);
+        return findPlannerReachablePickupStance(client, planner, dropPosition, origin, 2, 6, 2);
+    }
+
+    /** Terrain-only fallback for a drop whose item entity has not appeared or
+     * merged into another stack. It follows gravity downward from the original
+     * block and still requires A* to prove the collection stance. */
+    public static Optional<BlockPos> findPlannerReachableFallenDropStance(
+        MinecraftClient client,
+        PlannerPort planner,
+        BlockPos originalBlock,
+        int maximumFall
+    ) {
+        return findPlannerReachablePickupStance(
+            client,
+            planner,
+            Vec3d.ofCenter(originalBlock),
+            originalBlock,
+            2,
+            Math.max(2, maximumFall),
+            1
+        );
+    }
+
+    private static Optional<BlockPos> findPlannerReachablePickupStance(
+        MinecraftClient client,
+        PlannerPort planner,
+        Vec3d dropPosition,
+        BlockPos origin,
+        int horizontalRadius,
+        int maximumDown,
+        int maximumUp
+    ) {
         if (client.player == null || client.world == null) return Optional.empty();
         List<BlockPos> candidates = new ArrayList<>();
-        for (int dy = -2; dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    BlockPos feet = dropBlock.add(dx, dy, dz);
-                    if (isStandable(client, feet)) candidates.add(feet.toImmutable());
-                }
-            }
+        for (BlockPos feet : pickupCandidateFeet(origin, horizontalRadius, maximumDown, maximumUp)) {
+            if (isStandable(client, feet)) candidates.add(feet);
         }
-        Vec3d dropCenter = Vec3d.ofCenter(dropBlock);
         candidates.sort(Comparator
-            .comparingDouble((BlockPos feet) -> Vec3d.ofBottomCenter(feet).squaredDistanceTo(dropCenter))
+            .comparingDouble((BlockPos feet) -> Vec3d.ofBottomCenter(feet).squaredDistanceTo(dropPosition))
             .thenComparingDouble(feet -> client.player.squaredDistanceTo(Vec3d.ofBottomCenter(feet))));
         for (BlockPos feet : candidates) {
             PlannerPort.RouteProbe probe = planner.probe(client, Vec3d.ofBottomCenter(feet));
             if (probe.reachable()) return Optional.of(feet);
         }
         return Optional.empty();
+    }
+
+    static List<BlockPos> pickupCandidateFeet(
+        BlockPos origin,
+        int horizontalRadius,
+        int maximumDown,
+        int maximumUp
+    ) {
+        List<BlockPos> result = new ArrayList<>();
+        for (int dy = -maximumDown; dy <= maximumUp; dy++) {
+            for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
+                for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
+                    result.add(origin.add(dx, dy, dz).toImmutable());
+                }
+            }
+        }
+        return List.copyOf(result);
     }
 
     public static List<InteractionTarget> findBlockCandidates(

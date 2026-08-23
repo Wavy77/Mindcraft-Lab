@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
+import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 final class NativeBlockCollectorTest {
@@ -34,5 +36,15 @@ final class NativeBlockCollectorTest {
         assertEquals("spruce_planks", NativeBlockCollector.plankTypeForLog("stripped_spruce_wood"));
         assertEquals("crimson_planks", NativeBlockCollector.plankTypeForLog("crimson_stem"));
         assertEquals("bamboo_planks", NativeBlockCollector.plankTypeForLog("bamboo_block"));
+    }
+
+    @Test
+    void fallenDropFallbackIncludesGroundBelowTallTrunks() {
+        BlockPos upperLog = new BlockPos(-386, 67, 206);
+        List<BlockPos> candidates = NativeTargeting.pickupCandidateFeet(upperLog, 2, 12, 1);
+
+        assertTrue(candidates.contains(new BlockPos(-386, 64, 206)));
+        assertTrue(candidates.contains(new BlockPos(-384, 55, 208)));
+        assertEquals(350, candidates.size());
     }
 }
