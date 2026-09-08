@@ -6,7 +6,12 @@ import path from 'node:path';
 import test from 'node:test';
 import { NativeChainRunner } from '../../src/native/chain_runner.js';
 import { NativeCommandRouter } from '../../src/native/command_router.js';
-import { NativeInstructionRuntime } from '../../src/native/instruction_runtime.js';
+import { NativeInstructionRuntime, normalizeNativeInstruction } from '../../src/native/instruction_runtime.js';
+
+test('public construct-nether instruction enters the prerequisite chain', () => {
+    assert.equal(normalizeNativeInstruction('construct nether'), '!runChain("construct nether")');
+    assert.equal(normalizeNativeInstruction('/andy construct   nether'), '!runChain("construct nether")');
+});
 
 class FakeBody extends EventEmitter {
     constructor(state = {}) {

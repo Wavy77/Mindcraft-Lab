@@ -2,6 +2,7 @@ import { NativeChainRunner } from './chain_runner.js';
 import { NativeRunLogger, formatNativeCommandResult } from './run_logger.js';
 
 const PUBLIC_CHAIN_COMMANDS = new Map([
+    ['construct nether', 'construct nether'],
     ['make portal', 'native-build-nether-portal-action-line-v1'],
 ]);
 
