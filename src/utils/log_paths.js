@@ -7,6 +7,10 @@ export const AGENT_LOG_FOLDERS = Object.freeze({
     other: 'Other Logs',
     functional: 'functional logs',
     spatial: 'spatial logs',
+    keystroke: 'keystroke log',
+    trajectory: 'motion trajectory log',
+    ranking: 'ranking log',
+    pathPlan: 'path-plan log',
 });
 
 export function agentLogDirectory(agentDir, kind = 'instruction') {

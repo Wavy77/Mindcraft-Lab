@@ -1,5 +1,6 @@
 package com.wavy.andynative;
 
+import com.wavy.andynative.config.ClientRole;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
@@ -32,18 +33,28 @@ public final class AndyKeybindings {
         CATEGORY
     );
 
+    private static final KeyBinding VISION_MODE = new KeyBinding(
+        "key.andy_native_body.toggle_vision_mode",
+        InputUtil.Type.KEYSYM,
+        InputUtil.GLFW_KEY_F8,
+        CATEGORY
+    );
+
     private static boolean registered;
 
     private AndyKeybindings() {
     }
 
-    public static void register() {
+    public static void register(ClientRole role) {
         if (registered) {
             return;
         }
         KeyBindingHelper.registerKeyBinding(TELEOP);
         KeyBindingHelper.registerKeyBinding(RECORD);
         KeyBindingHelper.registerKeyBinding(MOTOR_HUD);
+        if (role == ClientRole.BODY) {
+            KeyBindingHelper.registerKeyBinding(VISION_MODE);
+        }
         registered = true;
     }
 
@@ -59,6 +70,10 @@ public final class AndyKeybindings {
     }
 
     public static void handleBody(MinecraftClient client, BodyRuntime body) {
+        VisionModeController.syncFromResourcePacks(client);
+        while (VISION_MODE.wasPressed()) {
+            VisionModeController.toggle(client);
+        }
         handleHud(client, body);
     }
 

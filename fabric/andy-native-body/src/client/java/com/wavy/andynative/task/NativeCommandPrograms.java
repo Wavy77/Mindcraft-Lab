@@ -20,6 +20,48 @@ public final class NativeCommandPrograms {
         return singleAction("break_block", fields, sourceText);
     }
 
+    public static JsonObject breakBlock(
+        BlockPos target,
+        NativeTargeting.InteractionStance stance,
+        boolean allowWaterStance,
+        String sourceText
+    ) {
+        JsonObject fields = new JsonObject();
+        fields.add("result_coord", coordinate(target));
+        fields.add("preferred_stance", coordinate(stance.feet()));
+        fields.add("aim_point", vector(stance.aimPoint()));
+        fields.addProperty("allow_water_stance", allowWaterStance);
+        fields.addProperty("require_swimming_stance", allowWaterStance);
+        return singleAction("break_block", fields, sourceText);
+    }
+
+    public static JsonObject placeBlockAt(
+        BlockPos target,
+        BlockPos clicked,
+        Direction clickedFace,
+        String itemIdentifier,
+        boolean allowWaterStance,
+        String sourceText
+    ) {
+        String item = stripNamespace(itemIdentifier);
+        JsonObject fields = new JsonObject();
+        fields.addProperty("item", item);
+        fields.addProperty("result_block", placedBlockForItem(item));
+        fields.add("result_coord", coordinate(target));
+        fields.add("clicked_block", coordinate(clicked));
+        fields.addProperty("clicked_face", clickedFace.asString());
+        fields.addProperty("allow_water_stance", allowWaterStance);
+        return singleAction("place_block", fields, sourceText);
+    }
+
+    /** Right-clicks an existing utility block without requiring or selecting an item. */
+    public static JsonObject useBlock(BlockPos target, String sourceText) {
+        JsonObject fields = new JsonObject();
+        fields.add("result_coord", coordinate(target));
+        fields.add("clicked_block", coordinate(target));
+        return singleAction("use_item_on_block", fields, sourceText);
+    }
+
     public static JsonObject placeHere(MinecraftClient client, String itemIdentifier, String sourceText) {
         if (client.player == null || client.world == null) {
             throw new IllegalStateException("BODY_NOT_IN_WORLD");
@@ -137,6 +179,14 @@ public final class NativeCommandPrograms {
         result.addProperty("x", pos.getX());
         result.addProperty("y", pos.getY());
         result.addProperty("z", pos.getZ());
+        return result;
+    }
+
+    private static JsonObject vector(Vec3d value) {
+        JsonObject result = new JsonObject();
+        result.addProperty("x", value.x);
+        result.addProperty("y", value.y);
+        result.addProperty("z", value.z);
         return result;
     }
 

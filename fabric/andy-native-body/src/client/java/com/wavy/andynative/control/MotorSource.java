@@ -6,7 +6,8 @@ public enum MotorSource {
     NEUTRAL(0),
     AUTONOMOUS(1),
     REPLAY(2),
-    TELEOP(3);
+    SAFETY(3),
+    TELEOP(4);
 
     private final int priority;
 

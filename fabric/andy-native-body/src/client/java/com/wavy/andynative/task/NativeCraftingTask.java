@@ -2,10 +2,8 @@ package com.wavy.andynative.task;
 
 import com.google.gson.JsonObject;
 import com.wavy.andynative.control.MotorIntentBus;
-import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.control.NativeGuiInput;
-import com.wavy.andynative.control.NativeLookController;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import java.time.Duration;
@@ -25,7 +23,6 @@ import net.minecraft.recipe.display.SlotDisplayContexts;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.AbstractCraftingScreenHandler;
 import net.minecraft.screen.slot.Slot;
-import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.slf4j.Logger;
@@ -36,6 +33,7 @@ public final class NativeCraftingTask {
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/craft_recipe");
     private static final long TASK_TIMEOUT = Duration.ofMinutes(3).toNanos();
     private static final long SCREEN_TIMEOUT = Duration.ofSeconds(12).toNanos();
+    private static final long UTILITY_OPEN_TIMEOUT = Duration.ofSeconds(45).toNanos();
     private static final double TABLE_ARRIVAL_RADIUS = 0.12;
 
     private String item = "";
@@ -54,6 +52,7 @@ public final class NativeCraftingTask {
     private BlockPos tableTarget;
     private NativeTargeting.InteractionStance tableStance;
     private BlockPos placedTableTarget;
+    private boolean craftingTableInteractionStarted;
 
     public synchronized void start(
         String itemIdentifier,
@@ -79,6 +78,7 @@ public final class NativeCraftingTask {
         tableTarget = null;
         tableStance = null;
         placedTableTarget = null;
+        craftingTableInteractionStarted = false;
         state = "running";
         startedNanos = System.nanoTime();
         setPhase("resolving_recipe", startedNanos);
@@ -144,21 +144,14 @@ public final class NativeCraftingTask {
         MotorIntentBus bus,
         long nowNanos
     ) {
-        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
-            client,
-            planner,
-            NativeTargeting.findBlockCandidates(client, Set.of("crafting_table"), 16, 8, 12, Set.of())
-        ).orElse(null);
-        if (found == null) {
-            if (countItem(client, "crafting_table") < 1) {
-                fail(client, planner, replay, bus, "CRAFTING_TABLE_REQUIRED", nowNanos);
-                return;
-            }
+        // Inventory ownership is stronger and cheaper evidence than a world
+        // scan. Place Andy's table locally before considering distant tables.
+        if (shouldPlaceOwnedTableBeforeWorldSearch(countItem(client, "crafting_table"))) {
             try {
                 NativeCommandPrograms.PlacementProgram placement = NativeCommandPrograms.placeNearPlayer(
                     client,
                     "crafting_table",
-                    "native craftRecipe auto-place crafting_table"
+                    "native craftRecipe auto-place inventory crafting_table"
                 );
                 placedTableTarget = placement.target();
                 replay.load(placement.program());
@@ -169,8 +162,18 @@ public final class NativeCraftingTask {
             }
             return;
         }
+        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
+            client,
+            planner,
+            NativeTargeting.findBlockCandidates(client, Set.of("crafting_table"), 16, 8, 12, Set.of())
+        ).orElse(null);
+        if (found == null) {
+            fail(client, planner, replay, bus, "CRAFTING_TABLE_REQUIRED", nowNanos);
+            return;
+        }
         tableTarget = found.block();
         tableStance = found.stance();
+        craftingTableInteractionStarted = false;
         planner.goTo(Vec3d.ofBottomCenter(tableStance.feet()), MotorSource.AUTONOMOUS, TABLE_ARRIVAL_RADIUS);
         setPhase("navigating_to_crafting_table", nowNanos);
     }
@@ -215,22 +218,35 @@ public final class NativeCraftingTask {
         long nowNanos
     ) {
         if (client.currentScreen instanceof CraftingScreen) {
+            replay.cancel(bus, planner, "crafting_table_screen_opened");
             bus.release(MotorSource.AUTONOMOUS);
             setPhase("selecting_recipe", nowNanos);
             return;
         }
-        if (nowNanos - phaseStartedNanos > SCREEN_TIMEOUT) {
+        if (nowNanos - phaseStartedNanos > UTILITY_OPEN_TIMEOUT) {
             fail(client, planner, replay, bus, "CRAFTING_TABLE_SCREEN_TIMEOUT", nowNanos);
             return;
         }
-        if (!(client.crosshairTarget instanceof BlockHitResult hit) || !hit.getBlockPos().equals(tableTarget)) {
-            NativeLookController.Aim aim = NativeLookController.aimAt(client, Vec3d.ofCenter(tableTarget));
-            bus.submit(MotorSource.AUTONOMOUS, lookAndUse(aim, false), nowNanos);
+        String replayState = replay.status().get("state").getAsString();
+        if (!craftingTableInteractionStarted) {
+            // Load this task's own replay before interpreting status. The
+            // shared replay may still say "interrupted" from the furnace
+            // screen that immediately preceded crafting.
+            replay.load(NativeCommandPrograms.useBlock(
+                tableTarget,
+                "native craftRecipe open crafting_table"
+            ));
+            replay.start(bus);
+            craftingTableInteractionStarted = true;
             return;
         }
-        NativeLookController.Aim aim = NativeLookController.aimAt(client, Vec3d.ofCenter(tableTarget));
-        boolean use = aim.aligned(3.0);
-        bus.submit(MotorSource.AUTONOMOUS, lookAndUse(aim, use), nowNanos);
+        if (shouldRejectCraftingTableReplay(craftingTableInteractionStarted, replayState)) {
+            String replayReason = replay.status().has("reason")
+                ? replay.status().get("reason").getAsString()
+                : "unknown";
+            fail(client, planner, replay, bus, "CRAFTING_TABLE_INTERACTION_FAILED:" + replayReason, nowNanos);
+            return;
+        }
     }
 
     private void openInventory(
@@ -430,13 +446,6 @@ public final class NativeCraftingTask {
         return count;
     }
 
-    private static MotorSnapshot lookAndUse(NativeLookController.Aim aim, boolean use) {
-        return new MotorSnapshot(
-            false, false, false, false, false, false, false,
-            false, use, -1, aim.mouseDx(), aim.mouseDy()
-        );
-    }
-
     private void setPhase(String next, long nowNanos) {
         phase = next;
         phaseStartedNanos = nowNanos;
@@ -481,6 +490,15 @@ public final class NativeCraftingTask {
         if (applications < 1 || applications > 64) {
             throw new IllegalArgumentException("craft recipe count must be between 1 and 64");
         }
+    }
+
+    static boolean shouldPlaceOwnedTableBeforeWorldSearch(int inventoryCount) {
+        return inventoryCount > 0;
+    }
+
+    static boolean shouldRejectCraftingTableReplay(boolean interactionStarted, String replayState) {
+        return interactionStarted
+            && ("failed".equals(replayState) || "interrupted".equals(replayState));
     }
 
     private static JsonObject coordinate(BlockPos pos) {

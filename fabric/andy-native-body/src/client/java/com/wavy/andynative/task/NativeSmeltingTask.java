@@ -2,10 +2,8 @@ package com.wavy.andynative.task;
 
 import com.google.gson.JsonObject;
 import com.wavy.andynative.control.MotorIntentBus;
-import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.control.NativeGuiInput;
-import com.wavy.andynative.control.NativeLookController;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import java.time.Duration;
@@ -17,7 +15,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.AbstractFurnaceScreenHandler;
 import net.minecraft.screen.slot.Slot;
-import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.slf4j.Logger;
@@ -28,6 +25,7 @@ public final class NativeSmeltingTask {
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/smelt_item");
     private static final long TASK_TIMEOUT = Duration.ofMinutes(4).toNanos();
     private static final long SCREEN_TIMEOUT = Duration.ofSeconds(15).toNanos();
+    private static final long UTILITY_OPEN_TIMEOUT = Duration.ofSeconds(45).toNanos();
     private static final double FURNACE_ARRIVAL_RADIUS = 0.12;
     private static final int COOK_TICKS_PER_ITEM = 200;
     private static final Map<String, String> OUTPUTS = Map.ofEntries(
@@ -55,7 +53,7 @@ public final class NativeSmeltingTask {
     private int inputInventoryBefore;
     private int inputInitialInFurnace;
     private int inputPlaced;
-    private int fuelInitialInFurnace;
+    private int fuelSourceInitialCount;
     private int fuelNeeded;
     private int fuelPlaced;
     private int inputSourceInventoryIndex = -1;
@@ -63,6 +61,7 @@ public final class NativeSmeltingTask {
     private BlockPos furnaceTarget;
     private NativeTargeting.InteractionStance furnaceStance;
     private BlockPos placedFurnaceTarget;
+    private boolean furnaceInteractionStarted;
     private long startedNanos;
     private long phaseStartedNanos;
     private boolean statusChanged;
@@ -90,7 +89,7 @@ public final class NativeSmeltingTask {
         inputInventoryBefore = 0;
         inputInitialInFurnace = 0;
         inputPlaced = 0;
-        fuelInitialInFurnace = 0;
+        fuelSourceInitialCount = 0;
         fuelNeeded = 0;
         fuelPlaced = 0;
         inputSourceInventoryIndex = -1;
@@ -99,6 +98,7 @@ public final class NativeSmeltingTask {
         furnaceTarget = null;
         furnaceStance = null;
         placedFurnaceTarget = null;
+        furnaceInteractionStarted = false;
         reason = "";
         state = "running";
         startedNanos = System.nanoTime();
@@ -166,21 +166,14 @@ public final class NativeSmeltingTask {
         MotorIntentBus bus,
         long nowNanos
     ) {
-        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
-            client,
-            planner,
-            NativeTargeting.findBlockCandidates(client, Set.of("furnace"), 16, 8, 12, Set.of())
-        ).orElse(null);
-        if (found == null) {
-            if (countItem(client, "furnace") < 1) {
-                fail(client, planner, replay, bus, "FURNACE_REQUIRED", nowNanos);
-                return;
-            }
+        // An owned furnace is cheaper and more reliable than traveling to a
+        // previously placed world furnace. Place it locally before scanning.
+        if (shouldPlaceOwnedFurnaceBeforeWorldSearch(countItem(client, "furnace"))) {
             try {
                 NativeCommandPrograms.PlacementProgram placement = NativeCommandPrograms.placeNearPlayer(
                     client,
                     "furnace",
-                    "native smeltItem auto-place furnace"
+                    "native smeltItem auto-place inventory furnace"
                 );
                 placedFurnaceTarget = placement.target();
                 replay.load(placement.program());
@@ -191,8 +184,18 @@ public final class NativeSmeltingTask {
             }
             return;
         }
+        NativeTargeting.InteractionTarget found = NativeTargeting.firstPlannerReachable(
+            client,
+            planner,
+            NativeTargeting.findBlockCandidates(client, Set.of("furnace"), 16, 8, 12, Set.of())
+        ).orElse(null);
+        if (found == null) {
+            fail(client, planner, replay, bus, "FURNACE_REQUIRED", nowNanos);
+            return;
+        }
         furnaceTarget = found.block();
         furnaceStance = found.stance();
+        furnaceInteractionStarted = false;
         planner.goTo(Vec3d.ofBottomCenter(furnaceStance.feet()), MotorSource.AUTONOMOUS, FURNACE_ARRIVAL_RADIUS);
         setPhase("navigating_to_furnace", nowNanos);
     }
@@ -239,6 +242,7 @@ public final class NativeSmeltingTask {
         long nowNanos
     ) {
         if (client.currentScreen instanceof AbstractFurnaceScreen<?>) {
+            replay.cancel(bus, planner, "furnace_screen_opened");
             bus.release(MotorSource.AUTONOMOUS);
             setPhase("preparing_furnace", nowNanos);
             return;
@@ -247,15 +251,30 @@ public final class NativeSmeltingTask {
             fail(client, planner, replay, bus, "SCREEN_CONFLICT", nowNanos);
             return;
         }
-        if (nowNanos - phaseStartedNanos > SCREEN_TIMEOUT) {
+        if (nowNanos - phaseStartedNanos > UTILITY_OPEN_TIMEOUT) {
             fail(client, planner, replay, bus, "FURNACE_SCREEN_TIMEOUT", nowNanos);
             return;
         }
-        NativeLookController.Aim aim = NativeLookController.aimAt(client, Vec3d.ofCenter(furnaceTarget));
-        boolean raycastMatches = client.crosshairTarget instanceof BlockHitResult hit
-            && hit.getBlockPos().equals(furnaceTarget);
-        boolean use = aim.aligned(3.0) && raycastMatches;
-        bus.submit(MotorSource.AUTONOMOUS, lookAndUse(aim, use), nowNanos);
+        String replayState = replay.status().get("state").getAsString();
+        if (!furnaceInteractionStarted) {
+            // Load this task's own replay before interpreting status. The
+            // shared replay may still say "interrupted" from the crafting
+            // table that immediately preceded smelting.
+            replay.load(NativeCommandPrograms.useBlock(
+                furnaceTarget,
+                "native smeltItem open furnace"
+            ));
+            replay.start(bus);
+            furnaceInteractionStarted = true;
+            return;
+        }
+        if (shouldRejectFurnaceReplay(furnaceInteractionStarted, replayState)) {
+            String replayReason = replay.status().has("reason")
+                ? replay.status().get("reason").getAsString()
+                : "unknown";
+            fail(client, planner, replay, bus, "FURNACE_INTERACTION_FAILED:" + replayReason, nowNanos);
+            return;
+        }
     }
 
     private void prepareFurnace(
@@ -292,7 +311,6 @@ public final class NativeSmeltingTask {
         fuelItem = fuel.item();
         fuelNeeded = fuel.count();
         fuelSourceInventoryIndex = fuel.inventoryIndex();
-        fuelInitialInFurnace = view.fuel().hasStack() ? view.fuel().getStack().getCount() : 0;
         if (view.fuel().hasStack() && !matches(view.fuel().getStack(), fuelItem)) {
             fail(client, planner, replay, bus, "FURNACE_FUEL_SLOT_OCCUPIED", nowNanos);
             return;
@@ -353,6 +371,7 @@ public final class NativeSmeltingTask {
             fail(client, planner, replay, bus, "SMELT_FUEL_SLOT_MISSING", nowNanos);
             return;
         }
+        fuelSourceInitialCount = stackCount(source);
         NativeGuiInput.clickSlot(view.screen(), source, false);
         setPhase("depositing_fuel", nowNanos);
     }
@@ -366,12 +385,28 @@ public final class NativeSmeltingTask {
     ) {
         FurnaceView view = requireView(client, planner, replay, bus, nowNanos);
         if (view == null) return;
-        fuelPlaced = Math.max(0, stackCount(view.fuel()) - fuelInitialInFurnace);
+        Slot source = playerSlot(view.screen(), client, fuelSourceInventoryIndex);
+        if (source == null) {
+            fail(client, planner, replay, bus, "SMELT_FUEL_SLOT_MISSING", nowNanos);
+            return;
+        }
+        ItemStack cursor = view.handler().getCursorStack();
+        if (!cursor.isEmpty() && !matches(cursor, fuelItem)) {
+            fail(client, planner, replay, bus, "SMELT_FUEL_CURSOR_UNEXPECTED", nowNanos);
+            return;
+        }
+        // Fuel can be consumed into active burn time immediately after entering
+        // the slot. Net slot occupancy therefore undercounts successful transfers.
+        // Track what left the picked source stack and is no longer on the cursor.
+        fuelPlaced = Math.max(
+            fuelPlaced,
+            transferredFromSource(fuelSourceInitialCount, stackCount(source), cursor.getCount())
+        );
         if (fuelPlaced >= fuelNeeded) {
             setPhase("returning_fuel", nowNanos);
             return;
         }
-        if (view.handler().getCursorStack().isEmpty()) {
+        if (cursor.isEmpty()) {
             fail(client, planner, replay, bus, "SMELT_FUEL_CURSOR_EMPTY", nowNanos);
             return;
         }
@@ -585,11 +620,8 @@ public final class NativeSmeltingTask {
         return slot.hasStack() ? slot.getStack().getCount() : 0;
     }
 
-    private static MotorSnapshot lookAndUse(NativeLookController.Aim aim, boolean use) {
-        return new MotorSnapshot(
-            false, false, false, false, false, false, false,
-            false, use, -1, aim.mouseDx(), aim.mouseDy()
-        );
+    static int transferredFromSource(int initialSourceCount, int remainingSourceCount, int cursorCount) {
+        return Math.max(0, initialSourceCount - remainingSourceCount - cursorCount);
     }
 
     private void setPhase(String next, long nowNanos) {
@@ -643,6 +675,15 @@ public final class NativeSmeltingTask {
         if (count < 1 || count > 64) {
             throw new IllegalArgumentException("smelt item count must be between 1 and 64");
         }
+    }
+
+    static boolean shouldPlaceOwnedFurnaceBeforeWorldSearch(int inventoryCount) {
+        return inventoryCount > 0;
+    }
+
+    static boolean shouldRejectFurnaceReplay(boolean interactionStarted, String replayState) {
+        return interactionStarted
+            && ("failed".equals(replayState) || "interrupted".equals(replayState));
     }
 
     public static String outputForInput(String inputIdentifier) {

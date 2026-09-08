@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ND Vision Palette</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MINECRAFT 1.21.11 · ANDY BODY</p>
+      <h1>ND Vision Palette</h1>
+      <p class="lede">The deterministic association between rendered color and block registry ID.</p>
+    </header>
+    <section class="controls" aria-label="Palette controls">
+      <label><span>Find a block</span><input id="search" type="search" placeholder="oak, ore, #AABBCC…" autofocus></label>
+      <label><span>Render class</span><select id="render-class"><option value="">All classes</option></select></label>
+      <output id="count"></output>
+    </section>
+    <aside class="legend">
+      <span><i style="--color:#000"></i>Boundary / motif</span>
+      <span><i style="--color:#1689D4"></i>Water · alpha 0.68</span>
+      <span><i style="--color:#FF5A00"></i>Lava</span>
+    </aside>
+    <section id="grid" class="grid" aria-live="polite"></section>
+  </main>
+  <template id="card-template">
+    <article class="card"><button class="swatch" title="Copy hex"></button><div><h2></h2><code></code><p></p></div></article>
+  </template>
+  <script src="palette.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

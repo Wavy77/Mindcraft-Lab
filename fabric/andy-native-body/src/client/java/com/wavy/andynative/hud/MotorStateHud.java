@@ -116,6 +116,7 @@ public final class MotorStateHud {
     static int sourceColor(MotorSource source) {
         return switch (source) {
             case TELEOP -> 0xE033AA55;
+            case SAFETY -> 0xE0EE7733;
             case REPLAY -> 0xE09555DD;
             case AUTONOMOUS -> 0xE02A9FD6;
             case NEUTRAL -> 0xE0606060;

@@ -10,6 +10,49 @@
       "source_player": "<current_sender>",
       "origin": "human",
       "target_item": "wooden_sword",
+      "preflight": {
+        "target": { "key": "wooden_sword", "count": 1, "producer": "craft_wooden_sword" }
+      },
+      "instruction_chain_nodes": [
+        {
+          "id": "collect_logs",
+          "label": "collect any usable logs x{{count}}",
+          "command": "!collectBlocks(\"any_log\", {{count}})",
+          "output": { "key": "#logs", "per_execution": 1 }
+        },
+        {
+          "id": "craft_planks",
+          "label": "craft selected planks x{{count}}",
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", {{count}})",
+          "inputs": [{ "key": "#logs", "count": 1, "producer": "collect_logs" }],
+          "output": { "key": "#planks", "per_execution": 4 }
+        },
+        {
+          "id": "craft_table",
+          "label": "craft crafting table x{{count}}",
+          "command": "!craftRecipe(\"crafting_table\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 4, "producer": "craft_planks" }],
+          "output": { "key": "crafting_table", "per_execution": 1 }
+        },
+        {
+          "id": "craft_sticks",
+          "label": "craft sticks x{{count}}",
+          "command": "!craftRecipe(\"stick\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 2, "producer": "craft_planks" }],
+          "output": { "key": "stick", "per_execution": 4 }
+        },
+        {
+          "id": "craft_wooden_sword",
+          "label": "craft wooden sword x{{count}}",
+          "command": "!craftRecipe(\"wooden_sword\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "#planks", "count": 2, "producer": "craft_planks" },
+            { "key": "stick", "count": 1, "producer": "craft_sticks" }
+          ],
+          "output": { "key": "wooden_sword", "per_execution": 1 }
+        }
+      ],
       "replay_steps": [
         "!collectBlocks(\"any_log\", 3)",
         "!craftRecipe(\"{{selected_plank_type}}\", 2)",
@@ -69,16 +112,245 @@
       "updated_at": "2026-08-21T14:08:42.000+08:00"
     },
     {
-      "id": "native-obtain-water-bucket-v1",
-      "instruction": "obtain a water bucket",
+      "id": "native-obtain-stick-v1",
+      "instruction": "obtain stick",
       "aliases": [
-        "craft a water bucket",
+        "obtain sticks",
+        "get stick",
+        "get sticks",
+        "craft sticks"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "codex",
+      "target_item": "stick",
+      "preflight": {
+        "target": { "key": "stick", "count": 1, "producer": "craft_sticks" }
+      },
+      "instruction_chain_nodes": [
+        {
+          "id": "collect_logs",
+          "label": "collect any usable logs x{{count}}",
+          "command": "!collectBlocks(\"any_log\", {{count}})",
+          "output": { "key": "#logs", "per_execution": 1 }
+        },
+        {
+          "id": "craft_planks",
+          "label": "craft selected planks x{{count}}",
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", {{count}})",
+          "inputs": [{ "key": "#logs", "count": 1, "producer": "collect_logs" }],
+          "output": { "key": "#planks", "per_execution": 4 }
+        },
+        {
+          "id": "craft_sticks",
+          "label": "craft sticks x{{count}}",
+          "command": "!craftRecipe(\"stick\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 2, "producer": "craft_planks" }],
+          "output": { "key": "stick", "per_execution": 4 }
+        }
+      ],
+      "semantic_concepts": [
+        "concept:craft_item",
+        "concept:gather_wood"
+      ],
+      "connections": [
+        "item:stick",
+        "material:wood",
+        "motif:craft_recipe",
+        "motif:gather_from_world"
+      ],
+      "created_at": "2026-09-01T00:00:00.000+08:00",
+      "updated_at": "2026-09-01T00:00:00.000+08:00"
+    },
+    {
+      "id": "native-obtain-wooden-door-v1",
+      "instruction": "obtain a wooden door",
+      "aliases": [
+        "obtain wooden door",
+        "craft a wooden door",
+        "craft wooden door"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "codex",
+      "target_item": "#wooden_door",
+      "preflight": {
+        "target": { "key": "#wooden_door", "count": 1, "producer": "craft_door" }
+      },
+      "instruction_chain_nodes": [
+        {
+          "id": "collect_logs",
+          "label": "collect any usable logs x{{count}}",
+          "command": "!collectBlocks(\"any_log\", {{count}})",
+          "output": { "key": "#logs", "per_execution": 1 }
+        },
+        {
+          "id": "craft_planks",
+          "label": "craft selected planks x{{count}}",
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", {{count}})",
+          "inputs": [{ "key": "#logs", "count": 1, "producer": "collect_logs" }],
+          "output": { "key": "#planks", "per_execution": 4 }
+        },
+        {
+          "id": "craft_table",
+          "label": "craft crafting table x{{count}}",
+          "command": "!craftRecipe(\"crafting_table\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 4, "producer": "craft_planks" }],
+          "output": { "key": "crafting_table", "per_execution": 1 }
+        },
+        {
+          "id": "craft_door",
+          "label": "craft selected wooden door x{{count}}",
+          "command": "!craftRecipe(\"{{selected_door_type}}\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "#planks", "count": 6, "producer": "craft_planks" }
+          ],
+          "output": { "key": "#wooden_door", "per_execution": 3 }
+        }
+      ],
+      "semantic_concepts": [
+        "concept:craft_item",
+        "concept:gather_wood",
+        "concept:underwater_workstation"
+      ],
+      "connections": [
+        "item:wooden_door",
+        "material:wood",
+        "motif:craft_recipe",
+        "motif:gravel_dive"
+      ],
+      "created_at": "2026-09-06T00:00:00.000+08:00",
+      "updated_at": "2026-09-06T00:00:00.000+08:00"
+    },
+    {
+      "id": "native-obtain-water-bucket-v1",
+      "instruction": "craft a water bucket",
+      "aliases": [
+        "obtain a water bucket",
         "craft water bucket",
         "obtain water bucket"
       ],
       "source_player": "<current_sender>",
       "origin": "codex",
       "target_item": "water_bucket",
+      "preflight": {
+        "target": { "key": "water_bucket", "count": 1, "producer": "fill_water_bucket" },
+        "resume_rules": [
+          { "when": { "key": "bucket", "count": 1 }, "start": "fill_water_bucket" },
+          { "when": { "key": "iron_ingot", "count": 3 }, "start": "craft_bucket" },
+          { "when": { "key": "stone_pickaxe", "count": 1 }, "start": "collect_raw_iron" },
+          { "when": { "key": "wooden_pickaxe", "count": 1 }, "start": "collect_pickaxe_stone" }
+        ]
+      },
+      "instruction_chain_nodes": [
+        {
+          "id": "collect_logs",
+          "label": "collect any usable logs x{{count}}",
+          "command": "!collectBlocks(\"any_log\", {{count}})",
+          "output": { "key": "#logs", "per_execution": 1 }
+        },
+        {
+          "id": "craft_planks",
+          "label": "craft selected planks x{{count}}",
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", {{count}})",
+          "inputs": [{ "key": "#logs", "count": 1, "producer": "collect_logs" }],
+          "output": { "key": "#planks", "per_execution": 4 }
+        },
+        {
+          "id": "craft_table",
+          "label": "craft crafting table x{{count}}",
+          "command": "!craftRecipe(\"crafting_table\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 4, "producer": "craft_planks" }],
+          "output": { "key": "crafting_table", "per_execution": 1 }
+        },
+        {
+          "id": "craft_sticks",
+          "label": "craft sticks x{{count}}",
+          "command": "!craftRecipe(\"stick\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 2, "producer": "craft_planks" }],
+          "output": { "key": "stick", "per_execution": 4 }
+        },
+        {
+          "id": "craft_wooden_pickaxe",
+          "label": "craft wooden pickaxe x{{count}}",
+          "command": "!craftRecipe(\"wooden_pickaxe\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "#planks", "count": 3, "producer": "craft_planks" },
+            { "key": "stick", "count": 2, "producer": "craft_sticks" }
+          ],
+          "output": { "key": "wooden_pickaxe", "per_execution": 1 }
+        },
+        {
+          "id": "collect_pickaxe_stone",
+          "label": "collect pickaxe stone x{{count}}",
+          "command": "!collectBlocks(\"stone\", {{count}})",
+          "inputs": [{ "key": "wooden_pickaxe", "count": 1, "producer": "craft_wooden_pickaxe", "consume": false }],
+          "output": { "key": "cobblestone", "per_execution": 1 }
+        },
+        {
+          "id": "craft_stone_pickaxe",
+          "label": "craft stone pickaxe x{{count}}",
+          "command": "!craftRecipe(\"stone_pickaxe\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "cobblestone", "count": 3, "producer": "collect_pickaxe_stone" },
+            { "key": "stick", "count": 2, "producer": "craft_sticks" }
+          ],
+          "output": { "key": "stone_pickaxe", "per_execution": 1 }
+        },
+        {
+          "id": "collect_furnace_stone",
+          "label": "collect furnace stone x{{count}}",
+          "command": "!collectBlocks(\"stone\", {{count}})",
+          "inputs": [{ "key": "stone_pickaxe", "count": 1, "producer": "craft_stone_pickaxe", "consume": false }],
+          "output": { "key": "cobblestone", "per_execution": 1 }
+        },
+        {
+          "id": "craft_furnace",
+          "label": "craft furnace x{{count}}",
+          "command": "!craftRecipe(\"furnace\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "cobblestone", "count": 8, "producer": "collect_furnace_stone" }
+          ],
+          "output": { "key": "furnace", "per_execution": 1 }
+        },
+        {
+          "id": "collect_raw_iron",
+          "label": "collect raw iron x{{count}}",
+          "command": "!collectBlocks(\"iron_ore\", {{count}})",
+          "inputs": [{ "key": "stone_pickaxe", "count": 1, "producer": "craft_stone_pickaxe", "consume": false }],
+          "output": { "key": "raw_iron", "per_execution": 1 }
+        },
+        {
+          "id": "smelt_iron",
+          "label": "smelt raw iron x{{count}}",
+          "command": "!smeltItem(\"raw_iron\", {{count}})",
+          "inputs": [
+            { "key": "raw_iron", "count": 1, "producer": "collect_raw_iron" },
+            { "key": "furnace", "count": 1, "producer": "craft_furnace", "consume": false },
+            { "key": "#fuel", "count": 1, "producer": "craft_planks" }
+          ],
+          "output": { "key": "iron_ingot", "per_execution": 1 }
+        },
+        {
+          "id": "craft_bucket",
+          "label": "craft bucket x{{count}}",
+          "command": "!craftRecipe(\"bucket\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "iron_ingot", "count": 3, "producer": "smelt_iron" }
+          ],
+          "output": { "key": "bucket", "per_execution": 1 }
+        },
+        {
+          "id": "fill_water_bucket",
+          "label": "fill water bucket x{{count}}",
+          "command": "!useOn(\"bucket\", \"water\")",
+          "inputs": [{ "key": "bucket", "count": 1, "producer": "craft_bucket" }],
+          "output": { "key": "water_bucket", "per_execution": 1 }
+        }
+      ],
       "replay_steps": [
         "!collectBlocks(\"any_log\", 4)",
         "!craftRecipe(\"{{selected_plank_type}}\", 4)",
@@ -131,6 +403,294 @@
       ],
       "created_at": "2026-08-23T11:02:58.000+08:00",
       "updated_at": "2026-08-23T11:02:58.000+08:00"
+    },
+    {
+      "id": "native-obtain-flint-and-steel-v1",
+      "instruction": "acquire flint and steel",
+      "aliases": [
+        "obtain flint and steel",
+        "craft flint and steel",
+        "make flint and steel",
+        "obtain a flint and steel"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "codex",
+      "target_item": "flint_and_steel",
+      "preflight": {
+        "target": { "key": "flint_and_steel", "count": 1, "producer": "craft_flint_and_steel" },
+        "resume_rules": [
+          {
+            "when": [
+              { "key": "iron_ingot", "count": 1 },
+              { "key": "flint", "count": 1 }
+            ],
+            "start": "craft_flint_and_steel"
+          },
+          {
+            "when": [
+              { "key": "iron_ingot", "count": 1 },
+              { "key": "stone_shovel", "count": 1 }
+            ],
+            "start": "collect_flint"
+          },
+          { "when": { "key": "iron_ingot", "count": 1 }, "start": "craft_stone_shovel" },
+          { "when": { "key": "stone_pickaxe", "count": 1 }, "start": "collect_raw_iron" },
+          { "when": { "key": "wooden_pickaxe", "count": 1 }, "start": "collect_pickaxe_stone" }
+        ]
+      },
+      "instruction_chain_nodes": [
+        {
+          "id": "collect_logs",
+          "label": "collect any usable logs x{{count}}",
+          "command": "!collectBlocks(\"any_log\", {{count}})",
+          "output": { "key": "#logs", "per_execution": 1 }
+        },
+        {
+          "id": "craft_planks",
+          "label": "craft selected planks x{{count}}",
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", {{count}})",
+          "inputs": [{ "key": "#logs", "count": 1, "producer": "collect_logs" }],
+          "output": { "key": "#planks", "per_execution": 4 }
+        },
+        {
+          "id": "craft_table",
+          "label": "craft crafting table x{{count}}",
+          "command": "!craftRecipe(\"crafting_table\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 4, "producer": "craft_planks" }],
+          "output": { "key": "crafting_table", "per_execution": 1 }
+        },
+        {
+          "id": "craft_sticks",
+          "label": "craft sticks x{{count}}",
+          "command": "!craftRecipe(\"stick\", {{count}})",
+          "inputs": [{ "key": "#planks", "count": 2, "producer": "craft_planks" }],
+          "output": { "key": "stick", "per_execution": 4 }
+        },
+        {
+          "id": "craft_wooden_pickaxe",
+          "label": "craft wooden pickaxe x{{count}}",
+          "command": "!craftRecipe(\"wooden_pickaxe\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "#planks", "count": 3, "producer": "craft_planks" },
+            { "key": "stick", "count": 2, "producer": "craft_sticks" }
+          ],
+          "output": { "key": "wooden_pickaxe", "per_execution": 1 }
+        },
+        {
+          "id": "collect_pickaxe_stone",
+          "label": "collect pickaxe stone x{{count}}",
+          "command": "!collectBlocks(\"stone\", {{count}})",
+          "inputs": [{ "key": "wooden_pickaxe", "count": 1, "producer": "craft_wooden_pickaxe", "consume": false }],
+          "output": { "key": "cobblestone", "per_execution": 1 }
+        },
+        {
+          "id": "craft_stone_pickaxe",
+          "label": "craft stone pickaxe x{{count}}",
+          "command": "!craftRecipe(\"stone_pickaxe\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "cobblestone", "count": 3, "producer": "collect_pickaxe_stone" },
+            { "key": "stick", "count": 2, "producer": "craft_sticks" }
+          ],
+          "output": { "key": "stone_pickaxe", "per_execution": 1 }
+        },
+        {
+          "id": "collect_furnace_stone",
+          "label": "collect furnace stone x{{count}}",
+          "command": "!collectBlocks(\"stone\", {{count}})",
+          "inputs": [{ "key": "stone_pickaxe", "count": 1, "producer": "craft_stone_pickaxe", "consume": false }],
+          "output": { "key": "cobblestone", "per_execution": 1 }
+        },
+        {
+          "id": "craft_furnace",
+          "label": "craft furnace x{{count}}",
+          "command": "!craftRecipe(\"furnace\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "cobblestone", "count": 8, "producer": "collect_furnace_stone" }
+          ],
+          "output": { "key": "furnace", "per_execution": 1 }
+        },
+        {
+          "id": "collect_raw_iron",
+          "label": "collect raw iron x{{count}}",
+          "command": "!collectBlocks(\"iron_ore\", {{count}})",
+          "inputs": [{ "key": "stone_pickaxe", "count": 1, "producer": "craft_stone_pickaxe", "consume": false }],
+          "output": { "key": "raw_iron", "per_execution": 1 }
+        },
+        {
+          "id": "smelt_iron",
+          "label": "smelt raw iron x{{count}}",
+          "command": "!smeltItem(\"raw_iron\", {{count}})",
+          "inputs": [
+            { "key": "raw_iron", "count": 1, "producer": "collect_raw_iron" },
+            { "key": "furnace", "count": 1, "producer": "craft_furnace", "consume": false },
+            { "key": "#fuel", "count": 1, "producer": "craft_planks" }
+          ],
+          "output": { "key": "iron_ingot", "per_execution": 1 }
+        },
+        {
+          "id": "collect_shovel_stone",
+          "label": "collect shovel stone x{{count}}",
+          "command": "!collectBlocks(\"stone\", {{count}})",
+          "inputs": [{ "key": "stone_pickaxe", "count": 1, "producer": "craft_stone_pickaxe", "consume": false }],
+          "output": { "key": "cobblestone", "per_execution": 1 }
+        },
+        {
+          "id": "craft_stone_shovel",
+          "label": "craft stone shovel x{{count}}",
+          "command": "!craftRecipe(\"stone_shovel\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "cobblestone", "count": 1, "producer": "collect_shovel_stone" },
+            { "key": "stick", "count": 2, "producer": "craft_sticks" }
+          ],
+          "output": { "key": "stone_shovel", "per_execution": 1 }
+        },
+        {
+          "id": "collect_flint",
+          "label": "break gravel until flint x{{count}}",
+          "command": "!collectBlocks(\"gravel\", 1)",
+          "inputs": [{ "key": "stone_shovel", "count": 1, "producer": "craft_stone_shovel", "consume": false }],
+          "repeat_until": { "key": "flint", "count": 1, "max_attempts": 40 },
+          "output": { "key": "flint", "per_execution": 1 }
+        },
+        {
+          "id": "craft_flint_and_steel",
+          "label": "craft flint and steel x{{count}}",
+          "command": "!craftRecipe(\"flint_and_steel\", {{count}})",
+          "inputs": [
+            { "key": "crafting_table", "count": 1, "producer": "craft_table", "consume": false },
+            { "key": "iron_ingot", "count": 1, "producer": "smelt_iron" },
+            { "key": "flint", "count": 1, "producer": "collect_flint" }
+          ],
+          "output": { "key": "flint_and_steel", "per_execution": 1 }
+        }
+      ],
+      "semantic_concepts": [
+        "concept:craft_item",
+        "concept:flint",
+        "concept:gather_gravel",
+        "concept:smelt_item"
+      ],
+      "connections": [
+        "item:flint_and_steel",
+        "material:flint",
+        "motif:craft_recipe",
+        "motif:gather_from_world",
+        "motif:probabilistic_drop"
+      ],
+      "created_at": "2026-08-31T14:30:00.000+08:00",
+      "updated_at": "2026-08-31T14:30:00.000+08:00"
+    },
+    {
+      "id": "native-build-nether-portal-action-line-v1",
+      "instruction": "build nether portal from lava pool",
+      "aliases": [
+        "GOAL build_nether_portal_from_lava_pool",
+        "replay portal construction action line",
+        "make portal"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "native-symbolic-motor-plan",
+      "completion_boundary": "Find a native lava-pool portal pin, compile the strict rotatable symbolic portal state machine with distinct recorded motor modes, execute it fail-stop under the central planner, and require an authoritative portal-block ignition postcondition. This entry is intentionally not composed into construct nether and is exposed directly as /andy make portal.",
+      "instruction_chain_nodes": [
+        {
+          "id": "find_portal_lava_anchor",
+          "label": "find portal lava anchor",
+          "command": "!findPortalLavaAnchor()",
+          "success_edge_target": "generate_portal_symbolic_plan",
+          "failure_edge_target": "failure",
+          "stored_outputs": [
+            "portal_anchor_x",
+            "portal_anchor_y",
+            "portal_anchor_z",
+            "portal_anchor_rot"
+          ]
+        },
+        {
+          "id": "generate_portal_symbolic_plan",
+          "label": "compile symbolic portal plan with recorded motor priors",
+          "command": "!generatePortalSymbolicPlan(\"portal_rot\", {{portal_anchor_x}}, {{portal_anchor_y}}, {{portal_anchor_z}}, {{portal_anchor_rot}})",
+          "success_edge_target": "execute_portal_symbolic_plan",
+          "failure_edge_target": "failure",
+          "stored_outputs": [
+            "portal_symbolic_plan_path",
+            "portal_symbolic_action_count",
+            "portal_preferred_motor_episode"
+          ]
+        },
+        {
+          "id": "execute_portal_symbolic_plan",
+          "label": "execute portal symbolic nodes under central planner",
+          "command": "!replayMotorProgram {{portal_symbolic_plan_path}}",
+          "success_edge_target": null,
+          "failure_edge_target": "failure"
+        }
+      ],
+      "symbolic_motor_architecture": {
+        "schema": "motor_program_v1",
+        "fail_stop": true,
+        "template_family": "functional logs/portal_rot{0|90|180|270}.txt",
+        "generated_plan": "functional logs/portal_symbolic_plan.json",
+        "symbolic_schema": "portal_symbolic_plan_v1",
+        "motor_prior_policy": "ordered_modes_no_averaging",
+        "preferred_motor_episode": "motor_episode_2026-09-06T02-14-45.059991Z.jsonl",
+        "fallback_motor_episode": "motor_episode_2026-09-06T02-07-47.438019Z.jsonl",
+        "air_preconditions": 11,
+        "action_3": {
+          "semantic_postcondition": "the temporary dirt target is removed; air or water is accepted",
+          "failure_edge": {
+            "when": "the transformed Action-3 coordinate is cobblestone",
+            "target": "break_action_003_cobblestone",
+            "then": "recheck the water postcondition"
+          },
+          "water_postcondition": "water must occupy the transformed Action-3 coordinate before Action 4 starts"
+        },
+        "default_failure_edge": "failure",
+        "runtime_authority": "central symbolic planner through Fabric BODY MotorProgramReplay"
+      },
+      "semantic_concepts": [
+        "concept:lava_pool",
+        "concept:nether_portal",
+        "motif:action_replay",
+        "motif:rotatable_log"
+      ],
+      "connections": [
+        "goal:construct_nether",
+        "workflow:nether_portal_casting"
+      ],
+      "created_at": "2026-09-05T00:00:00.000+08:00",
+      "updated_at": "2026-09-05T00:00:00.000+08:00"
+    },
+    {
+      "id": "native-construct-nether-prerequisites-v1",
+      "instruction": "construct nether",
+      "aliases": [
+        "construct nether portal",
+        "prepare nether portal materials",
+        "obtain nether portal prerequisites"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "codex",
+      "completion_boundary": "Stop successfully once one water bucket and one flint and steel are both present. Portal construction is intentionally not included.",
+      "compose_entries": [
+        { "entry_id": "native-obtain-water-bucket-v1", "prefix": "water" },
+        { "entry_id": "native-obtain-flint-and-steel-v1", "prefix": "ignition" }
+      ],
+      "semantic_concepts": [
+        "concept:water",
+        "concept:flint",
+        "concept:nether_portal_prerequisites"
+      ],
+      "connections": [
+        "item:water_bucket",
+        "item:flint_and_steel",
+        "goal:construct_nether"
+      ],
+      "created_at": "2026-08-31T14:30:00.000+08:00",
+      "updated_at": "2026-08-31T14:30:00.000+08:00"
     }
   ]
 }

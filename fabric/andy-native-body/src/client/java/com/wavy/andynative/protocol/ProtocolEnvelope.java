@@ -1,8 +1,13 @@
 package com.wavy.andynative.protocol;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.util.UUID;
 
 public record ProtocolEnvelope(
@@ -15,7 +20,7 @@ public record ProtocolEnvelope(
     JsonObject payload
 ) {
     public static final int CURRENT_VERSION = 1;
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = new GsonBuilder().serializeNulls().create();
 
     public static ProtocolEnvelope create(long sequence, String type, JsonObject payload) {
         return new ProtocolEnvelope(
@@ -38,7 +43,7 @@ public record ProtocolEnvelope(
         object.addProperty("source_nanos", sourceNanos);
         object.addProperty("type", type);
         object.add("payload", payload == null ? new JsonObject() : payload);
-        return GSON.toJson(object);
+        return GSON.toJson(jsonSafe(object));
     }
 
     public static ProtocolEnvelope decode(String line) {
@@ -86,5 +91,34 @@ public record ProtocolEnvelope(
             throw new IllegalArgumentException("Missing protocol field " + key);
         }
         return object.get(key).getAsLong();
+    }
+
+    /** JSON has no representation for NaN or infinities. Gson's tree writer
+     * can otherwise emit those Java literals verbatim, corrupting an entire
+     * newline-delimited IPC message. Replace only non-finite floating-point
+     * values at the protocol boundary, preserving the producer's object. */
+    private static JsonElement jsonSafe(JsonElement element) {
+        if (element == null || element.isJsonNull()) return JsonNull.INSTANCE;
+        if (element.isJsonObject()) {
+            JsonObject safe = new JsonObject();
+            element.getAsJsonObject().entrySet().forEach(entry ->
+                safe.add(entry.getKey(), jsonSafe(entry.getValue()))
+            );
+            return safe;
+        }
+        if (element.isJsonArray()) {
+            JsonArray safe = new JsonArray();
+            element.getAsJsonArray().forEach(value -> safe.add(jsonSafe(value)));
+            return safe;
+        }
+        JsonPrimitive primitive = element.getAsJsonPrimitive();
+        if (primitive.isNumber()) {
+            Number number = primitive.getAsNumber();
+            if (number instanceof Double doubleValue && !Double.isFinite(doubleValue)
+                || number instanceof Float floatValue && !Float.isFinite(floatValue)) {
+                return JsonNull.INSTANCE;
+            }
+        }
+        return primitive.deepCopy();
     }
 }

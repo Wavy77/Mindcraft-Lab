@@ -24,6 +24,17 @@ public final class MouseCountScaler {
         return degrees / degreesPerCount;
     }
 
+    /** Converts a desired camera rotation into the physical mouse counts that
+     * produce it, compensating for the configured axis inversion. */
+    public static double rawCountsForDegrees(
+        double degrees,
+        double configuredSensitivity,
+        boolean inverted
+    ) {
+        double counts = rawCountsForDegrees(degrees, configuredSensitivity);
+        return inverted ? -counts : counts;
+    }
+
     public record ScaledDelta(double dx, double dy) {
     }
 }

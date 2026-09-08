@@ -61,6 +61,7 @@ If you encounter issues, check the [FAQ](https://github.com/mindcraft-bots/mindc
 - The HUD reads BODY telemetry, so TELEOP, REPLAY, and AUTONOMOUS inputs use the same display on both screens.
 - Toggle the HUD with the configurable `Toggle Andy Motor HUD` binding, which defaults to F9 and persists per profile.
 - Run `/andy collect wood` (or `/andy !collectWood(3)`) to search loaded terrain for reachable logs, navigate to a visible interaction stance, aim through Andy's raycast, hold native attack, and verify both block removal and inventory pickup.
+- Run `/andy make portal` to execute only the isolated native symbolic portal chain: find the lava anchor, compile the rotated state machine with the two successful recordings as separate ordered motor modes, and execute verified clearance, tick-reactive casting/repair, frame, interior, and ignition nodes through the central planner. The BODY also maintains a seven-second, 20 Hz dual-raycast visual buffer for the planner while exact symbolic coordinates remain authoritative.
 - Native wood search currently scans 16 blocks horizontally and 8 blocks vertically; it fails visibly with `NO_REACHABLE_LOG_IN_SEARCH_RADIUS` instead of falling back to Mineflayer.
 
 

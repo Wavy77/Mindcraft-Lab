@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { compileActionLines } from './action_compiler.js';
+import { generatePortalActionLog } from './portal_action_log.js';
+import { generatePortalSymbolicPlan } from './portal_symbolic_plan.js';
 
 function coordinates(tokens, offset = 1) {
     const values = tokens.slice(offset, offset + 3).map(Number);
@@ -49,13 +52,44 @@ function twoQuotedNames(line, commandName) {
 }
 
 export class NativeCommandRouter {
-    constructor(bodyClient) {
+    constructor(bodyClient, options = {}) {
         this.body = bodyClient;
+        this.rootDir = resolve(options.rootDir ?? process.cwd());
+        this.agentName = options.agentName ?? 'andy';
     }
 
     async execute(input, options = {}) {
         const line = String(input).trim().replace(/^\/andy\s+/, '');
         if (!line) return { status: 'ignored' };
+        if (options.waitForCompletion && options.recordMotionTrajectory !== false) {
+            return this.#executeWithTrajectory(line, options);
+        }
+        return this.#executeLine(line, options);
+    }
+
+    async #executeWithTrajectory(line, options) {
+        const executionId = randomUUID();
+        await this.body.request('trajectory.start', {
+            execution_id: executionId,
+            command: line,
+        });
+        try {
+            const result = await this.#executeLine(line, options);
+            await this.body.request('trajectory.stop', {
+                execution_id: executionId,
+                outcome: 'success',
+            });
+            return result;
+        } catch (error) {
+            await this.body.request('trajectory.stop', {
+                execution_id: executionId,
+                outcome: 'failure',
+            }).catch(() => {});
+            throw error;
+        }
+    }
+
+    async #executeLine(line, options) {
         const collectWood = line.match(/^(?:!collectWood(?:\(\s*(\d+)\s*\)|\s+(\d+))?|collect\s+wood(?:\s+(\d+))?)$/i);
         if (collectWood) {
             const count = Number(collectWood[1] ?? collectWood[2] ?? collectWood[3] ?? 1);
@@ -129,6 +163,62 @@ export class NativeCommandRouter {
                     { item, source: 'AUTONOMOUS' },
                     options,
                 );
+            }
+            case '!findPortalLavaAnchor':
+                return this.#requestTask(
+                    'task.find_portal_anchor',
+                    { radius: 48, source: 'AUTONOMOUS' },
+                    'find_portal_anchor',
+                    options,
+                );
+            case '!generatePortalActionLog': {
+                const match = line.match(/^!generatePortalActionLog\(\s*(["'])([^"']+)\1\s*,\s*(["'])([^"']+)\3\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/i);
+                if (!match) {
+                    throw new Error('usage: !generatePortalActionLog("template_prefix", "output_file", x, y, z, rotation)');
+                }
+                const generated = await generatePortalActionLog({
+                    rootDir: this.rootDir,
+                    agentName: this.agentName,
+                    templatePrefix: match[2],
+                    outputFile: match[4],
+                    anchor: { x: Number(match[5]), y: Number(match[6]), z: Number(match[7]) },
+                    rotation: Number(match[8]),
+                });
+                return {
+                    status: 'generated',
+                    portal_replay_path: generated.outputPath,
+                    portal_replay_action_count: generated.actionCount,
+                    portal_action_three_line: generated.actionThreeLine,
+                    portal_action_three_repair_line: generated.actionThreeRepairLine,
+                };
+            }
+            case '!generatePortalSymbolicPlan': {
+                const match = line.match(/^!generatePortalSymbolicPlan\(\s*(["'])([^"']+)\1\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/i);
+                if (!match) {
+                    throw new Error('usage: !generatePortalSymbolicPlan("template_prefix", x, y, z, rotation)');
+                }
+                const generated = await generatePortalSymbolicPlan({
+                    rootDir: this.rootDir,
+                    agentName: this.agentName,
+                    templatePrefix: match[2],
+                    anchor: { x: Number(match[3]), y: Number(match[4]), z: Number(match[5]) },
+                    rotation: Number(match[6]),
+                });
+                return {
+                    status: 'generated',
+                    portal_symbolic_plan_path: generated.outputPath,
+                    portal_symbolic_action_count: generated.actionCount,
+                    portal_preferred_motor_episode: generated.program.preferred_motor_episode,
+                };
+            }
+            case '!replayMotorProgram': {
+                if (!tokens[1]) throw new Error('usage: !replayMotorProgram <path>');
+                const programPath = resolve(tokens.slice(1).join(' '));
+                const program = JSON.parse(await readFile(programPath, 'utf8'));
+                if (program.symbolic_schema !== 'portal_symbolic_plan_v1') {
+                    throw new Error('motor program is not a portal symbolic plan');
+                }
+                return this.#runProgram(program, options);
             }
             case '!replayActionLog': {
                 if (!tokens[1]) throw new Error('usage: !replayActionLog <path>');

@@ -3,35 +3,52 @@ package com.wavy.andynative.replay;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.wavy.andynative.control.MouseCountScaler;
 import com.wavy.andynative.control.MotorIntentBus;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.control.NativeLookController;
 import com.wavy.andynative.control.NativeInventoryAutomation;
 import com.wavy.andynative.planner.PlannerPort;
+import com.wavy.andynative.planner.QuantizedStanceGoal;
+import com.wavy.andynative.task.InteractionRayPolicy;
+import com.wavy.andynative.task.BucketPickupEvidence;
+import com.wavy.andynative.task.NativeCommandPrograms;
 import com.wavy.andynative.task.NativeTargeting;
+import com.wavy.andynative.task.TargetAcquisitionController;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
-import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 
 public final class MotorProgramReplay {
     private static final long ACTION_TIMEOUT_NANOS = 240_000_000_000L;
-    private static final double MAX_MOUSE_COUNTS = 20.0;
     // Vanilla movement advances in discrete, momentum-bearing steps. Requiring
     // an eight-centimetre center lock makes the body orbit a stance after a
     // perfectly ordinary final step; eighteen centimetres is still precise
     // enough for the prevalidated four-block interaction raycast.
     private static final double INTERACTION_ARRIVAL_RADIUS = 0.18;
+    private static final long USE_PULSE_INTERVAL_NANOS = Duration.ofMillis(350).toNanos();
+    private static final int MAX_INTERACTION_OBSTRUCTIONS = 8;
+    private static final long SWIM_SETTLE_TIMEOUT_NANOS = Duration.ofMillis(900).toNanos();
+    private static final long SOURCE_FLUID_RESOLUTION_TIMEOUT_NANOS = Duration.ofSeconds(8).toNanos();
+    private static final long SOURCE_FLUID_RESCAN_INTERVAL_NANOS = Duration.ofMillis(100).toNanos();
 
     private JsonObject program;
     private JsonArray actions = new JsonArray();
+    private final Map<String, Integer> actionIndexes = new HashMap<>();
     private int actionIndex;
     private long actionStartedNanos;
     private String state = "empty";
@@ -40,9 +57,30 @@ public final class MotorProgramReplay {
     private String observedState = "";
     private String phase = "idle";
     private NativeTargeting.InteractionStance interactionStance;
+    private Vec3d interactionNavigationGoal;
+    private QuantizedStanceGoal interactionStanceGoal;
+    private BlockPos resolvedInteractionTarget;
+    private String interactionViewpointSource = "";
+    private String interactionPriorEpisode = "";
     private boolean interactionNavigationStarted;
     private boolean interactionStanceReached;
-    private final NativeInventoryAutomation inventoryAutomation = new NativeInventoryAutomation();
+    private long lastUsePulseNanos;
+    private int usePulses;
+    private int obstructionActionsQueued;
+    private int actionInventoryBefore;
+    private boolean interactionIssued;
+    private String interactionExpectedFluid = "";
+    private String interactionItemBefore = "";
+    private String interactionSuccessEvidence = "";
+    private boolean interactionTargetDiverged;
+    private long sourceFluidResolutionStartedNanos;
+    private long nextSourceFluidRescanNanos;
+    private int sourceFluidFallbacks;
+    private String sourceFluidObservation = "";
+    private final Set<BlockPos> rejectedSourceFluidTargets = new HashSet<>();
+    private long swimSettleStartedNanos;
+    private final TargetAcquisitionController targetAcquisition = new TargetAcquisitionController();
+    private final NativeInventoryAutomation inventoryAutomation = new NativeInventoryAutomation("motor_replay");
     private boolean statusChanged;
 
     public synchronized void load(JsonObject nextProgram) {
@@ -54,6 +92,7 @@ public final class MotorProgramReplay {
         }
         program = nextProgram.deepCopy();
         actions = program.getAsJsonArray("actions");
+        rebuildActionIndexes();
         actionIndex = 0;
         actionStartedNanos = 0L;
         state = "loaded";
@@ -62,8 +101,29 @@ public final class MotorProgramReplay {
         observedState = "";
         setPhase("loaded");
         interactionStance = null;
+        interactionNavigationGoal = null;
+        interactionStanceGoal = null;
+        resolvedInteractionTarget = null;
+        interactionViewpointSource = "";
+        interactionPriorEpisode = "";
         interactionNavigationStarted = false;
         interactionStanceReached = false;
+        lastUsePulseNanos = 0L;
+        usePulses = 0;
+        obstructionActionsQueued = 0;
+        actionInventoryBefore = 0;
+        interactionIssued = false;
+        interactionExpectedFluid = "";
+        interactionItemBefore = "";
+        interactionSuccessEvidence = "";
+        interactionTargetDiverged = false;
+        sourceFluidResolutionStartedNanos = 0L;
+        nextSourceFluidRescanNanos = 0L;
+        sourceFluidFallbacks = 0;
+        sourceFluidObservation = "";
+        rejectedSourceFluidTargets.clear();
+        swimSettleStartedNanos = 0L;
+        targetAcquisition.reset();
         inventoryAutomation.reset();
         statusChanged = true;
     }
@@ -130,8 +190,32 @@ public final class MotorProgramReplay {
             preState = initialTarget == null ? "" : blockId(client, initialTarget);
             setPhase("resolving_target");
             interactionStance = null;
+            interactionNavigationGoal = null;
+            interactionStanceGoal = null;
+            resolvedInteractionTarget = null;
+            interactionViewpointSource = "";
+            interactionPriorEpisode = "";
             interactionNavigationStarted = false;
             interactionStanceReached = false;
+            lastUsePulseNanos = 0L;
+            interactionIssued = false;
+            swimSettleStartedNanos = 0L;
+            String actionType = action.get("type").getAsString();
+            actionInventoryBefore = switch (actionType) {
+                case "use_bucket" -> countItem(client, expectedFilledBucket(client, action, initialTarget));
+                case "place_fluid" -> countItem(client, requiredItem(action));
+                default -> 0;
+            };
+            interactionExpectedFluid = "";
+            interactionItemBefore = "";
+            interactionSuccessEvidence = "";
+            interactionTargetDiverged = false;
+            sourceFluidResolutionStartedNanos = 0L;
+            nextSourceFluidRescanNanos = 0L;
+            sourceFluidFallbacks = 0;
+            sourceFluidObservation = "";
+            rejectedSourceFluidTargets.clear();
+            targetAcquisition.reset();
             inventoryAutomation.reset();
         }
         if (nowNanos - actionStartedNanos > ACTION_TIMEOUT_NANOS) {
@@ -153,10 +237,71 @@ public final class MotorProgramReplay {
         String type = action.get("type").getAsString();
         switch (type) {
             case "move", "jump_to" -> tickMovement(client, bus, action, type.equals("jump_to"), nowNanos);
+            case "assert_inventory" -> tickInventoryAssertion(client, bus, action);
+            case "assert_block" -> tickBlockAssertion(client, bus, action, nowNanos);
             case "break_block" -> tickInteraction(client, bus, planner, action, true, nowNanos);
             case "place_block", "place_fluid", "use_bucket", "use_item_on_block" ->
                 tickInteraction(client, bus, planner, action, false, nowNanos);
             default -> fail(bus, "UNSUPPORTED_ACTION", type);
+        }
+    }
+
+    private void tickInventoryAssertion(MinecraftClient client, MotorIntentBus bus, JsonObject action) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        JsonObject requirements = fields == null ? null : fields.getAsJsonObject("requirements");
+        List<String> missing = new ArrayList<>();
+        if (requirements != null) {
+            for (Map.Entry<String, JsonElement> requirement : requirements.entrySet()) {
+                int required = requirement.getValue().getAsInt();
+                int available = countItem(client, requirement.getKey());
+                if (available < required) missing.add(requirement.getKey() + ":" + available + "/" + required);
+            }
+        }
+        if (fields != null && fields.has("require_pickaxe") && fields.get("require_pickaxe").getAsBoolean()) {
+            boolean found = false;
+            for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
+                ItemStack stack = client.player.getInventory().getStack(slot);
+                if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).getPath().endsWith("_pickaxe")) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) missing.add("usable_pickaxe:0/1");
+        }
+        if (fields != null && fields.has("min_source_lava")) {
+            int required = Math.max(0, fields.get("min_source_lava").getAsInt());
+            int available = countSourceFluid(client, action, "lava");
+            if (available < required) missing.add("source_lava:" + available + "/" + required);
+        }
+        if (!missing.isEmpty()) {
+            fail(bus, "PORTAL_PREFLIGHT_MISSING:" + String.join(",", missing), "inventory");
+            return;
+        }
+        succeedAction(bus);
+    }
+
+    private void tickBlockAssertion(MinecraftClient client, MotorIntentBus bus, JsonObject action, long nowNanos) {
+        BlockPos target = outcomeTarget(action);
+        JsonObject fields = action.getAsJsonObject("fields");
+        if (target == null || fields == null || !fields.has("block")) {
+            fail(bus, "INVALID_BLOCK_ASSERTION", "");
+            return;
+        }
+        String expected = stripNamespace(fields.get("block").getAsString());
+        String actual = Registries.BLOCK.getId(client.world.getBlockState(target).getBlock()).getPath();
+        observedState = actual;
+        if (expected.equals(actual)) {
+            succeedAction(bus);
+            return;
+        }
+        if (failureTarget(action, actual) != null) {
+            fail(bus, "ASSERT_BLOCK_REACTIVE_RESULT:" + actual, actual);
+            return;
+        }
+        long timeoutMillis = fields.has("timeout_ms") ? Math.max(0L, fields.get("timeout_ms").getAsLong()) : 0L;
+        setPhase("waiting_block_assertion");
+        if (nowNanos - actionStartedNanos >= Duration.ofMillis(timeoutMillis).toNanos()) {
+            fail(bus, "ASSERT_BLOCK_FAILED:expected_" + expected + "_got_" + actual, actual);
         }
     }
 
@@ -185,17 +330,62 @@ public final class MotorProgramReplay {
         boolean breaking,
         long now
     ) {
-        BlockPos outcomeTarget = outcomeTarget(action);
-        BlockPos aimTarget = actionCoord(action, "clicked_block", "result_coord");
+        String type = action.get("type").getAsString();
+        BlockPos outcomeTarget = resolvedInteractionTarget == null ? outcomeTarget(action) : resolvedInteractionTarget;
+        BlockPos aimTarget = resolvedInteractionTarget == null
+            ? interactionRayTarget(action, outcomeTarget)
+            : resolvedInteractionTarget;
         if (outcomeTarget == null || aimTarget == null) {
             fail(bus, "MISSING_TARGET_COORDINATE", "");
             return;
         }
+        InteractionRayPolicy rayPolicy = interactionRayPolicy(action);
+        if (rayPolicy == InteractionRayPolicy.SOURCE_FLUID && !interactionIssued) {
+            String expectedFluid = expectedTargetFluid(action, blockId(client, aimTarget));
+            SourceFluidObservation observation = observeSourceFluid(client, aimTarget, expectedFluid);
+            sourceFluidObservation = observation.kind().name().toLowerCase();
+            if (!observation.validSource()) {
+                if (!coordinateSourceFluidRecovery(
+                    client,
+                    bus,
+                    planner,
+                    action,
+                    aimTarget,
+                    observation,
+                    now
+                )) return;
+                outcomeTarget = resolvedInteractionTarget;
+                aimTarget = resolvedInteractionTarget;
+                expectedFluid = expectedTargetFluid(action, blockId(client, aimTarget));
+                observation = observeSourceFluid(client, aimTarget, expectedFluid);
+                sourceFluidObservation = observation.kind().name().toLowerCase();
+                if (!observation.validSource()) {
+                    setPhase("source_fluid_candidate_changed");
+                    bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, now);
+                    return;
+                }
+            }
+            if (expectedFluid.isBlank()) {
+                fail(bus, "INVALID_SOURCE_FLUID_EXPECTATION", blockId(client, aimTarget));
+                return;
+            }
+            sourceFluidResolutionStartedNanos = 0L;
+            if (interactionExpectedFluid.isBlank()) {
+                interactionExpectedFluid = expectedFluid;
+                actionInventoryBefore = countItem(client, expectedFluid + "_bucket");
+            }
+        }
         observedState = blockId(client, outcomeTarget);
-        if (breaking && (client.world.getBlockState(outcomeTarget).isAir()
-            || !client.world.getBlockState(outcomeTarget).getFluidState().isEmpty())) {
+        boolean exactAir = breaking && exactAirVerification(action);
+        boolean breakResultSatisfied = breaking && (client.world.getBlockState(outcomeTarget).isAir()
+            || !exactAir && !client.world.getBlockState(outcomeTarget).getFluidState().isEmpty());
+        if (breakResultSatisfied) {
             planner.cancel("replay_interaction_complete");
-            succeedAction(bus);
+            if (requiredInteractionSatisfied(action, interactionIssued)) {
+                succeedAction(bus);
+            } else {
+                fail(bus, "SYMBOLIC_ACTION_NOT_EXECUTED:preexisting_result", observedState);
+            }
             return;
         }
         if (!breaking && placementSatisfied(client, outcomeTarget, action)) {
@@ -203,17 +393,43 @@ public final class MotorProgramReplay {
             succeedAction(bus);
             return;
         }
+        if (!breaking && interactionIssued && actionField(action, "intermediate_block") != null) {
+            String actual = stripNamespace(blockId(client, outcomeTarget));
+            if (stringArrayField(action, "terminal_wrong_blocks").contains(actual)) {
+                planner.cancel("replay_symbolic_wrong_result");
+                fail(bus, "SYMBOLIC_POSTCONDITION_WRONG_BLOCK:" + actual, actual);
+                return;
+            }
+            long waitMillis = longField(action, "postcondition_timeout_ms", 3000L);
+            if (actual.equals(stripNamespace(actionField(action, "intermediate_block")))) {
+                if (now - actionStartedNanos >= Duration.ofMillis(waitMillis).toNanos()) {
+                    planner.cancel("replay_symbolic_postcondition_timeout");
+                    fail(bus, "SYMBOLIC_POSTCONDITION_TIMEOUT:" + actual, actual);
+                    return;
+                }
+                setPhase("waiting_symbolic_postcondition");
+                bus.submit(MotorSource.REPLAY, new MotorSnapshot(
+                    false, false, false, false, false, false,
+                    booleanField(action, "require_sneak"), false, false, -1, 0.0, 0.0
+                ), now);
+                return;
+            }
+        }
 
         int hotbar;
         if (breaking) {
             BlockState targetState = client.world.getBlockState(outcomeTarget);
             String tool = bestToolItem(client, targetState);
-            if (targetState.isToolRequired() && tool.isBlank()) {
+            if (targetState.isToolRequired() && tool.isBlank() && !inventoryAutomation.hasActiveRequest()) {
                 planner.cancel("replay_suitable_tool_missing");
                 fail(bus, "SUITABLE_TOOL_NOT_AVAILABLE", observedState);
                 return;
             }
             hotbar = ensureHotbar(client, bus, tool, now);
+        } else if ("use_item_on_block".equals(type) && requiredItem(action).isBlank()) {
+            // Utility blocks such as crafting tables and furnaces do not require
+            // an inventory item. Preserve the currently selected hotbar slot.
+            hotbar = -1;
         } else {
             String required = requiredItem(action);
             if (required.isBlank()) {
@@ -230,23 +446,92 @@ public final class MotorProgramReplay {
         }
 
         if (interactionStance == null) {
-            Vec3d aimPoint = interactionAimPoint(action, aimTarget);
-            interactionStance = NativeTargeting.findInteractionStance(
-                client,
-                aimTarget,
-                aimPoint,
-                breaking ? null : outcomeTarget
-            ).orElse(null);
+            Vec3d aimPoint = activeInteractionAimPoint(action, aimTarget, rayPolicy);
+            Direction face = activeExpectedFace(action, rayPolicy);
+            boolean allowWaterStance = booleanField(action, "allow_water_stance");
+            BlockPos preferredFeet = blockField(action, "preferred_stance");
+            for (RecordedViewpoint prior : interactionTargetDiverged
+                ? List.<RecordedViewpoint>of()
+                : recordedPlayerPositions(action)) {
+                interactionStance = targetAcquisition.acquireRecordedViewpoint(
+                    client,
+                    aimTarget,
+                    aimPoint,
+                    face,
+                    prior.position(),
+                    blockField(action, "standing_on"),
+                    breaking ? null : outcomeTarget,
+                    rayPolicy
+                ).orElse(null);
+                if (interactionStance != null) {
+                    interactionNavigationGoal = prior.position();
+                    interactionViewpointSource = "motor_episode_prior";
+                    interactionPriorEpisode = prior.episode();
+                    break;
+                }
+            }
+            if (interactionStance == null && allowWaterStance) {
+                interactionStance = targetAcquisition.acquireGravelViewpoint(
+                    client,
+                    aimTarget,
+                    preferredFeet,
+                    aimPoint,
+                    face
+                ).orElse(null);
+                if (interactionStance != null) {
+                    interactionNavigationGoal = Vec3d.ofBottomCenter(interactionStance.feet());
+                    interactionViewpointSource = "water_capable";
+                }
+            }
+            if (interactionStance == null) {
+                interactionStance = targetAcquisition.acquireViewpoint(
+                    client,
+                    aimTarget,
+                    aimPoint,
+                    face,
+                    breaking ? null : outcomeTarget,
+                    rayPolicy
+                ).orElse(null);
+                if (interactionStance != null) {
+                    interactionNavigationGoal = Vec3d.ofBottomCenter(interactionStance.feet());
+                    interactionViewpointSource = "generated";
+                }
+            }
             if (interactionStance == null) {
                 planner.cancel("replay_no_interaction_stance");
-                fail(bus, "NO_REACHABLE_INTERACTION_STANCE", observedState);
+                fail(bus, "TARGET_ACQUISITION_FAILED:NO_VISIBLE_VIEWPOINT", observedState);
                 return;
             }
         }
-        Vec3d stanceGoal = Vec3d.ofBottomCenter(interactionStance.feet());
+        Vec3d stanceGoal = interactionNavigationGoal == null
+            ? Vec3d.ofBottomCenter(interactionStance.feet())
+            : interactionNavigationGoal;
+        if (interactionStanceGoal == null && !booleanField(action, "require_swimming_stance")) {
+            interactionStanceGoal = interactionTargetDiverged
+                ? QuantizedStanceGoal.aboveSupport(
+                    interactionStance.feet().down(),
+                    stanceGoal,
+                    INTERACTION_ARRIVAL_RADIUS,
+                    true,
+                    booleanField(action, "sprint_forbidden")
+                )
+                : quantizedStanceGoal(action, interactionStance, stanceGoal);
+            stanceGoal = interactionStanceGoal.navigationPoint();
+            interactionNavigationGoal = stanceGoal;
+        }
         if (!interactionStanceReached) {
             if (!interactionNavigationStarted) {
-                planner.goTo(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+                if (interactionStanceGoal != null) {
+                    if (interactionTargetDiverged && rayPolicy == InteractionRayPolicy.SOURCE_FLUID) {
+                        planner.goToStanceWithoutDigging(interactionStanceGoal, MotorSource.REPLAY);
+                    } else {
+                        planner.goToStance(interactionStanceGoal, MotorSource.REPLAY);
+                    }
+                } else if (booleanField(action, "sprint_forbidden")) {
+                    planner.goToWithoutSprintJump(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+                } else {
+                    planner.goTo(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+                }
                 interactionNavigationStarted = true;
             }
             String plannerState = planner.status().has("state")
@@ -255,6 +540,12 @@ public final class MotorProgramReplay {
             if (!"succeeded".equals(plannerState)) {
                 setPhase("navigating_to_interaction_stance");
                 if ("failed".equals(plannerState) || "cancelled".equals(plannerState)) {
+                    if (rayPolicy == InteractionRayPolicy.SOURCE_FLUID
+                        && interactionTargetDiverged
+                        && !interactionIssued) {
+                        rejectCurrentSourceAndReplan(planner, bus, now, "source_route_changed");
+                        return;
+                    }
                     String plannerDetail = planner.status().has("detail")
                         ? planner.status().get("detail").getAsString()
                         : "unknown";
@@ -271,40 +562,410 @@ public final class MotorProgramReplay {
             interactionStanceReached = true;
         }
 
-        // A collision or another entity can displace Andy after the planner reports
-        // success. Reacquire the precise stance instead of aiming through an occluding
-        // neighboring block or allowing an attack against the wrong raycast target.
-        double stanceDistance = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ())
-            .distanceTo(stanceGoal);
-        if (stanceDistance > INTERACTION_ARRIVAL_RADIUS + 0.04) {
+        // Planner and replay share this predicate. Replay may detect displacement,
+        // but it must never reject a planner success using different geometry.
+        boolean stanceSatisfied = interactionStanceGoal == null
+            ? legacyStanceSatisfied(client, interactionStance, stanceGoal)
+            : interactionStanceGoal.isSatisfied(client);
+        if (!stanceSatisfied) {
             interactionStanceReached = false;
             interactionNavigationStarted = false;
-            planner.goTo(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+            if (interactionStanceGoal != null) {
+                if (interactionTargetDiverged && rayPolicy == InteractionRayPolicy.SOURCE_FLUID) {
+                    planner.goToStanceWithoutDigging(interactionStanceGoal, MotorSource.REPLAY);
+                } else {
+                    planner.goToStance(interactionStanceGoal, MotorSource.REPLAY);
+                }
+            } else if (booleanField(action, "sprint_forbidden")) {
+                planner.goToWithoutSprintJump(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+            } else {
+                planner.goTo(stanceGoal, MotorSource.REPLAY, INTERACTION_ARRIVAL_RADIUS);
+            }
             interactionNavigationStarted = true;
             setPhase("reacquiring_interaction_stance");
             return;
         }
 
+        if (booleanField(action, "require_swimming_stance") && !client.player.isSwimming()) {
+            if (swimSettleStartedNanos == 0L) swimSettleStartedNanos = now;
+            if (now - swimSettleStartedNanos > SWIM_SETTLE_TIMEOUT_NANOS) {
+                planner.cancel("replay_swim_stance_not_acquired");
+                fail(bus, "SWIM_STANCE_NOT_ACQUIRED", observedState);
+                return;
+            }
+            NativeLookController.Aim settleLook = NativeLookController.aimAt(
+                client,
+                interactionStance.aimPoint()
+            );
+            setPhase("settling_swimming_stance");
+            bus.submit(MotorSource.REPLAY, new MotorSnapshot(
+                true, false, false, false, false, false, true,
+                false, false, hotbar, settleLook.mouseDx(), settleLook.mouseDy()
+            ), now);
+            return;
+        }
+        swimSettleStartedNanos = 0L;
+
+        Direction requiredFace = activeExpectedFace(action, rayPolicy);
+        Vec3d preferredAim = activeInteractionAimPoint(action, aimTarget, rayPolicy);
+        targetAcquisition.acquireAimFromCurrentEye(
+            client,
+            aimTarget,
+            preferredAim,
+            requiredFace,
+            rayPolicy
+        ).ifPresent(visibleAim -> interactionStance = new NativeTargeting.InteractionStance(
+            interactionStance.feet(),
+            interactionStance.raycastTarget(),
+            visibleAim
+        ));
+
         NativeLookController.Aim look = NativeLookController.aimAt(client, interactionStance.aimPoint());
-        boolean raycastMatches = client.crosshairTarget instanceof BlockHitResult hit
-            && hit.getBlockPos().equals(aimTarget)
-            && expectedFace(action).map(face -> hit.getSide() == face).orElse(true);
-        boolean aligned = look.aligned(3.0) && raycastMatches;
-        setPhase(aligned ? (breaking ? "holding_attack" : "holding_use") : "aligning_raycast");
+        boolean raycastMatches = NativeTargeting.currentPlayerRaycastMatches(
+            client,
+            aimTarget,
+            requiredFace,
+            rayPolicy
+        );
+        boolean angularlyAligned = Math.abs(look.yawError()) <= 3.0 && Math.abs(look.pitchError()) <= 3.0;
+        if (angularlyAligned && !raycastMatches && rayPolicy.permitsObstructionClearing()) {
+            java.util.Optional<BlockPos> obstruction = NativeTargeting.currentSafeInteractionObstruction(
+                client,
+                aimTarget,
+                interactionStance.aimPoint()
+            );
+            if (obstruction.isPresent()) {
+                if (obstructionActionsQueued >= MAX_INTERACTION_OBSTRUCTIONS) {
+                    planner.cancel("replay_interaction_obstruction_limit");
+                    fail(bus, "INTERACTION_OBSTRUCTION_LIMIT", observedState);
+                    return;
+                }
+                queueObstructionBeforeCurrent(planner, bus, action, obstruction.get(), now);
+                return;
+            }
+        }
+        if (targetAcquisition.shouldReposition(angularlyAligned, raycastMatches)) {
+            if (blockField(action, "standing_on") != null && !interactionTargetDiverged) {
+                planner.cancel("replay_symbolic_stance_occluded");
+                fail(bus, "SYMBOLIC_STANCE_RAYCAST_UNAVAILABLE", observedState);
+                return;
+            }
+            targetAcquisition.rejectViewpoint(interactionStance.feet());
+            interactionStance = booleanField(action, "allow_water_stance")
+                ? targetAcquisition.acquireGravelViewpoint(
+                    client,
+                    aimTarget,
+                    null,
+                    preferredAim,
+                    requiredFace
+                ).orElse(null)
+                : targetAcquisition.acquireViewpoint(
+                    client,
+                    aimTarget,
+                    preferredAim,
+                    requiredFace,
+                    breaking ? null : outcomeTarget,
+                    rayPolicy
+                ).orElse(null);
+            interactionNavigationGoal = interactionStance == null
+                ? null
+                : Vec3d.ofBottomCenter(interactionStance.feet());
+            interactionStanceGoal = null;
+            interactionViewpointSource = interactionStance == null ? "" : "generated";
+            if (interactionStance == null) {
+                if (rayPolicy == InteractionRayPolicy.SOURCE_FLUID
+                    && interactionTargetDiverged
+                    && !interactionIssued) {
+                    rejectCurrentSourceAndReplan(planner, bus, now, "source_viewpoint_changed");
+                    return;
+                }
+                planner.cancel("replay_target_occluded");
+                fail(bus, "TARGET_ACQUISITION_FAILED:TARGET_OCCLUDED", observedState);
+                return;
+            }
+            interactionStanceReached = false;
+            interactionNavigationStarted = false;
+            planner.cancel("replay_target_occluded_repositioning");
+            setPhase("target_occluded_repositioning");
+            bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, now);
+            return;
+        }
+        boolean aligned = angularlyAligned && raycastMatches;
+        if (breaking && aligned) interactionIssued = true;
+        boolean usePulse = !breaking
+            && aligned
+            && (lastUsePulseNanos == 0L || now - lastUsePulseNanos >= USE_PULSE_INTERVAL_NANOS);
+        if (usePulse) {
+            if (!interactionIssued && "use_bucket".equals(type)) {
+                interactionItemBefore = heldItemName(client);
+            }
+            lastUsePulseNanos = now;
+            usePulses++;
+            interactionIssued = true;
+        }
+        setPhase(aligned
+            ? (breaking ? "holding_attack" : usePulse ? "pressing_use" : "waiting_use_retry")
+            : "aligning_raycast");
         bus.submit(MotorSource.REPLAY, new MotorSnapshot(
-            false, false, false, false, false, false, false,
+            false, false, false, false, false, false, booleanField(action, "require_sneak"),
             breaking && aligned,
-            !breaking && aligned,
+            usePulse,
             hotbar,
             look.mouseDx(),
             look.mouseDy()
         ), now);
     }
 
+    private boolean exactAirVerification(JsonObject action) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        return fields != null
+            && fields.has("verification")
+            && "exact_air".equals(fields.get("verification").getAsString());
+    }
+
+    /**
+     * The observation layer reports only facts. This coordinator owns policy:
+     * prefer the recorded target, ask A* to select a reachable live fallback,
+     * keep retrying during the bounded server-settle window, and only then
+     * emit a terminal symbolic failure.
+     */
+    private boolean coordinateSourceFluidRecovery(
+        MinecraftClient client,
+        MotorIntentBus bus,
+        PlannerPort planner,
+        JsonObject action,
+        BlockPos rejectedTarget,
+        SourceFluidObservation observation,
+        long now
+    ) {
+        observedState = blockId(client, rejectedTarget);
+        if (sourceFluidResolutionStartedNanos == 0L) sourceFluidResolutionStartedNanos = now;
+        rejectedSourceFluidTargets.add(rejectedTarget.toImmutable());
+
+        boolean allowFallback = booleanField(action, "allow_nearby_source_fallback");
+        Optional<NativeTargeting.InteractionTarget> selected = Optional.empty();
+        if (allowFallback && now >= nextSourceFluidRescanNanos) {
+            nextSourceFluidRescanNanos = now + SOURCE_FLUID_RESCAN_INTERVAL_NANOS;
+            selected = plannerSelectedSourceFluid(
+                client,
+                planner,
+                action,
+                observation.expectedFluid()
+            );
+        }
+
+        long timeoutNanos = Duration.ofMillis(
+            Math.max(0L, longField(action, "source_resolution_timeout_ms", 8_000L))
+        ).toNanos();
+        SourceFluidCoordinatorPolicy.Decision decision = SourceFluidCoordinatorPolicy.decide(
+            observation,
+            allowFallback,
+            selected.isPresent(),
+            now - sourceFluidResolutionStartedNanos >= timeoutNanos
+        );
+        switch (decision) {
+            case USE_RECORDED_TARGET -> {
+                return true;
+            }
+            case USE_FALLBACK -> {
+                adoptSourceFluidFallback(client, action, selected.orElseThrow());
+                sourceFluidFallbacks++;
+                setPhase("source_fluid_fallback_selected");
+                return true;
+            }
+            case WAIT -> {
+                setPhase(allowFallback
+                    ? "waiting_for_source_fluid_fallback"
+                    : "waiting_for_recorded_source_fluid");
+                bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, now);
+                return false;
+            }
+            case FAIL_INVALID_EXPECTATION -> {
+                fail(bus, "INVALID_SOURCE_FLUID_EXPECTATION", observedState);
+                return false;
+            }
+            case FAIL_EXHAUSTED -> {
+                planner.cancel("replay_source_fluid_candidates_exhausted");
+                fail(
+                    bus,
+                    allowFallback ? "SOURCE_FLUID_CANDIDATES_EXHAUSTED" : "SOURCE_FLUID_UNAVAILABLE",
+                    observation.kind().name().toLowerCase()
+                );
+                return false;
+            }
+        }
+        throw new IllegalStateException("Unhandled source-fluid coordinator decision " + decision);
+    }
+
+    private Optional<NativeTargeting.InteractionTarget> plannerSelectedSourceFluid(
+        MinecraftClient client,
+        PlannerPort planner,
+        JsonObject action,
+        String fluid
+    ) {
+        BlockPos anchor = blockField(action, "portal_anchor");
+        if (anchor == null) return Optional.empty();
+        int radius = (int) Math.max(1L, Math.min(16L, longField(action, "source_search_radius", 8L)));
+        List<NativeTargeting.InteractionTarget> candidates = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                BlockPos candidate = anchor.add(dx, 0, dz);
+                if (rejectedSourceFluidTargets.contains(candidate)) continue;
+                SourceFluidObservation observation = observeSourceFluid(client, candidate, fluid);
+                if (!observation.validSource()) continue;
+                NativeTargeting.findFluidInteractionStance(client, candidate, Vec3d.ofCenter(candidate))
+                    .ifPresent(stance -> candidates.add(new NativeTargeting.InteractionTarget(
+                        candidate.toImmutable(),
+                        stance
+                    )));
+            }
+        }
+        candidates.sort(Comparator.comparingDouble(candidate ->
+            client.player.squaredDistanceTo(Vec3d.ofCenter(candidate.block()))
+        ));
+        Optional<BlockPos> selectedFeet = planner.findReachableGoalWithoutDigging(
+            client,
+            candidates.stream().map(candidate -> candidate.stance().feet()).distinct().toList()
+        );
+        if (selectedFeet.isEmpty()) return Optional.empty();
+        return candidates.stream()
+            .filter(candidate -> candidate.stance().feet().equals(selectedFeet.get()))
+            .findFirst();
+    }
+
+    private void adoptSourceFluidFallback(
+        MinecraftClient client,
+        JsonObject action,
+        NativeTargeting.InteractionTarget selected
+    ) {
+        resolvedInteractionTarget = selected.block().toImmutable();
+        interactionTargetDiverged = !resolvedInteractionTarget.equals(outcomeTarget(action));
+        preState = blockId(client, resolvedInteractionTarget);
+        interactionStance = selected.stance();
+        interactionNavigationGoal = Vec3d.ofBottomCenter(selected.stance().feet());
+        interactionStanceGoal = null;
+        interactionViewpointSource = "live_source_planner";
+        interactionPriorEpisode = "";
+        interactionNavigationStarted = false;
+        interactionStanceReached = false;
+        targetAcquisition.reset();
+    }
+
+    private void rejectCurrentSourceAndReplan(
+        PlannerPort planner,
+        MotorIntentBus bus,
+        long now,
+        String reason
+    ) {
+        if (resolvedInteractionTarget != null) {
+            rejectedSourceFluidTargets.add(resolvedInteractionTarget.toImmutable());
+        }
+        planner.cancel(reason);
+        resolvedInteractionTarget = null;
+        interactionTargetDiverged = false;
+        interactionStance = null;
+        interactionNavigationGoal = null;
+        interactionStanceGoal = null;
+        interactionViewpointSource = "";
+        interactionPriorEpisode = "";
+        interactionNavigationStarted = false;
+        interactionStanceReached = false;
+        nextSourceFluidRescanNanos = 0L;
+        targetAcquisition.reset();
+        setPhase("source_fluid_replanning");
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, now);
+    }
+
+    private SourceFluidObservation observeSourceFluid(
+        MinecraftClient client,
+        BlockPos target,
+        String expectedFluid
+    ) {
+        BlockState state = client.world.getBlockState(target);
+        return SourceFluidObservation.classify(
+            expectedFluid,
+            fluidName(state),
+            state.getFluidState().isStill()
+        );
+    }
+
+    private Direction activeExpectedFace(JsonObject action, InteractionRayPolicy rayPolicy) {
+        return interactionTargetDiverged && rayPolicy == InteractionRayPolicy.SOURCE_FLUID
+            ? null
+            : expectedFace(action).orElse(null);
+    }
+
+    private Vec3d activeInteractionAimPoint(
+        JsonObject action,
+        BlockPos target,
+        InteractionRayPolicy rayPolicy
+    ) {
+        return interactionTargetDiverged && rayPolicy == InteractionRayPolicy.SOURCE_FLUID
+            ? Vec3d.ofCenter(target)
+            : interactionAimPoint(action, target);
+    }
+
+    private void queueObstructionBeforeCurrent(
+        PlannerPort planner,
+        MotorIntentBus bus,
+        JsonObject currentAction,
+        BlockPos obstruction,
+        long now
+    ) {
+        JsonObject obstructionProgram = NativeCommandPrograms.breakBlock(
+            obstruction,
+            sourceText(currentAction) + " clear interaction obstruction"
+        );
+        JsonObject obstructionAction = obstructionProgram.getAsJsonArray("actions")
+            .get(0)
+            .getAsJsonObject()
+            .deepCopy();
+        JsonArray expanded = new JsonArray();
+        for (int index = 0; index < actions.size(); index++) {
+            if (index == actionIndex) expanded.add(obstructionAction);
+            expanded.add(actions.get(index));
+        }
+        actions = expanded;
+        program.add("actions", actions);
+        rebuildActionIndexes();
+        obstructionActionsQueued++;
+        actionStartedNanos = 0L;
+        preState = "";
+        observedState = "";
+        interactionStance = null;
+        interactionNavigationGoal = null;
+        interactionStanceGoal = null;
+        resolvedInteractionTarget = null;
+        interactionViewpointSource = "";
+        interactionNavigationStarted = false;
+        interactionStanceReached = false;
+        lastUsePulseNanos = 0L;
+        actionInventoryBefore = 0;
+        interactionIssued = false;
+        interactionExpectedFluid = "";
+        interactionItemBefore = "";
+        interactionSuccessEvidence = "";
+        interactionTargetDiverged = false;
+        sourceFluidResolutionStartedNanos = 0L;
+        nextSourceFluidRescanNanos = 0L;
+        sourceFluidFallbacks = 0;
+        sourceFluidObservation = "";
+        rejectedSourceFluidTargets.clear();
+        targetAcquisition.reset();
+        inventoryAutomation.reset();
+        planner.cancel("replay_clearing_interaction_obstruction");
+        setPhase("queued_interaction_obstruction");
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, now);
+    }
+
+    private static String sourceText(JsonObject action) {
+        return action.has("source_text") ? action.get("source_text").getAsString() : "native interaction";
+    }
+
     private MotorSnapshot movementToward(MinecraftClient client, double dx, double dz, boolean jump) {
         float desiredYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float yawError = MathHelper.wrapDegrees(desiredYaw - client.player.getYaw());
-        double mouseDx = rawCounts(client, yawError);
+        float yawError = (float) NativeLookController.shortestYawError(desiredYaw, client.player.getYaw());
+        double mouseDx = NativeLookController.yawCounts(client, yawError);
         boolean aligned = Math.abs(yawError) < 28.0;
         return new MotorSnapshot(
             aligned, false, false, false,
@@ -314,23 +975,67 @@ public final class MotorProgramReplay {
         );
     }
 
-    private double rawCounts(MinecraftClient client, double degrees) {
-        return MathHelper.clamp(
-            MouseCountScaler.rawCountsForDegrees(degrees, client.options.getMouseSensitivity().getValue()),
-            -MAX_MOUSE_COUNTS,
-            MAX_MOUSE_COUNTS
-        );
-    }
-
     private boolean placementSatisfied(MinecraftClient client, BlockPos target, JsonObject action) {
         String type = action.get("type").getAsString();
         BlockState stateAtTarget = client.world.getBlockState(target);
-        if ("place_fluid".equals(type) || "use_bucket".equals(type)) {
-            return !stateAtTarget.getFluidState().isEmpty();
+        JsonObject fields = action.getAsJsonObject("fields");
+        if (!requiredInteractionSatisfied(action, interactionIssued)) return false;
+        if ("place_fluid".equals(type)) {
+            String expected = fields != null && fields.has("result_block")
+                ? stripNamespace(fields.get("result_block").getAsString())
+                : stripNamespace(requiredItem(action)).replace("_bucket", "");
+            boolean worldSatisfied;
+            if ("water".equals(expected) || "lava".equals(expected)) {
+                worldSatisfied = fluidPlacementResultSatisfied(
+                    expected,
+                    fluidName(stateAtTarget),
+                    stateAtTarget.getFluidState().isStill(),
+                    booleanField(action, "require_source_fluid_result")
+                );
+            } else {
+                worldSatisfied = Registries.BLOCK.getId(stateAtTarget.getBlock()).getPath().equals(expected);
+            }
+            if (!worldSatisfied) return false;
+            if (!booleanField(action, "allow_preexisting_result")) {
+                String required = requiredItem(action);
+                int inventoryAfter = countItem(client, required);
+                if (!bucketPlacementHasCausalEvidence(
+                    interactionIssued,
+                    actionInventoryBefore,
+                    inventoryAfter
+                )) return false;
+                interactionSuccessEvidence = "use_pulse,inventory_delta:" + stripNamespace(required);
+                if (booleanField(action, "require_source_fluid_result")) {
+                    interactionSuccessEvidence += ",source_fluid_at_target:" + expected;
+                }
+            }
+            return true;
+        }
+        if ("use_bucket".equals(type)) {
+            String expectedFluid = interactionExpectedFluid.isBlank()
+                ? expectedTargetFluid(action, preState)
+                : interactionExpectedFluid;
+            String evidence = bucketPickupEvidence(
+                interactionIssued,
+                expectedFluid,
+                actionInventoryBefore,
+                expectedFluid.isBlank() ? 0 : countItem(client, expectedFluid + "_bucket"),
+                interactionItemBefore,
+                heldItemName(client),
+                fluidName(stateAtTarget)
+            );
+            if (evidence.isBlank()) return false;
+            interactionSuccessEvidence = evidence;
+            return true;
         }
         String required = requiredItem(action);
-        if (required.isBlank() || "use_item_on_block".equals(type)) return false;
-        JsonObject fields = action.getAsJsonObject("fields");
+        if ("use_item_on_block".equals(type)) {
+            if (fields == null || !fields.has("result_block")) return false;
+            String expected = stripNamespace(fields.get("result_block").getAsString());
+            if (expected.isBlank() || "unknown".equals(expected)) return false;
+            return Registries.BLOCK.getId(stateAtTarget.getBlock()).getPath().equals(expected);
+        }
+        if (required.isBlank()) return false;
         String expected = fields != null && fields.has("result_block")
             ? fields.get("result_block").getAsString()
             : required;
@@ -338,8 +1043,30 @@ public final class MotorProgramReplay {
         return block.equals(stripNamespace(expected));
     }
 
+    static boolean requiredInteractionSatisfied(JsonObject action, boolean interactionIssued) {
+        return interactionIssued || booleanField(action, "allow_preexisting_result");
+    }
+
+    static boolean fluidPlacementResultSatisfied(
+        String expectedFluid,
+        String observedFluid,
+        boolean observedStill,
+        boolean requireSourceFluidResult
+    ) {
+        if (!stripNamespace(expectedFluid).equals(stripNamespace(observedFluid))) return false;
+        return !requireSourceFluidResult || observedStill;
+    }
+
+    static boolean bucketPlacementHasCausalEvidence(
+        boolean interactionIssued,
+        int filledBucketBefore,
+        int filledBucketAfter
+    ) {
+        return interactionIssued && filledBucketBefore > filledBucketAfter;
+    }
+
     private int ensureHotbar(MinecraftClient client, MotorIntentBus bus, String item, long now) {
-        if (item.isBlank()) return -1;
+        if (item.isBlank() && !inventoryAutomation.hasActiveRequest()) return -1;
         NativeInventoryAutomation.Outcome outcome = inventoryAutomation.ensureHotbar(client, item);
         if (outcome == NativeInventoryAutomation.Outcome.WAITING) {
             setPhase("selecting_hotbar_item");
@@ -351,6 +1078,31 @@ public final class MotorProgramReplay {
             return -2;
         }
         return inventoryAutomation.readyHotbarSlot();
+    }
+
+    static String bucketPickupEvidence(
+        boolean interactionIssued,
+        String expectedFluid,
+        int filledBucketBefore,
+        int filledBucketAfter,
+        String heldItemBefore,
+        String heldItemAfter,
+        String currentTargetFluid
+    ) {
+        return BucketPickupEvidence.evaluate(
+            interactionIssued,
+            expectedFluid,
+            filledBucketBefore,
+            filledBucketAfter,
+            heldItemBefore,
+            heldItemAfter,
+            currentTargetFluid
+        );
+    }
+
+    private static String heldItemName(MinecraftClient client) {
+        ItemStack held = client.player.getMainHandStack();
+        return held.isEmpty() ? "air" : Registries.ITEM.getId(held.getItem()).toString();
     }
 
     private String bestToolItem(MinecraftClient client, BlockState state) {
@@ -370,6 +1122,15 @@ public final class MotorProgramReplay {
     }
 
     private Vec3d interactionAimPoint(JsonObject action, BlockPos clickedBlock) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        if (fields != null && fields.has("aim_point") && fields.get("aim_point").isJsonObject()) {
+            JsonObject aim = fields.getAsJsonObject("aim_point");
+            return new Vec3d(
+                aim.get("x").getAsDouble(),
+                aim.get("y").getAsDouble(),
+                aim.get("z").getAsDouble()
+            );
+        }
         Direction face = expectedFace(action).orElse(null);
         Vec3d center = Vec3d.ofCenter(clickedBlock);
         // Keep the endpoint just inside the clicked block.  An endpoint just
@@ -382,10 +1143,184 @@ public final class MotorProgramReplay {
         );
     }
 
+    static Vec3d recordedPlayerPosition(JsonObject action) {
+        List<RecordedViewpoint> viewpoints = recordedPlayerPositions(action);
+        return viewpoints.isEmpty() ? null : viewpoints.getFirst().position();
+    }
+
+    static QuantizedStanceGoal quantizedStanceGoal(
+        JsonObject action,
+        NativeTargeting.InteractionStance stance,
+        Vec3d demonstratedPoint
+    ) {
+        BlockPos support = blockField(action, "standing_on");
+        if (support == null) support = stance.feet().down();
+        return QuantizedStanceGoal.aboveSupport(
+            support,
+            demonstratedPoint,
+            INTERACTION_ARRIVAL_RADIUS,
+            true,
+            booleanField(action, "sprint_forbidden")
+        );
+    }
+
+    private static boolean legacyStanceSatisfied(
+        MinecraftClient client,
+        NativeTargeting.InteractionStance stance,
+        Vec3d stanceGoal
+    ) {
+        double distance = Math.hypot(
+            client.player.getX() - stanceGoal.x,
+            client.player.getZ() - stanceGoal.z
+        );
+        BlockPos geometricFeet = BlockPos.ofFloored(
+            client.player.getX(),
+            client.player.getY(),
+            client.player.getZ()
+        );
+        return geometricFeet.equals(stance.feet()) && distance <= INTERACTION_ARRIVAL_RADIUS + 0.04;
+    }
+
+    static List<RecordedViewpoint> recordedPlayerPositions(JsonObject action) {
+        JsonObject fields = action == null ? null : action.getAsJsonObject("fields");
+        if (fields == null) return List.of();
+        List<RecordedViewpoint> result = new ArrayList<>();
+        if (fields.has("motor_priors") && fields.get("motor_priors").isJsonArray()) {
+            for (JsonElement element : fields.getAsJsonArray("motor_priors")) {
+                if (!element.isJsonObject()) continue;
+                JsonObject prior = element.getAsJsonObject();
+                Vec3d position = vectorField(prior, "player_pos");
+                if (position == null) continue;
+                result.add(new RecordedViewpoint(
+                    position,
+                    prior.has("episode") ? prior.get("episode").getAsString() : "recorded_motor_episode"
+                ));
+            }
+        }
+        if (result.isEmpty()) {
+            Vec3d position = vectorField(fields, "player_pos");
+            if (position != null) result.add(new RecordedViewpoint(position, "legacy_player_pos"));
+        }
+        return List.copyOf(result);
+    }
+
+    private static Vec3d vectorField(JsonObject object, String key) {
+        if (object == null || !object.has(key) || !object.get(key).isJsonObject()) return null;
+        JsonObject position = object.getAsJsonObject(key);
+        if (!position.has("x") || !position.has("y") || !position.has("z")) return null;
+        double x = position.get("x").getAsDouble();
+        double y = position.get("y").getAsDouble();
+        double z = position.get("z").getAsDouble();
+        return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
+            ? new Vec3d(x, y, z)
+            : null;
+    }
+
+    record RecordedViewpoint(Vec3d position, String episode) {
+    }
+
+    private static boolean booleanField(JsonObject action, String key) {
+        JsonObject fields = action == null ? null : action.getAsJsonObject("fields");
+        return fields != null && fields.has(key) && fields.get(key).getAsBoolean();
+    }
+
+    private static String actionField(JsonObject action, String key) {
+        JsonObject fields = action == null ? null : action.getAsJsonObject("fields");
+        return fields != null && fields.has(key) ? fields.get(key).getAsString() : null;
+    }
+
+    private static long longField(JsonObject action, String key, long fallback) {
+        JsonObject fields = action == null ? null : action.getAsJsonObject("fields");
+        return fields != null && fields.has(key) ? fields.get(key).getAsLong() : fallback;
+    }
+
+    private static List<String> stringArrayField(JsonObject action, String key) {
+        JsonObject fields = action == null ? null : action.getAsJsonObject("fields");
+        if (fields == null || !fields.has(key) || !fields.get(key).isJsonArray()) return List.of();
+        List<String> result = new ArrayList<>();
+        for (JsonElement element : fields.getAsJsonArray(key)) result.add(stripNamespace(element.getAsString()));
+        return List.copyOf(result);
+    }
+
+    private static BlockPos blockField(JsonObject action, String key) {
+        JsonObject fields = action == null ? null : action.getAsJsonObject("fields");
+        if (fields == null || !fields.has(key) || !fields.get(key).isJsonObject()) return null;
+        JsonObject position = fields.getAsJsonObject(key);
+        return new BlockPos(
+            position.get("x").getAsInt(),
+            position.get("y").getAsInt(),
+            position.get("z").getAsInt()
+        );
+    }
+
+    static InteractionRayPolicy interactionRayPolicy(JsonObject action) {
+        String configured = actionField(action, "raycast_mode");
+        if ("source_fluid".equals(configured)) return InteractionRayPolicy.SOURCE_FLUID;
+        if ("block".equals(configured)) return InteractionRayPolicy.BLOCK;
+        return action != null
+            && action.has("type")
+            && "use_bucket".equals(action.get("type").getAsString())
+            ? InteractionRayPolicy.SOURCE_FLUID
+            : InteractionRayPolicy.BLOCK;
+    }
+
+    static BlockPos interactionRayTarget(JsonObject action, BlockPos outcomeTarget) {
+        return interactionRayPolicy(action) == InteractionRayPolicy.SOURCE_FLUID
+            ? outcomeTarget
+            : actionCoord(action, "clicked_block", "result_coord");
+    }
+
     private java.util.Optional<Direction> expectedFace(JsonObject action) {
         JsonObject fields = action.getAsJsonObject("fields");
         if (fields == null || !fields.has("clicked_face")) return java.util.Optional.empty();
         return java.util.Optional.ofNullable(Direction.byId(fields.get("clicked_face").getAsString()));
+    }
+
+    private String expectedFilledBucket(MinecraftClient client, JsonObject action, BlockPos target) {
+        String fluid = expectedTargetFluid(action, target == null ? "" : blockId(client, target));
+        return fluid.isBlank() ? "" : fluid + "_bucket";
+    }
+
+    private String expectedTargetFluid(JsonObject action, String observedBefore) {
+        JsonObject fields = action.getAsJsonObject("fields");
+        if (fields != null && fields.has("target_fluid")) {
+            return stripNamespace(fields.get("target_fluid").getAsString());
+        }
+        String observed = stripNamespace(observedBefore);
+        return "water".equals(observed) || "lava".equals(observed) ? observed : "";
+    }
+
+    private String fluidName(BlockState state) {
+        if (state.getFluidState().isIn(FluidTags.WATER)) return "water";
+        if (state.getFluidState().isIn(FluidTags.LAVA)) return "lava";
+        return "";
+    }
+
+    private int countSourceFluid(MinecraftClient client, JsonObject action, String fluid) {
+        BlockPos anchor = blockField(action, "portal_anchor");
+        if (anchor == null) return 0;
+        int radius = (int) Math.max(1L, Math.min(16L, longField(action, "source_search_radius", 8L)));
+        int total = 0;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                BlockState state = client.world.getBlockState(anchor.add(dx, 0, dz));
+                if (fluid.equals(fluidName(state)) && state.getFluidState().isStill()) total++;
+            }
+        }
+        return total;
+    }
+
+    private int countItem(MinecraftClient client, String itemName) {
+        if (itemName == null || itemName.isBlank()) return 0;
+        String expected = stripNamespace(itemName);
+        int total = 0;
+        for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
+            ItemStack stack = client.player.getInventory().getStack(slot);
+            if (!stack.isEmpty() && Registries.ITEM.getId(stack.getItem()).getPath().equals(expected)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
     }
 
     private boolean conditionSatisfied(MinecraftClient client, JsonObject condition) {
@@ -421,7 +1356,7 @@ public final class MotorProgramReplay {
         return actionCoord(action, "result_coord", "clicked_block", "to_coord");
     }
 
-    private BlockPos actionCoord(JsonObject action, String... keys) {
+    private static BlockPos actionCoord(JsonObject action, String... keys) {
         JsonObject fields = action.getAsJsonObject("fields");
         if (fields == null) return null;
         for (String key : keys) {
@@ -438,14 +1373,38 @@ public final class MotorProgramReplay {
 
     private void succeedAction(MotorIntentBus bus) {
         bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, System.nanoTime());
-        actionIndex++;
+        JsonObject completed = actionIndex < actions.size() ? actions.get(actionIndex).getAsJsonObject() : null;
+        String target = completed != null && completed.has("success_edge")
+            ? completed.get("success_edge").getAsString()
+            : null;
+        if (target == null || target.isBlank()) actionIndex++;
+        else if ("complete".equals(target)) actionIndex = actions.size();
+        else actionIndex = actionIndexes.getOrDefault(target, actionIndex + 1);
         actionStartedNanos = 0L;
         preState = "";
         observedState = "";
         setPhase("action_complete");
         interactionStance = null;
+        interactionNavigationGoal = null;
+        interactionStanceGoal = null;
+        resolvedInteractionTarget = null;
+        interactionViewpointSource = "";
+        interactionPriorEpisode = "";
         interactionNavigationStarted = false;
         interactionStanceReached = false;
+        lastUsePulseNanos = 0L;
+        actionInventoryBefore = 0;
+        interactionIssued = false;
+        interactionExpectedFluid = "";
+        interactionItemBefore = "";
+        interactionSuccessEvidence = "";
+        interactionTargetDiverged = false;
+        sourceFluidResolutionStartedNanos = 0L;
+        nextSourceFluidRescanNanos = 0L;
+        sourceFluidObservation = "";
+        rejectedSourceFluidTargets.clear();
+        swimSettleStartedNanos = 0L;
+        targetAcquisition.reset();
         inventoryAutomation.reset();
         if (actionIndex >= actions.size()) {
             bus.release(MotorSource.REPLAY);
@@ -456,12 +1415,74 @@ public final class MotorProgramReplay {
     }
 
     private void fail(MotorIntentBus bus, String why, String observed) {
+        if (actionIndex < actions.size()) {
+            JsonObject action = actions.get(actionIndex).getAsJsonObject();
+            String recovery = failureTarget(action, observed);
+            if (recovery != null && actionIndexes.containsKey(recovery)) {
+                bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL, System.nanoTime());
+                actionIndex = actionIndexes.get(recovery);
+                actionStartedNanos = 0L;
+                preState = "";
+                observedState = observed;
+                setPhase("following_failure_edge");
+                interactionStance = null;
+                interactionNavigationGoal = null;
+                interactionStanceGoal = null;
+                resolvedInteractionTarget = null;
+                interactionViewpointSource = "";
+                interactionPriorEpisode = "";
+                interactionNavigationStarted = false;
+                interactionStanceReached = false;
+                lastUsePulseNanos = 0L;
+                interactionIssued = false;
+                interactionExpectedFluid = "";
+                interactionItemBefore = "";
+                interactionSuccessEvidence = "";
+                interactionTargetDiverged = false;
+                sourceFluidResolutionStartedNanos = 0L;
+                nextSourceFluidRescanNanos = 0L;
+                sourceFluidFallbacks = 0;
+                sourceFluidObservation = "";
+                rejectedSourceFluidTargets.clear();
+                targetAcquisition.reset();
+                inventoryAutomation.reset();
+                statusChanged = true;
+                return;
+            }
+        }
         bus.release(MotorSource.REPLAY);
         state = "failed";
         reason = why;
         observedState = observed;
         setPhase("failed");
         statusChanged = true;
+    }
+
+    static String failureTarget(JsonObject action, String observed) {
+        if (action == null || !action.has("failure_edge")) return null;
+        JsonElement edge = action.get("failure_edge");
+        if (edge.isJsonPrimitive()) {
+            String target = edge.getAsString();
+            return "failure".equals(target) ? null : target;
+        }
+        if (!edge.isJsonObject()) return null;
+        JsonObject branch = edge.getAsJsonObject();
+        String actual = stripNamespace(observed == null ? "" : observed);
+        if (branch.has("cases") && branch.get("cases").isJsonArray()) {
+            for (JsonElement element : branch.getAsJsonArray("cases")) {
+                if (!element.isJsonObject()) continue;
+                JsonObject candidate = element.getAsJsonObject();
+                if (candidate.has("block") && candidate.has("target")
+                    && actual.equals(stripNamespace(candidate.get("block").getAsString()))) {
+                    return candidate.get("target").getAsString();
+                }
+            }
+        }
+        if (branch.has("otherwise")) {
+            String target = branch.get("otherwise").getAsString();
+            return "failure".equals(target) ? null : target;
+        }
+        return null;
     }
 
     public synchronized JsonObject status() {
@@ -473,10 +1494,20 @@ public final class MotorProgramReplay {
         result.addProperty("phase", phase);
         result.addProperty("pre_state", preState);
         result.addProperty("observed_state", observedState);
+        result.addProperty("inventory_owner", NativeInventoryAutomation.activeOwnerName());
+        result.addProperty("inventory_phase", inventoryAutomation.phase());
+        result.addProperty("inventory_requested_item", inventoryAutomation.requestedItem());
+        result.addProperty("inventory_deferred_item", inventoryAutomation.deferredItem());
+        result.addProperty("inventory_cursor_item", inventoryAutomation.cursorItem());
+        result.addProperty("inventory_open_pulse_sent", inventoryAutomation.openPulseSent());
+        result.addProperty("inventory_close_pulse_sent", inventoryAutomation.closePulseSent());
+        result.addProperty("inventory_open_pulses", inventoryAutomation.openPulseCount());
+        result.addProperty("inventory_close_pulses", inventoryAutomation.closePulseCount());
         if (actionIndex < actions.size()) {
             JsonObject action = actions.get(actionIndex).getAsJsonObject();
             if (action.has("source_line")) result.addProperty("source_line", action.get("source_line").getAsInt());
             if (action.has("source_text")) result.addProperty("source_text", action.get("source_text").getAsString());
+            result.addProperty("interaction_raycast_policy", interactionRayPolicy(action).protocolName());
         }
         if (interactionStance != null) {
             JsonObject stance = new JsonObject();
@@ -484,6 +1515,52 @@ public final class MotorProgramReplay {
             stance.addProperty("y", interactionStance.feet().getY());
             stance.addProperty("z", interactionStance.feet().getZ());
             result.add("interaction_stance", stance);
+        }
+        if (interactionNavigationGoal != null) {
+            JsonObject navigationGoal = new JsonObject();
+            navigationGoal.addProperty("x", interactionNavigationGoal.x);
+            navigationGoal.addProperty("y", interactionNavigationGoal.y);
+            navigationGoal.addProperty("z", interactionNavigationGoal.z);
+            result.add("interaction_navigation_goal", navigationGoal);
+        }
+        if (interactionStanceGoal != null) {
+            JsonObject feet = new JsonObject();
+            feet.addProperty("x", interactionStanceGoal.feet().getX());
+            feet.addProperty("y", interactionStanceGoal.feet().getY());
+            feet.addProperty("z", interactionStanceGoal.feet().getZ());
+            result.add("quantized_feet_goal", feet);
+            JsonObject support = new JsonObject();
+            support.addProperty("x", interactionStanceGoal.requiredSupport().getX());
+            support.addProperty("y", interactionStanceGoal.requiredSupport().getY());
+            support.addProperty("z", interactionStanceGoal.requiredSupport().getZ());
+            result.add("required_support", support);
+        }
+        if (resolvedInteractionTarget != null) {
+            JsonObject resolvedTarget = new JsonObject();
+            resolvedTarget.addProperty("x", resolvedInteractionTarget.getX());
+            resolvedTarget.addProperty("y", resolvedInteractionTarget.getY());
+            resolvedTarget.addProperty("z", resolvedInteractionTarget.getZ());
+            result.add("resolved_interaction_target", resolvedTarget);
+        }
+        result.addProperty("interaction_viewpoint_source", interactionViewpointSource);
+        result.addProperty("interaction_prior_episode", interactionPriorEpisode);
+        result.addProperty("target_acquisition_viewpoints", targetAcquisition.viewpointAttempts());
+        result.addProperty("target_acquisition_rejected", targetAcquisition.rejectedViewpoints());
+        result.addProperty("use_pulses", usePulses);
+        result.addProperty("obstruction_actions_queued", obstructionActionsQueued);
+        result.addProperty("interaction_success_evidence", interactionSuccessEvidence);
+        result.addProperty("interaction_target_diverged", interactionTargetDiverged);
+        result.addProperty("source_fluid_observation", sourceFluidObservation);
+        result.addProperty("source_fluid_fallbacks", sourceFluidFallbacks);
+        result.addProperty("source_fluid_rejected_targets", rejectedSourceFluidTargets.size());
+        if (actionIndex < actions.size()) {
+            JsonObject fields = actions.get(actionIndex).getAsJsonObject().getAsJsonObject("fields");
+            if (fields != null && fields.has("symbolic_node")) {
+                result.addProperty("symbolic_node", fields.get("symbolic_node").getAsString());
+            }
+            if (fields != null && fields.has("symbolic_goal")) {
+                result.addProperty("symbolic_goal", fields.get("symbolic_goal").getAsString());
+            }
         }
         return result;
     }
@@ -498,6 +1575,14 @@ public final class MotorProgramReplay {
         if (!nextPhase.equals(phase)) {
             phase = nextPhase;
             statusChanged = true;
+        }
+    }
+
+    private void rebuildActionIndexes() {
+        actionIndexes.clear();
+        for (int index = 0; index < actions.size(); index++) {
+            JsonObject action = actions.get(index).getAsJsonObject();
+            if (action.has("id")) actionIndexes.put(action.get("id").getAsString(), index);
         }
     }
 

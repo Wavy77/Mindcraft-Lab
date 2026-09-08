@@ -43,7 +43,14 @@ export class NativeRunLogger {
         mkdirSync(path.dirname(this.debugLogPath), { recursive: true });
         writeFileSync(this.logPath, '', 'utf8');
         writeFileSync(this.debugLogPath, '', 'utf8');
-        this.append(`[NODE] ${quoted(label)}`, { concise: true });
+        this.telemetryBody = null;
+        this.telemetryListener = null;
+        this.debug(`[NODE] ${quoted(label)}`);
+        this.debug(`[DEBUG_SCHEMA] ${JSON.stringify({
+            schema: 'andy_native_debug_log_v2',
+            body_state_prefix: '[BODY_STATE]',
+            body_state_cadence: 'every BODY telemetry broadcast, normally every 2 client ticks',
+        })}`);
         this.debug(`[NATIVE_RUN] started_at=${new Date(options.startedAt ?? Date.now()).toISOString()} origin=${quoted(options.origin ?? 'unknown')}`);
     }
 
@@ -65,17 +72,57 @@ export class NativeRunLogger {
         this.append(`[SIGNAL] ${quoted(source)} → ${quoted(target)} ${ok ? '✔' : '✘'}${suffix}`, { concise: true });
     }
 
+    preflight(decisions, startLabel = 'complete') {
+        this.debug('[P_START] inventory-and-dependency scan');
+        for (const decision of decisions) {
+            const line = `[P] ${quoted(decision.label)} ${decision.satisfied ? '✔' : '✘'}`;
+            this.append(line, { concise: true });
+        }
+        this.debug(`[P_END] ${startLabel === 'complete' ? 'complete ✔' : `start=${quoted(startLabel)}`}`);
+    }
+
+    missingMaterial(node, deficit) {
+        this.append(
+            `[MISSING_MATERIAL] node=${quoted(node)} item=${quoted(deficit.key)} required=${deficit.required} available=${deficit.available} missing=${deficit.missing}`,
+            { concise: true },
+        );
+    }
+
     beginNode(label, command) {
         this.currentNode = label;
         this.currentCommand = command;
         this.currentOutput = null;
-        this.append(`[S_START] ${quoted(label)}`, { concise: true });
+        this.debug(`[S_START] ${quoted(label)}`);
         this.debug(`[CHAIN_NODE] label=${quoted(label)} executable=true`);
         this.debug(`[COMMAND] ${quoted(command)}`);
     }
 
     status(eventName, payload) {
         this.debug(`[STATUS] event=${eventName} payload=${quoted(JSON.stringify(payload ?? {}))}`);
+    }
+
+    attachBodyTelemetry(body) {
+        this.detachBodyTelemetry();
+        if (!body?.on) return;
+        this.telemetryBody = body;
+        this.telemetryListener = (payload, envelope = {}) => {
+            this.debug(`[BODY_STATE] ${JSON.stringify({
+                received_at: new Date().toISOString(),
+                sequence: envelope.sequence ?? null,
+                correlation_id: envelope.correlation_id ?? null,
+                source_nanos: envelope.source_nanos ?? null,
+                state: payload ?? {},
+            })}`);
+        };
+        body.on('state.telemetry', this.telemetryListener);
+    }
+
+    detachBodyTelemetry() {
+        if (this.telemetryBody && this.telemetryListener) {
+            this.telemetryBody.off('state.telemetry', this.telemetryListener);
+        }
+        this.telemetryBody = null;
+        this.telemetryListener = null;
     }
 
     output(value) {
@@ -94,7 +141,7 @@ export class NativeRunLogger {
 
     failNode(reason) {
         const label = this.currentNode || 'native command';
-        this.append(`[NODE] ${quoted(label)}`, { concise: true });
+        this.debug(`[NODE] ${quoted(label)}`);
         if (this.currentCommand) this.append(`  [COMMAND] ${quoted(this.currentCommand)}`, { concise: true });
         if (this.currentOutput) this.append(`  [OUTPUT] ${quoted(this.currentOutput)}`, { concise: true });
         this.append(`  [STATE] ${quoted(`FAIL ${reason}`)}`, { concise: true });
@@ -104,7 +151,11 @@ export class NativeRunLogger {
     finish(state, details = {}) {
         if (this.finished) return;
         this.finished = true;
-        this.debug(`[NATIVE_RUN] state=${state} finished_at=${new Date().toISOString()} details=${quoted(JSON.stringify(details))}`);
+        try {
+            this.debug(`[NATIVE_RUN] state=${state} finished_at=${new Date().toISOString()} details=${quoted(JSON.stringify(details))}`);
+        } finally {
+            this.detachBodyTelemetry();
+        }
     }
 }
 

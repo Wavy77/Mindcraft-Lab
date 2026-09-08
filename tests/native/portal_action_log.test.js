@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { compileActionLines } from '../../src/native/action_compiler.js';
+import { NativeCommandRouter } from '../../src/native/command_router.js';
+import { NativeInstructionRuntime } from '../../src/native/instruction_runtime.js';
+import { buildPortalActionLog, generatePortalActionLog } from '../../src/native/portal_action_log.js';
+import { buildPortalSymbolicPlan } from '../../src/native/portal_symbolic_plan.js';
+
+const MINI_ROTATED_TEMPLATE = [
+    'ACTION place_block item=dirt result_block=dirt result_coord=[10,60,20] clicked_block=[10,59,20] clicked_face=up player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
+    'ACTION place_fluid item=water_bucket result_block=water result_coord=[10,60,21] clicked_block=[10,60,20] clicked_face=south player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
+    'ACTION break_block item=bucket result_block=air result_coord=[10,60,20] clicked_block=[10,60,20] clicked_face=up player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
+    'ACTION use_item_on_block item=flint_and_steel result_block=unknown result_coord=[10,61,20] clicked_block=[10,61,19] clicked_face=south player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
+].join('\n');
+
+test('portal ACTION migration prepends air guards and preserves the Action-3 cobblestone edge', () => {
+    const built = buildPortalActionLog(MINI_ROTATED_TEMPLATE, {
+        anchor: { x: 30, y: 70, z: -5 },
+        rotation: 0,
+    });
+    assert.equal(built.sourceActionCount, 4);
+    assert.equal(built.actionCount, 18);
+    assert.equal(built.actionThreeLine, 14);
+    assert.equal(built.actionThreeRepairLine, 15);
+    assert.match(built.lines[0], /^IF coord=\[29,71,-5\] isn't block=air ACTION break_block/);
+    assert.match(built.lines[11], /result_coord=\[30,70,-5\]/);
+    assert.match(built.lines[11], /player_pos=\[31\.500000,71,-4\.500000\]/);
+    assert.match(built.lines[11], /standing_on=\[31,70,-5\]/);
+    assert.match(built.lines[14], /^IF coord=\[30,70,-5\] is block=cobblestone ACTION break_block/);
+    assert.match(built.lines[15], /^IF coord=\[30,70,-5\] is block=stone ACTION break_block/);
+    assert.equal(built.lines[16], 'ACTION assert_block block=water timeout_ms=450 result_coord=[30,70,-5]');
+    assert.match(built.lines.at(-1), /result_block=nether_portal/);
+
+    const program = compileActionLines(built.log, { failStop: true });
+    assert.equal(program.actions.length, 18);
+    assert.equal(program.actions.filter((action) => action.condition?.value === 'air').length, 11);
+    assert.deepEqual(program.actions[11].fields.player_pos, { x: 31.5, y: 71, z: -4.5 });
+    assert.deepEqual(program.actions[13].failure_edge, {
+        when: program.actions[14].condition,
+        target: program.actions[14].id,
+        otherwise: 'failure',
+    });
+    assert.equal(program.actions[14].success_edge, program.actions[15].id);
+    assert.equal(program.actions[15].condition.value, 'stone');
+    assert.equal(program.actions[16].type, 'assert_block');
+});
+
+test('portal air-clearance coordinates rotate around the selected native pin', () => {
+    const built = buildPortalActionLog(MINI_ROTATED_TEMPLATE, {
+        anchor: { x: 5, y: 64, z: 8 },
+        rotation: 90,
+    });
+    assert.match(built.lines[0], /coord=\[5,65,7\]/);
+    assert.match(built.lines[1], /coord=\[4,66,7\]/);
+});
+
+test('portal log generation is confined to the agent functional-log directory', async (t) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'native-portal-log-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const functional = path.join(root, 'bots', 'andy', 'functional logs');
+    await mkdir(functional, { recursive: true });
+    await writeFile(path.join(functional, 'portal_rot180.txt'), MINI_ROTATED_TEMPLATE, 'utf8');
+    const result = await generatePortalActionLog({
+        rootDir: root,
+        agentName: 'andy',
+        templatePrefix: 'portal_rot',
+        outputFile: 'portal_native_replay.txt',
+        anchor: { x: -4, y: 63, z: 12 },
+        rotation: 180,
+    });
+    assert.equal(result.outputPath, path.join(functional, 'portal_native_replay.txt'));
+    assert.equal(await readFile(result.outputPath, 'utf8'), result.log);
+    await assert.rejects(
+        generatePortalActionLog({
+            rootDir: root,
+            templatePrefix: '../portal_rot',
+            anchor: { x: 0, y: 0, z: 0 },
+            rotation: 0,
+        }),
+        /without directory traversal/,
+    );
+});
+
+class PortalBody extends EventEmitter {
+    constructor() {
+        super();
+        this.requests = [];
+    }
+
+    async request(type, payload) {
+        this.requests.push({ type, payload });
+        if (type === 'task.find_portal_anchor') {
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'find_portal_anchor',
+                state: 'succeeded',
+                reason: 'edge-source-line',
+                portal_anchor_x: 20,
+                portal_anchor_y: 64,
+                portal_anchor_z: 30,
+                portal_anchor_rot: 0,
+            }));
+        } else if (type === 'replay.start') {
+            queueMicrotask(() => this.emit('replay.status', {
+                state: 'succeeded',
+                reason: 'program_complete',
+            }));
+        }
+        return { status: 'accepted' };
+    }
+}
+
+test('/andy make portal executes only the isolated anchor-to-portal native chain', async (t) => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'native-portal-chain-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const functional = path.join(root, 'bots', 'andy', 'functional logs');
+    await mkdir(functional, { recursive: true });
+    await writeFile(path.join(functional, 'portal_rot0.txt'), MINI_ROTATED_TEMPLATE, 'utf8');
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({ entries: [{
+        id: 'native-build-nether-portal-action-line-v1',
+        instruction: 'build nether portal from lava pool',
+        instruction_chain_nodes: [
+            { id: 'anchor', label: 'find anchor', command: '!findPortalLavaAnchor()' },
+            {
+                id: 'generate',
+                label: 'generate log',
+                command: '!generatePortalActionLog("portal_rot", "portal_native_replay.txt", {{portal_anchor_x}}, {{portal_anchor_y}}, {{portal_anchor_z}}, {{portal_anchor_rot}})',
+            },
+            { id: 'replay', label: 'replay log', command: '!replayActionLog {{portal_replay_path}}' },
+        ],
+    }] }), 'utf8');
+    const body = new PortalBody();
+    const router = new NativeCommandRouter(body, { rootDir: root, agentName: 'andy' });
+    const runtime = new NativeInstructionRuntime(router, {
+        rootDir: root,
+        agentName: 'andy',
+        chainFiles: [chainFile],
+    });
+    const output = await runtime.execute('/andy make portal', { origin: 'OPERATOR', timeoutMs: 1000 });
+    assert.match(output, /state=success/);
+    const loaded = body.requests.find(({ type }) => type === 'replay.load');
+    assert.ok(loaded);
+    assert.equal(loaded.payload.program.fail_stop, true);
+    assert.equal(loaded.payload.program.actions.length, 18);
+    assert.equal(loaded.payload.program.actions[11].fields.result_coord.x, 20);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ type }) => type),
+        ['task.find_portal_anchor'],
+    );
+});
+
+test('portal symbolic plan uses strict state nodes with separate ordered motor modes', async () => {
+    const root = path.resolve(import.meta.dirname, '..', '..');
+    const template = await readFile(path.join(root, 'bots', 'andy', 'functional logs', 'portal_rot180.txt'), 'utf8');
+    const program = await buildPortalSymbolicPlan(template, {
+        rootDir: root,
+        anchor: { x: -405, y: 63, z: 225 },
+        rotation: 180,
+    });
+    assert.equal(program.symbolic_schema, 'portal_symbolic_plan_v1');
+    assert.equal(program.symbolic_authority, 'central_planner');
+    assert.equal(program.motor_prior_policy, 'ordered_modes_no_averaging');
+    assert.equal(program.actions.length, 78);
+    assert.equal(program.actions[0].id, 'portal_preflight');
+    assert.equal(program.actions.at(-1).id, 'validate_portal_06');
+    assert.equal(program.actions.filter((action) => action.fields?.intermediate_block === 'lava').length, 8);
+    assert.equal(program.actions.filter((action) => action.id.includes('repair_wrong_cooling_result')).length, 8);
+    const bucketActions = program.actions.filter((action) => action.type === 'use_bucket');
+    assert.ok(bucketActions.length > 0);
+    assert.ok(bucketActions.every((action) => action.fields.raycast_mode === 'source_fluid'));
+    assert.ok(bucketActions.every((action) => action.fields.require_source_fluid === true));
+    assert.equal(bucketActions.filter((action) => action.fields.target_fluid === 'water').length, 3);
+    assert.equal(bucketActions.filter((action) => action.fields.target_fluid === 'lava').length, 8);
+    const waterPlacements = program.actions.filter(
+        (action) => action.type === 'place_fluid' && action.fields.item === 'water_bucket',
+    );
+    assert.equal(waterPlacements.length, 3);
+    assert.ok(waterPlacements.every((action) => action.fields.require_source_fluid_result === true));
+    const lavaPickups = bucketActions.filter((action) => action.fields.target_fluid === 'lava');
+    assert.ok(lavaPickups.every((action) => action.fields.recorded_target_role === 'preferred_candidate'));
+    assert.ok(lavaPickups.every((action) => action.fields.source_candidate_scope === 'portal_anchor_layer'));
+    assert.ok(lavaPickups.every((action) => action.fields.source_resolution_timeout_ms === 8_000));
+    const initialWater = program.actions.find((action) => action.id === 'confirm_initial_water_at_anchor');
+    assert.equal(initialWater.fields.timeout_ms, 8_000);
+    assert.deepEqual(initialWater.failure_edge, {
+        cases: [
+            { block: 'cobblestone', target: 'repair_initial_cobblestone' },
+            { block: 'stone', target: 'repair_initial_stone' },
+        ],
+        otherwise: 'failure',
+    });
+    const firstPlacement = program.actions.find((action) => action.id === 'place_temporary_dirt');
+    assert.equal(firstPlacement.fields.motor_priors.length, 2);
+    assert.notEqual(firstPlacement.fields.motor_priors[0].episode, firstPlacement.fields.motor_priors[1].episode);
+    assert.deepEqual(firstPlacement.fields.player_pos, firstPlacement.fields.motor_priors[0].player_pos);
+    const identifiers = new Set(program.actions.map((action) => action.id));
+    for (const action of program.actions) {
+        assert.ok(action.success_edge === 'complete' || identifiers.has(action.success_edge));
+    }
+});
+
+test('/andy make portal loads the symbolic plan rather than the legacy linear action log', async (t) => {
+    const sourceRoot = path.resolve(import.meta.dirname, '..', '..');
+    const root = await mkdtemp(path.join(os.tmpdir(), 'native-symbolic-portal-chain-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const functional = path.join(root, 'bots', 'andy', 'functional logs');
+    const episodes = path.join(root, 'bots', 'andy', 'motor-episodes', 'raw');
+    await mkdir(functional, { recursive: true });
+    await mkdir(episodes, { recursive: true });
+    await copyFile(
+        path.join(sourceRoot, 'bots', 'andy', 'functional logs', 'portal_rot0.txt'),
+        path.join(functional, 'portal_rot0.txt'),
+    );
+    for (const file of [
+        'motor_episode_2026-09-06T02-07-47.438019Z.jsonl',
+        'motor_episode_2026-09-06T02-14-45.059991Z.jsonl',
+    ]) {
+        await copyFile(path.join(sourceRoot, 'bots', 'andy', 'motor-episodes', 'raw', file), path.join(episodes, file));
+    }
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({ entries: [{
+        id: 'native-build-nether-portal-action-line-v1',
+        instruction: 'build nether portal from lava pool',
+        instruction_chain_nodes: [
+            { id: 'anchor', label: 'find anchor', command: '!findPortalLavaAnchor()' },
+            { id: 'plan', label: 'compile plan', command: '!generatePortalSymbolicPlan("portal_rot", {{portal_anchor_x}}, {{portal_anchor_y}}, {{portal_anchor_z}}, {{portal_anchor_rot}})' },
+            { id: 'execute', label: 'execute plan', command: '!replayMotorProgram {{portal_symbolic_plan_path}}' },
+        ],
+    }] }), 'utf8');
+    const body = new PortalBody();
+    const router = new NativeCommandRouter(body, { rootDir: root, agentName: 'andy' });
+    const runtime = new NativeInstructionRuntime(router, { rootDir: root, agentName: 'andy', chainFiles: [chainFile] });
+    const output = await runtime.execute('/andy make portal', { origin: 'OPERATOR', timeoutMs: 1000 });
+    assert.match(output, /state=success/);
+    const loaded = body.requests.find(({ type }) => type === 'replay.load');
+    assert.equal(loaded.payload.program.symbolic_schema, 'portal_symbolic_plan_v1');
+    assert.equal(loaded.payload.program.symbolic_authority, 'central_planner');
+    assert.equal(loaded.payload.program.actions.length, 78);
+});

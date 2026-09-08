@@ -26,6 +26,24 @@ final class VoxelRoutePlannerTest {
     }
 
     @Test
+    void findsCheapestReachableMemberOfPickupGoalRegionWithOneSearch() {
+        GridTerrain terrain = flatGround(-1, 8, -1, 1, 63);
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRouteToAny(
+            terrain,
+            new BlockPos(0, 64, 0),
+            java.util.List.of(new BlockPos(7, 64, 0), new BlockPos(2, 64, 0)),
+            500,
+            10,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertEquals(new BlockPos(2, 64, 0), route.steps().getLast().feet());
+        assertEquals(2.0, route.cost(), 0.0001);
+    }
+
+    @Test
     void plansOneBlockStepAndSafeDrop() {
         GridTerrain terrain = flatGround(-1, 4, -1, 1, 63);
         terrain.solid.add(new BlockPos(1, 64, 0));
@@ -79,6 +97,44 @@ final class VoxelRoutePlannerTest {
         assertTrue(route.found(), route.reason());
         assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.DIG_DOWN));
         assertTrue(route.steps().stream().mapToInt(step -> step.blocksToBreak().size()).sum() >= 2);
+    }
+
+    @Test
+    void clearsTheCompleteSweptVolumeBeforeDescendingIntoATunnel() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 3, 0));
+        terrain.solid.add(new BlockPos(1, 2, 0));
+        for (BlockPos block : Set.of(
+            new BlockPos(1, 5, 0),
+            new BlockPos(1, 4, 0),
+            new BlockPos(1, 3, 0)
+        )) {
+            terrain.solid.add(block);
+            terrain.breakable.put(block, 1.0);
+        }
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 4, 0),
+            new BlockPos(1, 3, 0),
+            100,
+            2,
+            3
+        );
+
+        assertTrue(route.found(), route.reason());
+        VoxelRoutePlanner.RouteStep descent = route.steps().stream()
+            .filter(step -> step.move() == VoxelRoutePlanner.Move.DIG_DOWN)
+            .findFirst()
+            .orElseThrow();
+        assertEquals(
+            java.util.List.of(
+                new BlockPos(1, 5, 0),
+                new BlockPos(1, 4, 0),
+                new BlockPos(1, 3, 0)
+            ),
+            descent.blocksToBreak()
+        );
     }
 
     @Test
@@ -153,6 +209,395 @@ final class VoxelRoutePlannerTest {
         assertTrue(route.steps().stream().noneMatch(step -> step.feet().equals(new BlockPos(1, 64, 0))));
     }
 
+    @Test
+    void permitsHealthBoundedDropBeyondConservativeDefault() {
+        GridTerrain conservative = new GridTerrain();
+        conservative.solid.add(new BlockPos(0, 69, 0));
+        conservative.solid.add(new BlockPos(1, 64, 0));
+        VoxelRoutePlanner.Result refused = VoxelRoutePlanner.findRoute(
+            conservative,
+            new BlockPos(0, 70, 0),
+            new BlockPos(1, 65, 0),
+            100,
+            2,
+            8
+        );
+
+        GridTerrain tolerant = new GridTerrain();
+        tolerant.maximumDrop = 5;
+        tolerant.solid.addAll(conservative.solid);
+        VoxelRoutePlanner.Result accepted = VoxelRoutePlanner.findRoute(
+            tolerant,
+            new BlockPos(0, 70, 0),
+            new BlockPos(1, 65, 0),
+            100,
+            2,
+            8
+        );
+
+        assertTrue(!refused.found());
+        assertTrue(accepted.found(), accepted.reason());
+        assertTrue(accepted.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.DROP));
+    }
+
+    @Test
+    void excavatesABlockedButSafelyBreakableFinalPickupStance() {
+        GridTerrain terrain = flatGround(-1, 3, -1, 1, 63);
+        for (BlockPos block : Set.of(new BlockPos(2, 64, 0), new BlockPos(2, 65, 0))) {
+            terrain.solid.add(block);
+            terrain.breakable.put(block, 1.0);
+        }
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(2, 64, 0),
+            500,
+            4,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        VoxelRoutePlanner.RouteStep last = route.steps().getLast();
+        assertEquals(new BlockPos(2, 64, 0), last.feet());
+        assertEquals(VoxelRoutePlanner.Move.DIG_HORIZONTAL, last.move());
+        assertEquals(2, last.blocksToBreak().size());
+    }
+
+    @Test
+    void routesThroughFlowingAndTwoBlockDeepSourceWaterWithoutDigging() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.solid.add(new BlockPos(3, 63, 0));
+        terrain.swimmable.add(new BlockPos(1, 64, 0));
+        terrain.swimmable.add(new BlockPos(2, 64, 0));
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 64, 0),
+            500,
+            6,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.SWIM));
+        assertTrue(route.steps().stream().allMatch(step -> step.blocksToBreak().isEmpty()));
+
+        terrain.swimmable.add(new BlockPos(2, 65, 0));
+        VoxelRoutePlanner.Result submerged = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 64, 0),
+            500,
+            6,
+            4
+        );
+        assertTrue(submerged.found(), submerged.reason());
+    }
+
+    @Test
+    void permitsSwimmingPoseThroughOneBlockHighWaterPassage() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.solid.add(new BlockPos(2, 63, 0));
+        terrain.swimmable.add(new BlockPos(1, 64, 0));
+        terrain.solid.add(new BlockPos(1, 65, 0));
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(2, 64, 0),
+            500,
+            4,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.SWIM));
+        assertTrue(route.steps().stream().allMatch(step -> step.blocksToBreak().isEmpty()));
+    }
+
+    @Test
+    void oneRouteCanSwimAndExcavateInsteadOfTreatingThoseModesAsExclusive() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.swimmable.add(new BlockPos(1, 64, 0));
+        terrain.solid.add(new BlockPos(2, 63, 0));
+        terrain.solid.add(new BlockPos(2, 64, 0));
+        terrain.solid.add(new BlockPos(2, 65, 0));
+        terrain.breakable.put(new BlockPos(2, 64, 0), 1.0);
+        terrain.breakable.put(new BlockPos(2, 65, 0), 1.0);
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(2, 64, 0),
+            500,
+            5,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.SWIM));
+        assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.DIG_HORIZONTAL));
+    }
+
+    @Test
+    void descendsFromDryLedgeIntoLowerWaterThenExcavatesStoneTowardPickup() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.swimmable.add(new BlockPos(1, 63, 0));
+        terrain.swimmable.add(new BlockPos(2, 63, 0));
+        terrain.solid.add(new BlockPos(3, 62, 0));
+        for (BlockPos block : Set.of(new BlockPos(3, 63, 0), new BlockPos(3, 64, 0))) {
+            terrain.solid.add(block);
+            terrain.breakable.put(block, 1.0);
+        }
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 63, 0),
+            500,
+            5,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertTrue(route.steps().stream().anyMatch(step -> (
+            step.move() == VoxelRoutePlanner.Move.SWIM
+                && step.feet().equals(new BlockPos(1, 63, 0))
+        )));
+        assertTrue(route.steps().stream().anyMatch(step -> (
+            step.move() == VoxelRoutePlanner.Move.DIG_HORIZONTAL
+                && step.blocksToBreak().contains(new BlockPos(3, 63, 0))
+        )));
+    }
+
+    @Test
+    void keepsWaterTraversableButPrefersAnAvailableDryDetour() {
+        GridTerrain waterOnly = new GridTerrain();
+        waterOnly.solid.add(new BlockPos(0, 63, 0));
+        waterOnly.solid.add(new BlockPos(3, 63, 0));
+        waterOnly.swimmable.add(new BlockPos(1, 64, 0));
+        waterOnly.swimmable.add(new BlockPos(2, 64, 0));
+        VoxelRoutePlanner.Result requiredSwim = VoxelRoutePlanner.findRoute(
+            waterOnly,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 64, 0),
+            500,
+            6,
+            4
+        );
+        assertTrue(requiredSwim.found(), requiredSwim.reason());
+        assertTrue(requiredSwim.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.SWIM));
+
+        GridTerrain dryDetour = flatGround(-1, 4, -1, 2, 63);
+        dryDetour.swimmable.add(new BlockPos(1, 64, 0));
+        dryDetour.swimmable.add(new BlockPos(2, 64, 0));
+        VoxelRoutePlanner.Result preferredDry = VoxelRoutePlanner.findRoute(
+            dryDetour,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 64, 0),
+            500,
+            6,
+            4
+        );
+        assertTrue(preferredDry.found(), preferredDry.reason());
+        assertTrue(preferredDry.steps().stream().noneMatch(step -> step.move() == VoxelRoutePlanner.Move.SWIM));
+    }
+
+    @Test
+    void usesInventoryBoundedSlowBridgingAcrossAGap() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.solid.add(new BlockPos(3, 63, 0));
+        terrain.placeable.add(new BlockPos(1, 63, 0));
+        terrain.placeable.add(new BlockPos(2, 63, 0));
+        terrain.placementBlocks = 2;
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 64, 0),
+            500,
+            6,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        // One bridge step creates a takeoff block, after which the new
+        // two-block sprint jump is cheaper than spending the second block.
+        assertEquals(1, route.steps().stream().mapToInt(step -> step.blocksToPlace().size()).sum());
+        assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.SLOW_BRIDGE));
+        assertTrue(route.steps().stream().anyMatch(step -> step.move() == VoxelRoutePlanner.Move.SPRINT_JUMP));
+    }
+
+    @Test
+    void usesAClearFourBlockSprintJumpWhenTheGapHasNoOtherRoute() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(-2, 63, 0));
+        terrain.solid.add(new BlockPos(-1, 63, 0));
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.solid.add(new BlockPos(4, 63, 0));
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(4, 64, 0),
+            500,
+            8,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertEquals(2, route.steps().size());
+        assertEquals(VoxelRoutePlanner.Move.SPRINT_JUMP, route.steps().getLast().move());
+        assertEquals(5.0, route.cost(), 0.0001);
+    }
+
+    @Test
+    void prefersOrdinaryWalkingOverSprintJumpOnFlatGround() {
+        GridTerrain terrain = flatGround(-2, 5, -1, 1, 63);
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(4, 64, 0),
+            500,
+            8,
+            4
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertEquals(4.0, route.cost(), 0.0001);
+        assertTrue(route.steps().stream().skip(1)
+            .allMatch(step -> step.move() == VoxelRoutePlanner.Move.WALK));
+    }
+
+    @Test
+    void rejectsFourBlockSprintJumpWithoutRequiredRunway() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.solid.add(new BlockPos(4, 63, 0));
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(4, 64, 0),
+            500,
+            8,
+            4
+        );
+
+        assertTrue(!route.found());
+    }
+
+    @Test
+    void cautiousTerrainDoesNotCreateSprintJumpEdges() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.solid.add(new BlockPos(2, 63, 0));
+        terrain.allowSprintJump = false;
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(2, 64, 0),
+            500,
+            4,
+            4
+        );
+
+        assertTrue(!route.found());
+    }
+
+    @Test
+    void pillarsUpByPlacingOneSupportBlockPerLevel() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.placeable.add(new BlockPos(0, 64, 0));
+        terrain.placeable.add(new BlockPos(0, 65, 0));
+        terrain.placeable.add(new BlockPos(0, 66, 0));
+        terrain.placementBlocks = 3;
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(0, 67, 0),
+            500,
+            3,
+            5
+        );
+
+        assertTrue(route.found(), route.reason());
+        assertEquals(3, route.steps().stream().filter(
+            step -> step.move() == VoxelRoutePlanner.Move.PLACE_UP
+        ).count());
+        assertEquals(
+            java.util.List.of(
+                new BlockPos(0, 64, 0),
+                new BlockPos(0, 65, 0),
+                new BlockPos(0, 66, 0)
+            ),
+            route.steps().stream().flatMap(step -> step.blocksToPlace().stream()).toList()
+        );
+    }
+
+    @Test
+    void rejectsAScaffoldRouteThatExceedsAvailableBlocks() {
+        GridTerrain terrain = new GridTerrain();
+        terrain.solid.add(new BlockPos(0, 63, 0));
+        terrain.placeable.add(new BlockPos(0, 64, 0));
+        terrain.placeable.add(new BlockPos(0, 65, 0));
+        terrain.placementBlocks = 1;
+
+        VoxelRoutePlanner.Result route = VoxelRoutePlanner.findRoute(
+            terrain,
+            new BlockPos(0, 64, 0),
+            new BlockPos(0, 66, 0),
+            500,
+            3,
+            4
+        );
+
+        assertTrue(!route.found());
+    }
+
+    @Test
+    void usesOpenLevelDiagonalsButNeverCutsThroughABlockedCorner() {
+        GridTerrain open = flatGround(-1, 4, -1, 4, 63);
+        VoxelRoutePlanner.Result diagonal = VoxelRoutePlanner.findRoute(
+            open,
+            new BlockPos(0, 64, 0),
+            new BlockPos(3, 64, 3),
+            500,
+            6,
+            4
+        );
+
+        assertTrue(diagonal.found(), diagonal.reason());
+        assertEquals(4, diagonal.steps().size());
+        assertTrue(diagonal.steps().stream().skip(1)
+            .allMatch(step -> step.move() == VoxelRoutePlanner.Move.WALK));
+
+        GridTerrain corner = flatGround(-1, 3, -1, 3, 63);
+        corner.solid.add(new BlockPos(1, 64, 0));
+        VoxelRoutePlanner.Result around = VoxelRoutePlanner.findRoute(
+            corner,
+            new BlockPos(0, 64, 0),
+            new BlockPos(1, 64, 1),
+            500,
+            5,
+            4
+        );
+
+        assertTrue(around.found(), around.reason());
+        assertTrue(!around.steps().get(1).feet().equals(new BlockPos(1, 64, 1)));
+    }
+
     private static GridTerrain flatGround(int minX, int maxX, int minZ, int maxZ, int y) {
         GridTerrain terrain = new GridTerrain();
         for (int x = minX; x <= maxX; x++) {
@@ -163,11 +608,16 @@ final class VoxelRoutePlannerTest {
 
     private static final class GridTerrain implements VoxelRoutePlanner.Terrain {
         private final Set<BlockPos> solid = new HashSet<>();
+        private final Set<BlockPos> swimmable = new HashSet<>();
+        private final Set<BlockPos> placeable = new HashSet<>();
         private final Map<BlockPos, Double> breakable = new HashMap<>();
+        private int maximumDrop = VoxelRoutePlanner.MAX_SAFE_DROP;
+        private int placementBlocks;
+        private boolean allowSprintJump = true;
 
         @Override
         public boolean isPassable(BlockPos pos) {
-            return !solid.contains(pos);
+            return !solid.contains(pos) && !swimmable.contains(pos);
         }
 
         @Override
@@ -179,5 +629,31 @@ final class VoxelRoutePlannerTest {
         public double breakCost(BlockPos pos) {
             return breakable.getOrDefault(pos, Double.POSITIVE_INFINITY);
         }
+
+        @Override
+        public int maxDropDistance() {
+            return maximumDrop;
+        }
+
+        @Override
+        public boolean isSwimmable(BlockPos pos) {
+            return swimmable.contains(pos);
+        }
+
+        @Override
+        public int availablePlacementBlocks() {
+            return placementBlocks;
+        }
+
+        @Override
+        public double placementCost(BlockPos pos) {
+            return placeable.contains(pos) ? 0.65 : Double.POSITIVE_INFINITY;
+        }
+
+        @Override
+        public boolean allowSprintJump() {
+            return allowSprintJump;
+        }
+
     }
 }

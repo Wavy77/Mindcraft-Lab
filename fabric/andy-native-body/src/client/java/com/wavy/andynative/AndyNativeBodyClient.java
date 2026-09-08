@@ -27,7 +27,7 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
     public void onInitializeClient() {
         AndyConfig config = AndyConfig.load();
         role = config.role();
-        AndyKeybindings.register();
+        AndyKeybindings.register(role);
 
         try {
             if (role == ClientRole.OPERATOR) {
@@ -72,6 +72,15 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
 
     public static boolean captureOperatorMouse(double dx, double dy) {
         return role == ClientRole.OPERATOR && operator != null && operator.captureMouse(dx, dy);
+    }
+
+    /**
+     * Allows Minecraft's own held attack/use input path to run for the background BODY.
+     * This does not interact or send a packet; it only relaxes vanilla's cursor-lock
+     * guard while MotorExecutor is already holding the corresponding key binding.
+     */
+    public static boolean allowBackgroundWorldInputKey() {
+        return role == ClientRole.BODY && body != null && body.allowBackgroundWorldInputKey();
     }
 
     private static void registerOperatorCommand() {

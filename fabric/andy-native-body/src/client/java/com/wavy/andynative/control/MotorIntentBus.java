@@ -77,6 +77,9 @@ public final class MotorIntentBus {
             intents.remove(MotorSource.TELEOP);
             return MotorSource.NEUTRAL;
         }
+        if (isFresh(MotorSource.SAFETY, nowNanos)) {
+            return MotorSource.SAFETY;
+        }
         if (replayActive && intents.containsKey(MotorSource.REPLAY)) {
             return MotorSource.REPLAY;
         }

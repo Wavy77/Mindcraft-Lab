@@ -1,6 +1,17 @@
 import { NativeChainRunner } from './chain_runner.js';
 import { NativeRunLogger, formatNativeCommandResult } from './run_logger.js';
 
+const PUBLIC_CHAIN_COMMANDS = new Map([
+    ['make portal', 'native-build-nether-portal-action-line-v1'],
+]);
+
+export function normalizeNativeInstruction(input) {
+    const command = String(input).trim().replace(/^\/andy\s+/i, '');
+    const publicCommand = command.toLowerCase().replace(/\s+/g, ' ').trim();
+    const chainId = PUBLIC_CHAIN_COMMANDS.get(publicCommand);
+    return chainId ? `!runChain(${JSON.stringify(chainId)})` : command;
+}
+
 export class NativeInstructionRuntime {
     constructor(router, options = {}) {
         this.router = router;
@@ -24,7 +35,7 @@ export class NativeInstructionRuntime {
     }
 
     async #executeNow(input, options) {
-        const command = String(input).trim().replace(/^\/andy\s+/, '');
+        const command = normalizeNativeInstruction(input);
         if (this.chainRunner.isRunChain(command)) {
             return this.chainRunner.run(command, options);
         }
@@ -37,6 +48,7 @@ export class NativeInstructionRuntime {
             origin: options.origin,
             onConcise: this.onConcise,
         });
+        logger.attachBodyTelemetry(this.router.body);
         logger.beginNode(command || 'empty instruction', command);
         try {
             const result = await this.router.execute(command, {

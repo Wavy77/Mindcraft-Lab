@@ -3,9 +3,12 @@
   "package": "com.wavy.andynative.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BlockEntityRenderManagerMixin",
+    "ClientPlayerInteractionManagerAccessor",
     "HandledScreenAccessor",
     "MouseMixin",
-    "MinecraftClientInvoker"
+    "MinecraftClientInputMixin",
+    "MinecraftClientAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

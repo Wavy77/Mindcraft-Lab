@@ -4,6 +4,13 @@ import { NativeCommandRouter } from './src/native/command_router.js';
 import { NativeInstructionRuntime } from './src/native/instruction_runtime.js';
 import { importEpisode } from './src/native/episode_importer.js';
 import path from 'node:path';
+import { cleanupGeneratedLogs, formatLogCleanupSummary } from './src/utils/log_cleanup.js';
+
+const cleanupReport = cleanupGeneratedLogs(path.resolve('bots', 'andy'));
+console.log(formatLogCleanupSummary(cleanupReport));
+for (const error of cleanupReport.errors) {
+    console.warn(`[LOG_CLEANUP] path=${error.path} error=${error.message}`);
+}
 
 const body = new BodyClient({ peerRole: 'COGNITION' });
 const router = new NativeCommandRouter(body);

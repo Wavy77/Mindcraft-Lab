@@ -1,0 +1,59 @@
+package com.wavy.andynative.planner;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Optional;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import org.junit.jupiter.api.Test;
+
+final class QuantizedStanceGoalTest {
+    @Test
+    void projectsOneRecordedModeIntoTheRequiredSupportColumn() {
+        BlockPos support = new BlockPos(-405, 63, 219);
+        Vec3d recorded = new Vec3d(-405.29979467725417, 64.0, 218.93057829528377);
+
+        QuantizedStanceGoal goal = QuantizedStanceGoal.aboveSupport(
+            support,
+            recorded,
+            0.18,
+            true,
+            true
+        );
+
+        assertEquals(new BlockPos(-405, 64, 219), goal.feet());
+        assertEquals(recorded, goal.demonstratedPoint());
+        assertEquals(-404.92, goal.navigationPoint().x, 0.0001);
+        assertEquals(219.08, goal.navigationPoint().z, 0.0001);
+    }
+
+    @Test
+    void assignsAnEdgePositionToItsAuthoritativeMinecraftSupport() {
+        QuantizedStanceGoal goal = QuantizedStanceGoal.aboveSupport(
+            new BlockPos(-405, 63, 219),
+            new Vec3d(-405.2997, 64.0, 218.9305),
+            0.18,
+            true,
+            true
+        );
+        BlockPos geometricallyFlooredFeet = new BlockPos(-406, 64, 219);
+
+        assertTrue(goal.hasRequiredDiscreteStance(
+            geometricallyFlooredFeet,
+            true,
+            Optional.of(new BlockPos(-405, 63, 219))
+        ));
+        assertFalse(goal.hasRequiredDiscreteStance(
+            geometricallyFlooredFeet,
+            true,
+            Optional.of(new BlockPos(-406, 63, 219))
+        ));
+        assertFalse(goal.hasRequiredDiscreteStance(
+            geometricallyFlooredFeet,
+            false,
+            Optional.of(new BlockPos(-405, 63, 219))
+        ));
+    }
+}

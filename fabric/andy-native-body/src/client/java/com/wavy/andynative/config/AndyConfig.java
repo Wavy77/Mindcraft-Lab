@@ -16,11 +16,20 @@ public record AndyConfig(
     Path socketPath,
     Path sharedSecretPath,
     Path configPath,
+    Path keystrokeLogDirectory,
+    Path motionTrajectoryLogDirectory,
+    Path rankingLogDirectory,
+    Path pathPlanLogDirectory,
+    Path motorSkillMemoryPath,
     boolean showMotorHud
 ) {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String ROLE_PROPERTY = "andy.native.role";
     private static final String SOCKET_PROPERTY = "andy.native.socket";
+    private static final String KEYSTROKE_LOG_PROPERTY = "andy.native.keystrokeLogDir";
+    private static final String MOTION_TRAJECTORY_LOG_PROPERTY = "andy.native.motionTrajectoryLogDir";
+    private static final String RANKING_LOG_PROPERTY = "andy.native.rankingLogDir";
+    private static final String PATH_PLAN_LOG_PROPERTY = "andy.native.pathPlanLogDir";
 
     public static AndyConfig load() {
         Path configPath = FabricLoader.getInstance().getConfigDir().resolve("andy-native-body.json");
@@ -36,6 +45,11 @@ public record AndyConfig(
                 : stored.socket_path
             : socketOverride).toAbsolutePath();
         Path secret = sharedDir.resolve("ipc-secret").toAbsolutePath();
+        Path keystrokeLogDirectory = resolveKeystrokeLogDirectory();
+        Path motionTrajectoryLogDirectory = resolveMotionTrajectoryLogDirectory();
+        Path rankingLogDirectory = resolveRankingLogDirectory();
+        Path pathPlanLogDirectory = resolvePathPlanLogDirectory();
+        Path motorSkillMemoryPath = resolveMotorSkillMemoryPath();
         boolean showMotorHud = stored.show_motor_hud == null || stored.show_motor_hud;
 
         StoredConfig normalized = new StoredConfig();
@@ -43,7 +57,18 @@ public record AndyConfig(
         normalized.socket_path = socket.toString();
         normalized.show_motor_hud = showMotorHud;
         writeStored(configPath, normalized);
-        return new AndyConfig(role, socket, secret, configPath, showMotorHud);
+        return new AndyConfig(
+            role,
+            socket,
+            secret,
+            configPath,
+            keystrokeLogDirectory,
+            motionTrajectoryLogDirectory,
+            rankingLogDirectory,
+            pathPlanLogDirectory,
+            motorSkillMemoryPath,
+            showMotorHud
+        );
     }
 
     public synchronized void saveShowMotorHud(boolean visible) {
@@ -81,6 +106,81 @@ public record AndyConfig(
             return Path.of(home, "Library", "Application Support", "AndyNative");
         }
         return Path.of(home, ".andy-native");
+    }
+
+    private static Path resolveKeystrokeLogDirectory() {
+        String override = System.getProperty(KEYSTROKE_LOG_PROPERTY);
+        if (override != null && !override.isBlank()) {
+            return Path.of(override).toAbsolutePath().normalize();
+        }
+
+        Path gameDirectory = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+        for (Path current = gameDirectory; current != null; current = current.getParent()) {
+            Path agentDirectory = current.resolve("bots").resolve("andy");
+            if (Files.isDirectory(agentDirectory)) {
+                return agentDirectory.resolve("keystroke log");
+            }
+        }
+        return gameDirectory.resolve("keystroke log");
+    }
+
+    private static Path resolveMotionTrajectoryLogDirectory() {
+        String override = System.getProperty(MOTION_TRAJECTORY_LOG_PROPERTY);
+        if (override != null && !override.isBlank()) {
+            return Path.of(override).toAbsolutePath().normalize();
+        }
+
+        Path gameDirectory = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+        for (Path current = gameDirectory; current != null; current = current.getParent()) {
+            Path agentDirectory = current.resolve("bots").resolve("andy");
+            if (Files.isDirectory(agentDirectory)) {
+                return agentDirectory.resolve("motion trajectory log");
+            }
+        }
+        return gameDirectory.resolve("motion trajectory log");
+    }
+
+    private static Path resolveRankingLogDirectory() {
+        String override = System.getProperty(RANKING_LOG_PROPERTY);
+        if (override != null && !override.isBlank()) {
+            return Path.of(override).toAbsolutePath().normalize();
+        }
+
+        Path gameDirectory = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+        for (Path current = gameDirectory; current != null; current = current.getParent()) {
+            Path agentDirectory = current.resolve("bots").resolve("andy");
+            if (Files.isDirectory(agentDirectory)) {
+                return agentDirectory.resolve("ranking log");
+            }
+        }
+        return gameDirectory.resolve("ranking log");
+    }
+
+    private static Path resolvePathPlanLogDirectory() {
+        String override = System.getProperty(PATH_PLAN_LOG_PROPERTY);
+        if (override != null && !override.isBlank()) {
+            return Path.of(override).toAbsolutePath().normalize();
+        }
+
+        Path gameDirectory = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+        for (Path current = gameDirectory; current != null; current = current.getParent()) {
+            Path agentDirectory = current.resolve("bots").resolve("andy");
+            if (Files.isDirectory(agentDirectory)) {
+                return agentDirectory.resolve("path-plan log");
+            }
+        }
+        return gameDirectory.resolve("path-plan log");
+    }
+
+    private static Path resolveMotorSkillMemoryPath() {
+        Path gameDirectory = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
+        for (Path current = gameDirectory; current != null; current = current.getParent()) {
+            Path agentDirectory = current.resolve("bots").resolve("andy");
+            if (Files.isDirectory(agentDirectory)) {
+                return agentDirectory.resolve("motor memory").resolve("motor_skills.json");
+            }
+        }
+        return FabricLoader.getInstance().getConfigDir().resolve("andy-native-motor-skills.json");
     }
 
     private static StoredConfig readStored(Path path) {

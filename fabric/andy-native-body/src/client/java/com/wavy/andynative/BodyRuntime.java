@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.wavy.andynative.config.AndyConfig;
 import com.wavy.andynative.control.MotorExecutor;
 import com.wavy.andynative.control.MotorIntentBus;
+import com.wavy.andynative.control.NativeWaterSafetyController;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.hud.MotorHudState;
@@ -11,8 +12,13 @@ import com.wavy.andynative.hud.MotorHudStateProvider;
 import com.wavy.andynative.ipc.InboundCommand;
 import com.wavy.andynative.ipc.LocalIpcServer;
 import com.wavy.andynative.record.MotorEpisodeRecorder;
+import com.wavy.andynative.record.KeystrokeHistoryLogger;
+import com.wavy.andynative.record.MotionTrajectoryLogger;
+import com.wavy.andynative.record.PathPlanLogger;
+import com.wavy.andynative.record.RankingDecisionLogger;
 import com.wavy.andynative.planner.NativeMotorPlanner;
 import com.wavy.andynative.planner.PlannerPort;
+import com.wavy.andynative.perception.RaycastPerceptionBuffer;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import com.wavy.andynative.task.NativeWoodCollector;
 import com.wavy.andynative.task.NativeBlockCollector;
@@ -20,6 +26,7 @@ import com.wavy.andynative.task.NativeCommandPrograms;
 import com.wavy.andynative.task.NativeCraftingTask;
 import com.wavy.andynative.task.NativeSmeltingTask;
 import com.wavy.andynative.task.NativeUseOnTask;
+import com.wavy.andynative.task.NativePortalAnchorTask;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -36,14 +43,21 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     private final AndyConfig config;
     private final MotorIntentBus bus = new MotorIntentBus();
     private final MotorEpisodeRecorder recorder = new MotorEpisodeRecorder();
-    private final MotorExecutor executor = new MotorExecutor(bus, recorder);
-    private final PlannerPort planner = new NativeMotorPlanner();
+    private final KeystrokeHistoryLogger keystrokeHistory;
+    private final MotionTrajectoryLogger motionTrajectory;
+    private final RankingDecisionLogger rankingDecisions;
+    private final PathPlanLogger pathPlans;
+    private final MotorExecutor executor;
+    private final NativeWaterSafetyController waterSafety;
+    private final PlannerPort planner;
     private final MotorProgramReplay replay = new MotorProgramReplay();
     private final NativeWoodCollector woodCollector = new NativeWoodCollector();
-    private final NativeBlockCollector blockCollector = new NativeBlockCollector();
+    private final NativeBlockCollector blockCollector;
     private final NativeCraftingTask craftingTask = new NativeCraftingTask();
     private final NativeSmeltingTask smeltingTask = new NativeSmeltingTask();
-    private final NativeUseOnTask useOnTask = new NativeUseOnTask();
+    private final NativeUseOnTask useOnTask;
+    private final NativePortalAnchorTask portalAnchorTask = new NativePortalAnchorTask();
+    private final RaycastPerceptionBuffer raycastPerception = new RaycastPerceptionBuffer();
     private long clientTick;
     private boolean backgroundInputConfigured;
     private volatile boolean motorHudVisible;
@@ -54,6 +68,18 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         this.motorHudVisible = config.showMotorHud();
         this.server = new LocalIpcServer(config.socketPath(), config.readOrCreateSharedSecret());
         this.server.start();
+        this.keystrokeHistory = new KeystrokeHistoryLogger(config.keystrokeLogDirectory());
+        this.motionTrajectory = new MotionTrajectoryLogger(config.motionTrajectoryLogDirectory());
+        this.rankingDecisions = new RankingDecisionLogger(config.rankingLogDirectory());
+        this.pathPlans = new PathPlanLogger(config.pathPlanLogDirectory());
+        this.planner = new NativeMotorPlanner(config.motorSkillMemoryPath(), pathPlans);
+        this.waterSafety = new NativeWaterSafetyController(
+            new NativeMotorPlanner(config.motorSkillMemoryPath(), pathPlans),
+            rankingDecisions
+        );
+        this.blockCollector = new NativeBlockCollector(rankingDecisions);
+        this.useOnTask = new NativeUseOnTask(rankingDecisions);
+        this.executor = new MotorExecutor(bus, recorder, keystrokeHistory);
     }
 
     public void startTick(MinecraftClient client) {
@@ -70,8 +96,11 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         craftingTask.tick(client, planner, replay, bus, nowNanos);
         smeltingTask.tick(client, planner, replay, bus, nowNanos);
         useOnTask.tick(client, planner, replay, bus, nowNanos);
+        portalAnchorTask.tick(client);
         replay.tick(client, bus, planner, nowNanos);
         planner.tick(client, bus, nowNanos);
+        waterSafety.setTaskManagedDive(blockCollector.isManagingGravelDive());
+        waterSafety.tick(client, bus, nowNanos);
         if (woodCollector.consumeStatusChanged()) {
             server.broadcast("task.status", woodCollector.status());
         }
@@ -86,6 +115,9 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         }
         if (useOnTask.consumeStatusChanged()) {
             server.broadcast("task.status", useOnTask.status());
+        }
+        if (portalAnchorTask.consumeStatusChanged()) {
+            server.broadcast("task.status", portalAnchorTask.status());
         }
         if (replay.consumeStatusChanged()) {
             server.broadcast("replay.status", replay.status());
@@ -114,9 +146,33 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     }
 
     public void endTick(MinecraftClient client) {
+        if (client.player != null && client.world != null) {
+            motionTrajectory.record(
+                clientTick,
+                client.player.getX(),
+                client.player.getY(),
+                client.player.getZ(),
+                client.player.getYaw(),
+                client.player.getPitch()
+            );
+        }
+        JsonObject perception = raycastPerception.observe(
+            clientTick,
+            System.nanoTime(),
+            BodyState.raycastSnapshot(client),
+            BodyState.visualFluidRaycastSnapshot(client)
+        );
+        if (raycastPerception.channelEnabled()) {
+            planner.observeRaycast(perception);
+            server.broadcast("perception.raycast", perception);
+        }
         if (clientTick % 2 == 0) {
             server.broadcast("state.telemetry", fullState(client));
         }
+    }
+
+    public boolean allowBackgroundWorldInputKey() {
+        return executor.lastSnapshot().attack() || executor.lastSnapshot().use();
     }
 
     @Override
@@ -210,6 +266,27 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     bus.submit(source, selected, command.receivedNanos());
                 }
                 case "state.request" -> server.broadcast("state.telemetry", fullState(client));
+                case "perception.raycast.configure" -> {
+                    boolean enabled = payload.has("enabled") && payload.get("enabled").getAsBoolean();
+                    raycastPerception.setChannelEnabled(enabled);
+                    planner.setRaycastPerceptionEnabled(enabled);
+                    server.broadcast("perception.raycast.status", raycastPerception.status());
+                }
+                case "perception.raycast.status" ->
+                    server.broadcast("perception.raycast.status", raycastPerception.status());
+                case "perception.raycast.history" ->
+                    server.broadcast("perception.raycast.history", raycastPerception.history(System.nanoTime()));
+                case "trajectory.start" -> {
+                    String executionId = string(payload, "execution_id", "");
+                    String trajectoryCommand = string(payload, "command", "command");
+                    Path path = motionTrajectory.start(executionId, trajectoryCommand);
+                    broadcastTrajectory("started", executionId, path);
+                }
+                case "trajectory.stop" -> {
+                    String executionId = string(payload, "execution_id", "");
+                    Path path = motionTrajectory.stop(executionId);
+                    broadcastTrajectory("completed", executionId, path);
+                }
                 case "planner.goto" -> {
                     cancelNativeTasks(client, "direct_planner_goal");
                     replay.cancel(client, bus, planner, "direct_planner_goal");
@@ -268,6 +345,11 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     replay.load(NativeCommandPrograms.placeHere(client, item, "!placeHere(\"" + item + "\")"));
                     replay.start(bus);
                 }
+                case "task.find_portal_anchor" -> {
+                    cancelNativeTasks(client, "find_portal_anchor_started");
+                    int radius = payload.has("radius") ? payload.get("radius").getAsInt() : 48;
+                    portalAnchorTask.start(radius);
+                }
                 case "task.cancel" -> {
                     cancelNativeTasks(client, "remote_cancel");
                     replay.cancel(client, bus, planner, "remote_cancel");
@@ -296,11 +378,23 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         server.broadcast(type, payload);
     }
 
+    private void broadcastTrajectory(String state, String executionId, Path path) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("schema", "andy_motion_trajectory_status_v1");
+        payload.addProperty("state", state);
+        payload.addProperty("execution_id", executionId);
+        if (path != null) payload.addProperty("path", path.toAbsolutePath().toString());
+        server.broadcast("trajectory.status", payload);
+    }
+
     private JsonObject fullState(MinecraftClient client) {
         JsonObject state = BodyState.snapshot(client, executor, clientTick, server.peerCount());
         state.add("planner", planner.status());
+        state.add("water_safety", waterSafety.status());
         state.add("replay", replay.status());
+        state.add("raycast_perception", raycastPerception.status());
         state.add("task", combinedTaskStatus());
+        state.addProperty("active_motion_trajectories", motionTrajectory.activeCount());
         return state;
     }
 
@@ -310,6 +404,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         craftingTask.cancel(client, planner, replay, bus, reason);
         smeltingTask.cancel(client, planner, replay, bus, reason);
         useOnTask.cancel(client, planner, replay, bus, reason);
+        portalAnchorTask.cancel(reason);
         replay.cancel(client, bus, planner, reason);
     }
 
@@ -321,6 +416,7 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
         status.add("craft_recipe", craftingTask.status());
         status.add("smelt_item", smeltingTask.status());
         status.add("use_on", useOnTask.status());
+        status.add("find_portal_anchor", portalAnchorTask.status());
         return status;
     }
 
@@ -341,6 +437,10 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
     @Override
     public void close() {
         recorder.stop("body_shutdown");
+        keystrokeHistory.close();
+        motionTrajectory.close();
+        rankingDecisions.close();
+        pathPlans.close();
         server.close();
     }
 }

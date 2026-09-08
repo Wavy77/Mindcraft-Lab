@@ -5,7 +5,13 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
 public final class NativeLookController {
-    private static final double MAX_MOUSE_COUNTS_PER_TICK = 20.0;
+    /** 300 degrees/second at Minecraft's 20 client ticks per second. A full
+     * about-face remains visible (~0.6 s) without stalling navigation. */
+    public static final double MAX_YAW_DEGREES_PER_TICK = 15.0;
+    /** Vertical mouse motion has a smaller useful range than yaw. Ten degrees
+     * per tick keeps a full level-to-downward adjustment visible (~0.45 s for
+     * 90 degrees) while remaining responsive for mining. */
+    public static final double MAX_PITCH_DEGREES_PER_TICK = 10.0;
 
     private NativeLookController() {
     }
@@ -15,21 +21,60 @@ public final class NativeLookController {
         double horizontal = Math.hypot(delta.x, delta.z);
         float desiredYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
         float desiredPitch = (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
-        float yawError = MathHelper.wrapDegrees(desiredYaw - client.player.getYaw());
+        float yawError = (float) shortestYawError(desiredYaw, client.player.getYaw());
         float pitchError = desiredPitch - client.player.getPitch();
         return new Aim(
             yawError,
             pitchError,
-            rawCounts(client, yawError),
-            rawCounts(client, pitchError)
+            yawCounts(client, yawError),
+            pitchCounts(client, pitchError)
         );
     }
 
-    private static double rawCounts(MinecraftClient client, double degrees) {
+    /** Signed least-angle rotation from current yaw to desired yaw. */
+    public static double shortestYawError(double desiredYaw, double currentYaw) {
+        return MathHelper.wrapDegrees(desiredYaw - currentYaw);
+    }
+
+    /** Converts a full shortest-path yaw error into one human-visible tick of
+     * mouse input. The error itself remains uncapped for alignment decisions. */
+    public static double yawCounts(MinecraftClient client, double yawError) {
+        return rawCounts(
+            client,
+            limitedYawStep(yawError),
+            client.options.getInvertMouseX().getValue()
+        );
+    }
+
+    public static double pitchCounts(MinecraftClient client, double pitchError) {
+        return rawCounts(
+            client,
+            limitedPitchStep(pitchError),
+            client.options.getInvertMouseY().getValue()
+        );
+    }
+
+    static double limitedYawStep(double yawError) {
         return MathHelper.clamp(
-            MouseCountScaler.rawCountsForDegrees(degrees, client.options.getMouseSensitivity().getValue()),
-            -MAX_MOUSE_COUNTS_PER_TICK,
-            MAX_MOUSE_COUNTS_PER_TICK
+            yawError,
+            -MAX_YAW_DEGREES_PER_TICK,
+            MAX_YAW_DEGREES_PER_TICK
+        );
+    }
+
+    static double limitedPitchStep(double pitchError) {
+        return MathHelper.clamp(
+            pitchError,
+            -MAX_PITCH_DEGREES_PER_TICK,
+            MAX_PITCH_DEGREES_PER_TICK
+        );
+    }
+
+    private static double rawCounts(MinecraftClient client, double degrees, boolean inverted) {
+        return MouseCountScaler.rawCountsForDegrees(
+            degrees,
+            client.options.getMouseSensitivity().getValue(),
+            inverted
         );
     }
 

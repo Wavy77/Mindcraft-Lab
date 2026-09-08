@@ -1,6 +1,7 @@
 const SUPPORTED_ACTIONS = new Set([
     'break_block', 'place_block', 'place_fluid', 'use_bucket',
-    'use_item_on_block', 'move', 'jump_to',
+    'use_item_on_block', 'move', 'jump_to', 'assert_block',
+    'assert_inventory',
 ]);
 const FIELD_RE = /([A-Za-z_][A-Za-z0-9_]*)=(\[[^\]]*\]|"[^"]*"|'[^']*'|[^\s]+)/g;
 
@@ -45,6 +46,7 @@ export function compileActionLines(text, options = {}) {
         }
         const fields = parseFields(parts[2] ?? '');
         actions.push({
+            id: `line_${String(lineNumber).padStart(3, '0')}`,
             index: actions.length,
             source_line: lineNumber,
             source_text: line,
@@ -52,8 +54,26 @@ export function compileActionLines(text, options = {}) {
             fields,
             condition,
             pin: pendingPin,
+            success_edge: null,
+            failure_edge: 'failure',
         });
         pendingPin = null;
+    }
+    for (let index = 0; index < actions.length; index++) {
+        actions[index].success_edge = actions[index + 1]?.id ?? 'complete';
+        const recovery = actions[index + 1];
+        if (
+            actions[index].type === 'break_block'
+            && recovery?.condition?.type === 'block'
+            && recovery.condition.value === 'cobblestone'
+            && sameCoord(actions[index].fields.result_coord, recovery.condition.coord)
+        ) {
+            actions[index].failure_edge = {
+                when: recovery.condition,
+                target: recovery.id,
+                otherwise: 'failure',
+            };
+        }
     }
     return {
         schema: 'motor_program_v1',
@@ -61,6 +81,13 @@ export function compileActionLines(text, options = {}) {
         actions,
         semantic_markers: markers,
     };
+}
+
+function sameCoord(left, right) {
+    return Boolean(left && right)
+        && Number(left.x) === Number(right.x)
+        && Number(left.y) === Number(right.y)
+        && Number(left.z) === Number(right.z);
 }
 
 function parseFields(text) {

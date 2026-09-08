@@ -9,14 +9,26 @@ import { NativeCommandRouter } from '../../src/native/command_router.js';
 import { NativeInstructionRuntime } from '../../src/native/instruction_runtime.js';
 
 class FakeBody extends EventEmitter {
-    constructor() {
+    constructor(state = {}) {
         super();
         this.requests = [];
+        this.state = state;
     }
 
     async request(type, payload) {
         this.requests.push({ type, payload });
         if (type === 'task.collect_blocks') {
+            queueMicrotask(() => this.emit('state.telemetry', {
+                schema: 'andy_body_state_v1',
+                client_tick: 394,
+                motor: { forward: true, attack: false },
+                raycast: { type: 'block', x: -408, y: 49, z: 228, block: 'minecraft:stone' },
+                client_interaction: { breaking_block: false, breaking_progress: 0.0 },
+            }, {
+                sequence: 77,
+                correlation_id: 'telemetry-test',
+                source_nanos: '123456789',
+            }));
             queueMicrotask(() => this.emit('task.status', {
                 task: 'collect_blocks',
                 state: 'succeeded',
@@ -56,7 +68,97 @@ class FakeBody extends EventEmitter {
                 result_inventory_observed: 1,
             }));
         } else if (type === 'state.request') {
-            queueMicrotask(() => this.emit('state.telemetry', { connected_to_world: true, client_tick: 42 }));
+            queueMicrotask(() => this.emit('state.telemetry', {
+                connected_to_world: true,
+                client_tick: 42,
+                ...this.state,
+            }));
+        }
+        return { status: 'accepted' };
+    }
+}
+
+class FlintDropBody extends FakeBody {
+    constructor() {
+        super({ inventory_counts: {} });
+        this.gravelAttempts = 0;
+    }
+
+    async request(type, payload) {
+        if (type === 'task.collect_blocks' && payload.block === 'gravel') {
+            this.gravelAttempts++;
+            if (this.gravelAttempts >= 3) {
+                this.state.inventory_counts = { 'minecraft:flint': 1 };
+            }
+        }
+        return super.request(type, payload);
+    }
+}
+
+class MissingStickRepairBody extends EventEmitter {
+    constructor() {
+        super();
+        this.requests = [];
+        this.state = { inventory_counts: { 'minecraft:cobblestone': 1 } };
+    }
+
+    count(item) {
+        return Number(this.state.inventory_counts[`minecraft:${item}`] ?? 0);
+    }
+
+    add(item, amount) {
+        const key = `minecraft:${item}`;
+        this.state.inventory_counts[key] = this.count(item) + amount;
+    }
+
+    async request(type, payload) {
+        this.requests.push({ type, payload });
+        if (type === 'state.request') {
+            queueMicrotask(() => this.emit('state.telemetry', {
+                connected_to_world: true,
+                client_tick: 42,
+                ...this.state,
+            }));
+        } else if (type === 'task.collect_blocks') {
+            this.add('oak_log', payload.count);
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'collect_blocks',
+                state: 'succeeded',
+                reason: 'requested_blocks_collected',
+                selected_log_type: 'oak_log',
+                selected_plank_type: 'oak_planks',
+                collected: payload.count,
+                requested: payload.count,
+            }));
+        } else if (type === 'task.craft_recipe') {
+            if (payload.item === 'stone_shovel' && this.count('stick') < 2) {
+                queueMicrotask(() => this.emit('task.status', {
+                    task: 'craft_recipe',
+                    state: 'failed',
+                    reason: 'RECIPE_NOT_CRAFTABLE',
+                    item: payload.item,
+                }));
+            } else {
+                if (payload.item === 'oak_planks') {
+                    this.add('oak_log', -payload.applications);
+                    this.add('oak_planks', 4 * payload.applications);
+                } else if (payload.item === 'stick') {
+                    this.add('oak_planks', -2 * payload.applications);
+                    this.add('stick', 4 * payload.applications);
+                } else if (payload.item === 'stone_shovel') {
+                    this.add('cobblestone', -payload.applications);
+                    this.add('stick', -2 * payload.applications);
+                    this.add('stone_shovel', payload.applications);
+                }
+                queueMicrotask(() => this.emit('task.status', {
+                    task: 'craft_recipe',
+                    state: 'succeeded',
+                    reason: 'requested_recipe_applications_crafted',
+                    item: payload.item,
+                    crafted: payload.applications,
+                    requested: payload.applications,
+                }));
+            }
         }
         return { status: 'accepted' };
     }
@@ -95,16 +197,32 @@ test('native runChain executes every command node and carries collect bindings i
         ['task.craft_recipe', 'oak_planks'],
         ['task.craft_recipe', 'wooden_sword'],
     ]);
+    const trajectoryRequests = body.requests.filter(({ type }) => type.startsWith('trajectory.'));
+    assert.deepEqual(trajectoryRequests.map(({ type }) => type), [
+        'trajectory.start', 'trajectory.stop',
+        'trajectory.start', 'trajectory.stop',
+        'trajectory.start', 'trajectory.stop',
+    ]);
+    assert.deepEqual(
+        trajectoryRequests.filter(({ type }) => type === 'trajectory.start').map(({ payload }) => payload.command),
+        ['!collectBlocks("any_log", 3)', '!craftRecipe("oak_planks", 2)', '!craftRecipe("wooden_sword", 1)'],
+    );
 
     const logPath = output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1];
     const debugPath = output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1];
     const concise = await readFile(logPath, 'utf8');
     const debug = await readFile(debugPath, 'utf8');
-    assert.match(concise, /^\[NODE\] "craft a wooden sword"/m);
-    assert.match(concise, /^\[S_START\] "collect any usable logs x3"/m);
+    assert.doesNotMatch(concise, /^\s*\[(?:NODE|S_START)\]/m);
     assert.match(concise, /\[SIGNAL\] "craft wooden sword x1" → "complete" ✔/);
+    assert.match(debug, /^\[NODE\] "craft a wooden sword"/m);
+    assert.match(debug, /^\[S_START\] "collect any usable logs x3"/m);
     assert.match(debug, /\[COMMAND\] "!craftRecipe\(\\"oak_planks\\", 2\)"/);
     assert.match(debug, /selected_plank_type/);
+    assert.match(debug, /\[DEBUG_SCHEMA\].*andy_native_debug_log_v2/);
+    assert.match(debug, /\[BODY_STATE\].*"client_tick":394/);
+    assert.match(debug, /\[BODY_STATE\].*"block":"minecraft:stone"/);
+    assert.match(debug, /\[BODY_STATE\].*"breaking_progress":0/);
+    assert.equal(body.listenerCount('state.telemetry'), 0);
 });
 
 test('every direct native instruction produces paired logs, including state requests', async (t) => {
@@ -118,8 +236,12 @@ test('every direct native instruction produces paired logs, including state requ
     assert.match(output, /\[NATIVE_COMMAND\] state=success/);
     const logPath = output.match(/^\[NATIVE_COMMAND\] log=(.+)$/m)[1];
     const debugPath = output.match(/^\[NATIVE_COMMAND\] debug_log=(.+)$/m)[1];
-    assert.match(await readFile(logPath, 'utf8'), /\[S_START\] "!state"/);
-    assert.match(await readFile(debugPath, 'utf8'), /\[STATUS\] event=state.telemetry/);
+    const concise = await readFile(logPath, 'utf8');
+    const debug = await readFile(debugPath, 'utf8');
+    assert.doesNotMatch(concise, /^\s*\[(?:NODE|S_START)\]/m);
+    assert.match(concise, /\[SIGNAL\] "!state" → "complete" ✔/);
+    assert.match(debug, /\[S_START\] "!state"/);
+    assert.match(debug, /\[STATUS\] event=state.telemetry/);
 });
 
 test('native water-bucket chain executes smelting and source-water right-click command nodes', async (t) => {
@@ -149,8 +271,266 @@ test('native water-bucket chain executes smelting and source-water right-click c
         ['task.smelt_item', 'task.craft_recipe', 'task.use_on'],
     );
     const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
-    assert.match(concise, /^\[S_START\] "smelt raw iron x3"/m);
+    assert.doesNotMatch(concise, /^\s*\[(?:NODE|S_START)\]/m);
     assert.match(concise, /\[SIGNAL\] "use bucket on water" → "complete" ✔/);
+});
+
+test('native repeat-until node breaks gravel only until flint is observed', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({
+        entries: [{
+            id: 'flint-loop',
+            instruction: 'obtain flint',
+            preflight: { target: { key: 'flint', count: 1, producer: 'collect_flint' } },
+            instruction_chain_nodes: [{
+                id: 'collect_flint',
+                label: 'break gravel until flint',
+                command: '!collectBlocks("gravel", 1)',
+                repeat_until: { key: 'flint', count: 1, max_attempts: 40 },
+                output: { key: 'flint', per_execution: 1 },
+            }],
+        }],
+    }), 'utf8');
+    const body = new FlintDropBody();
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("obtain flint")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.equal(body.gravelAttempts, 3);
+    assert.equal(
+        body.requests.filter(({ type, payload }) => type === 'task.collect_blocks' && payload.block === 'gravel').length,
+        3,
+    );
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(debug, /repeat_until.*flint.*attempts.*3.*observed.*1/);
+});
+
+test('lacking-material failure runs the matching acquisition chain and S-retries the failed node', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({
+        entries: [
+            {
+                id: 'craft-test-shovel',
+                instruction: 'craft test shovel',
+                target_item: 'stone_shovel',
+                preflight: {
+                    target: { key: 'stone_shovel', count: 1, producer: 'craft_shovel' },
+                    resume_rules: [{ when: { key: 'cobblestone', count: 1 }, start: 'craft_shovel' }],
+                },
+                instruction_chain_nodes: [
+                    {
+                        id: 'collect_logs', label: 'collect logs', command: '!collectBlocks("any_log", {{count}})',
+                        output: { key: '#logs', per_execution: 1 },
+                    },
+                    {
+                        id: 'craft_planks', label: 'craft planks', command: '!craftRecipe("{{selected_plank_type}}", {{count}})',
+                        inputs: [{ key: '#logs', count: 1, producer: 'collect_logs' }],
+                        output: { key: '#planks', per_execution: 4 },
+                    },
+                    {
+                        id: 'craft_sticks', label: 'craft sticks', command: '!craftRecipe("stick", {{count}})',
+                        inputs: [{ key: '#planks', count: 2, producer: 'craft_planks' }],
+                        output: { key: 'stick', per_execution: 4 },
+                    },
+                    {
+                        id: 'craft_table', label: 'craft table', command: '!craftRecipe("crafting_table", {{count}})',
+                        inputs: [{ key: '#planks', count: 4, producer: 'craft_planks' }],
+                        output: { key: 'crafting_table', per_execution: 1 },
+                    },
+                    {
+                        id: 'craft_shovel', label: 'craft stone shovel x{{count}}', command: '!craftRecipe("stone_shovel", {{count}})',
+                        inputs: [
+                            { key: 'crafting_table', count: 1, producer: 'craft_table', consume: false },
+                            { key: 'cobblestone', count: 1, producer: 'collect_stone' },
+                            { key: 'stick', count: 2, producer: 'craft_sticks' },
+                        ],
+                        output: { key: 'stone_shovel', per_execution: 1 },
+                    },
+                ],
+            },
+            {
+                id: 'obtain-stick',
+                instruction: 'obtain stick',
+                target_item: 'stick',
+                preflight: { target: { key: 'stick', count: 1, producer: 'craft_sticks' } },
+                instruction_chain_nodes: [
+                    {
+                        id: 'collect_logs', label: 'collect logs x{{count}}', command: '!collectBlocks("any_log", {{count}})',
+                        output: { key: '#logs', per_execution: 1 },
+                    },
+                    {
+                        id: 'craft_planks', label: 'craft planks x{{count}}', command: '!craftRecipe("{{selected_plank_type}}", {{count}})',
+                        inputs: [{ key: '#logs', count: 1, producer: 'collect_logs' }],
+                        output: { key: '#planks', per_execution: 4 },
+                    },
+                    {
+                        id: 'craft_sticks', label: 'craft sticks x{{count}}', command: '!craftRecipe("stick", {{count}})',
+                        inputs: [{ key: '#planks', count: 2, producer: 'craft_planks' }],
+                        output: { key: 'stick', per_execution: 4 },
+                    },
+                ],
+            },
+        ],
+    }), 'utf8');
+    const body = new MissingStickRepairBody();
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("craft test shovel")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.equal(body.count('stone_shovel'), 1);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ type, payload }) => (
+            payload.block || payload.item || type
+        )),
+        ['stone_shovel', 'any_log', 'oak_planks', 'stick', 'stone_shovel'],
+    );
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[MISSING_MATERIAL\] node="craft stone shovel x1" item="stick" required=2 available=0 missing=2$/m);
+    assert.doesNotMatch(concise, /\[MISSING_MATERIAL\].*item="crafting_table"/);
+    assert.match(concise, /^\[SIGNAL\] "craft stone shovel x1" → "obtain stick" ✘ reason="missing stick x2/m);
+    assert.match(concise, /^\[SIGNAL\] "craft sticks x1" → "craft stone shovel x1" ✔$/m);
+    assert.match(debug, /^\[FAILURE_EDGE\] repaired="stick" required=2 observed=4 retry="craft stone shovel x1"$/m);
+});
+
+test('native construct nether command completes at the two-item prerequisite boundary', async (t) => {
+    const root = await tempWorkspace(t);
+    const body = new FakeBody({
+        inventory_counts: {
+            'minecraft:water_bucket': 1,
+            'minecraft:flint_and_steel': 1,
+        },
+    });
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [path.resolve('bots/andy/native_chains.json')],
+    });
+
+    const output = await runner.run('!runChain("construct nether")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.equal(body.requests.some(({ type }) => type.startsWith('task.')), false);
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(debug, /^\[NODE\] "construct nether"$/m);
+    assert.match(debug, /^\[P_END\] complete ✔$/m);
+    assert.doesNotMatch(debug, /build nether portal|find lava|ignite portal/i);
+});
+
+test('construct nether descends into water child and resumes its P signal at craft bucket', async (t) => {
+    const root = await tempWorkspace(t);
+    const body = new FakeBody({
+        inventory_counts: {
+            'minecraft:iron_ingot': 3,
+            'minecraft:flint_and_steel': 1,
+        },
+    });
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [path.resolve('bots/andy/native_chains.json')],
+    });
+
+    const output = await runner.run('!runChain("construct nether")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ type, payload }) => [
+            type,
+            payload.item || payload.tool,
+        ]),
+        [
+            ['task.craft_recipe', 'bucket'],
+            ['task.use_on', 'bucket'],
+        ],
+    );
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[P\] "craft a water bucket" ✘$/m);
+    assert.match(concise, /^\[P\] "acquire flint and steel" ✔$/m);
+    assert.match(concise, /^\[P\] "craft bucket x1" ✘$/m);
+    assert.match(concise, /^\[SIGNAL\] "construct nether" → "craft a water bucket" ✔$/m);
+    assert.match(concise, /^\[SIGNAL\] "craft a water bucket" → "craft bucket x1" ✔$/m);
+    assert.doesNotMatch(concise, /^\[P\] "break gravel until flint/m);
+    assert.match(debug, /^\[P_END\] start="craft bucket x1"$/m);
+});
+
+test('native P scan selects the first unmet dependency and S_START executes only that slice', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({
+        entries: [{
+            id: 'water-bucket-preflight',
+            instruction: 'obtain a water bucket',
+            preflight: { target: { key: 'water_bucket', count: 1, producer: 'fill' } },
+            instruction_chain_nodes: [
+                {
+                    id: 'bucket', label: 'craft bucket x{{count}}', command: '!craftRecipe("bucket", {{count}})',
+                    inputs: [{ key: 'iron_ingot', count: 3, producer: 'iron' }],
+                    output: { key: 'bucket', per_execution: 1 },
+                },
+                {
+                    id: 'fill', label: 'fill water bucket x{{count}}', command: '!useOn("bucket", "water")',
+                    inputs: [{ key: 'bucket', count: 1, producer: 'bucket' }],
+                    output: { key: 'water_bucket', per_execution: 1 },
+                },
+            ],
+        }],
+    }), 'utf8');
+    const body = new FakeBody({ inventory_counts: { 'minecraft:bucket': 1 } });
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("obtain a water bucket")', { timeoutMs: 1000 });
+    assert.match(output, /state=success/);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ type }) => type),
+        ['task.use_on'],
+    );
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[P\] "craft bucket x1" ✔$/m);
+    assert.match(concise, /^\[P\] "fill water bucket x1" ✘$/m);
+    assert.doesNotMatch(concise, /\[S_START\]/);
+    assert.match(debug, /^\[P_END\] start="fill water bucket x1"$/m);
+    assert.match(debug, /^\[S_START\] "fill water bucket x1"$/m);
+});
+
+test('native P scan completes a satisfied chain without starting any BODY task', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({
+        entries: [{
+            instruction: 'obtain a water bucket',
+            preflight: { target: { key: 'water_bucket', count: 1, producer: 'fill' } },
+            instruction_chain_nodes: [{
+                id: 'fill', label: 'fill water bucket', command: '!useOn("bucket", "water")',
+                output: { key: 'water_bucket', per_execution: 1 },
+            }],
+        }],
+    }), 'utf8');
+    const body = new FakeBody({ inventory_counts: { 'minecraft:water_bucket': 1 } });
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("obtain a water bucket")', { timeoutMs: 1000 });
+    assert.match(output, /state=success/);
+    assert.equal(body.requests.some(({ type }) => type.startsWith('task.')), false);
+    assert.equal(body.requests.some(({ type }) => type.startsWith('trajectory.')), false);
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(debug, /^\[P_END\] complete ✔$/m);
 });
 
 test('native command failures write the concise failure bundle', async (t) => {
@@ -162,6 +542,7 @@ test('native command failures write the concise failure bundle', async (t) => {
     const output = await runtime.execute('/andy !unknownCommand()', { origin: 'OPERATOR', timeoutMs: 1000 });
     assert.match(output, /\[NATIVE_COMMAND\] state=failure/);
     const concise = await readFile(output.match(/^\[NATIVE_COMMAND\] log=(.+)$/m)[1], 'utf8');
+    assert.doesNotMatch(concise, /^\s*\[(?:NODE|S_START)\]/m);
     assert.match(concise, /\[COMMAND\] "!unknownCommand\(\)"/);
     assert.match(concise, /\[STATE\] "FAIL unsupported native command/);
     assert.match(concise, /\[SIGNAL\].*✘/);

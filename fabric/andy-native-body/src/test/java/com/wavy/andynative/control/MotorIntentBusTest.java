@@ -52,6 +52,21 @@ final class MotorIntentBusTest {
     }
 
     @Test
+    void safetyPreemptsReplayButStillYieldsToTeleop() {
+        MotorIntentBus bus = new MotorIntentBus();
+        long now = 10_000L;
+        bus.setReplayActive(true);
+        bus.submit(MotorSource.REPLAY, state(false, true), now);
+        bus.submit(MotorSource.SAFETY, state(true, false), now);
+
+        assertEquals(MotorSource.SAFETY, bus.drain(now).source());
+
+        bus.setTeleopActive(true);
+        bus.submit(MotorSource.TELEOP, state(false, true), now);
+        assertEquals(MotorSource.TELEOP, bus.drain(now).source());
+    }
+
+    @Test
     void mouseDeltaIsDrainedOnce() {
         MotorIntentBus bus = new MotorIntentBus();
         long now = 10_000L;

@@ -1,12 +1,50 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NativeRunLogger, formatNativeRunResult } from './run_logger.js';
+import { inventoryItemCount, planNativeChain } from './chain_preflight.js';
+
+const MATERIAL_FAILURE_REASONS = new Set([
+    'RECIPE_NOT_CRAFTABLE',
+    'CRAFT_OUTPUT_NOT_AVAILABLE',
+    'SMELT_INPUT_NOT_AVAILABLE',
+    'SMELT_INPUT_STACK_NOT_AVAILABLE',
+    'SMELT_FUEL_NOT_AVAILABLE',
+    'USE_ON_TOOL_NOT_AVAILABLE',
+]);
 
 function normalizeEntries(document) {
     if (Array.isArray(document)) return document;
     if (Array.isArray(document?.entries)) return document.entries;
     if (Array.isArray(document?.chains)) return document.chains;
     return [];
+}
+
+function entryTargets(entry) {
+    if (Array.isArray(entry?.preflight?.targets)) return entry.preflight.targets;
+    return entry?.preflight?.target ? [entry.preflight.target] : [];
+}
+
+function composedChildren(entry, entries, active = new Set()) {
+    const components = Array.isArray(entry?.compose_entries) ? entry.compose_entries : [];
+    if (!components.length) return [];
+    const entryId = entry.id || entry.instruction;
+    if (active.has(entryId)) throw new Error(`cyclic native chain composition at ${entryId}`);
+    const seen = new Set();
+    return components.map((component) => {
+        const reference = component.entry_id || component.entry || component.id;
+        const child = entries.find((candidate) => candidate.id === reference);
+        if (!child) throw new Error(`composed native chain entry ${reference || '<missing>'} was not found`);
+        if (seen.has(reference)) throw new Error(`duplicate composed native chain entry ${reference}`);
+        seen.add(reference);
+        return child;
+    });
+}
+
+function entrySatisfiedByState(entry, state) {
+    const targets = entryTargets(entry);
+    return targets.length > 0 && targets.every((target) => (
+        stateItemCount(state, target.key) >= Number(target.count ?? 1)
+    ));
 }
 
 function normalizeLookup(value) {
@@ -42,6 +80,8 @@ function labelForCommand(command) {
 function commandsForEntry(entry) {
     if (Array.isArray(entry.instruction_chain_nodes) && entry.instruction_chain_nodes.length) {
         return entry.instruction_chain_nodes.map((node, index) => ({
+            ...node,
+            id: node.id || node.key || `command_${index + 1}`,
             label: node.label || node.name || node.key || `command ${index + 1}`,
             commands: node.command ? [node.command] : (node.executable_commands || []),
             executable: node.executable !== false,
@@ -68,9 +108,116 @@ function resolvePlaceholders(command, bindings) {
 }
 
 function captureBindings(result, bindings) {
-    for (const key of ['selected_log_type', 'selected_plank_type']) {
-        if (result?.[key]) bindings[key] = result[key];
+    for (const key of [
+        'selected_log_type',
+        'selected_plank_type',
+        'portal_anchor_x',
+        'portal_anchor_y',
+        'portal_anchor_z',
+        'portal_anchor_rot',
+        'portal_replay_path',
+        'portal_replay_action_count',
+        'portal_symbolic_plan_path',
+        'portal_symbolic_action_count',
+        'portal_preferred_motor_episode',
+    ]) {
+        if (result?.[key] !== undefined && result?.[key] !== null) bindings[key] = result[key];
     }
+    if (bindings.selected_plank_type && !bindings.selected_door_type) {
+        bindings.selected_door_type = String(bindings.selected_plank_type).replace(/_planks$/, '_door');
+    }
+}
+
+function stateItemCount(state, requestedItem) {
+    const item = String(requestedItem || '').replace(/^minecraft:/, '');
+    if (!item) return 0;
+    if (state?.inventory_counts && typeof state.inventory_counts === 'object') {
+        return Number(state.inventory_counts[item] ?? state.inventory_counts[`minecraft:${item}`] ?? 0) || 0;
+    }
+    return (state?.inventory || state?.hotbar || []).reduce((total, stack) => {
+        const stackItem = String(stack?.item || '').replace(/^minecraft:/, '');
+        return stackItem === item ? total + (Number(stack?.count) || 0) : total;
+    }, 0);
+}
+
+function applyExecutionCount(value, executions) {
+    return String(value).replaceAll('{{count}}', String(executions));
+}
+
+function plannedExecutionNodes(entry, allNodes, state) {
+    const plan = planNativeChain(entry, state);
+    if (!plan) return { plan: null, nodes: allNodes, bindings: {} };
+    const nodesById = new Map(allNodes.map((node) => [node.id, node]));
+    const nodes = plan.planned.map((planned) => {
+        const executable = nodesById.get(planned.id || planned.key);
+        if (!executable) throw new Error(`planned native node ${planned.id || planned.key} is not executable`);
+        return {
+            ...executable,
+            label: applyExecutionCount(executable.label, planned.executions),
+            commands: executable.commands.map((command) => applyExecutionCount(command, planned.executions)),
+            executions: planned.executions,
+        };
+    });
+    return { plan, nodes, bindings: plan.bindings };
+}
+
+function materialFailureReason(error) {
+    return String(error?.status?.reason || error?.code || error?.message || '').trim().toUpperCase();
+}
+
+function missingNodeMaterials(node, state, error) {
+    const failureReason = materialFailureReason(error);
+    if (!MATERIAL_FAILURE_REASONS.has(failureReason) && !failureReason.startsWith('MISSING_MATERIAL')) return [];
+    const reported = Array.isArray(error?.status?.missing_materials)
+        ? error.status.missing_materials
+        : [];
+    if (reported.length) {
+        return reported.map((entry) => {
+            const key = String(entry?.item || entry?.key || '').replace(/^minecraft:/, '');
+            const required = Number(entry?.required ?? 1);
+            const available = Number(entry?.available ?? inventoryItemCount(state, key));
+            return {
+                key,
+                required,
+                available,
+                missing: Math.max(0, required - available),
+            };
+        }).filter(({ key, required, missing }) => key && Number.isFinite(required) && required > 0 && missing > 0);
+    }
+    const executions = Number(node?.executions ?? 1);
+    return (node?.inputs || []).filter((input) => input?.key && input.consume !== false)
+        .map((input) => {
+            const required = Number(input.count ?? 1) * executions;
+            const available = inventoryItemCount(state, input.key);
+            return {
+                key: String(input.key).replace(/^minecraft:/, ''),
+                required,
+                available,
+                missing: Math.max(0, required - available),
+            };
+        })
+        .filter(({ required, missing }) => Number.isFinite(required) && required > 0 && missing > 0);
+}
+
+function acquisitionEntryFor(entries, itemKey, excludedEntryIds = new Set()) {
+    const requested = String(itemKey || '').replace(/^minecraft:/, '');
+    return entries.find((entry) => (
+        String(entry?.target_item || '').replace(/^minecraft:/, '') === requested
+        && !excludedEntryIds.has(entry.id || entry.instruction)
+    )) ?? null;
+}
+
+function withTargetCount(entry, itemKey, count) {
+    const requested = String(itemKey || '').replace(/^minecraft:/, '');
+    const update = (target) => (
+        String(target?.key || '').replace(/^minecraft:/, '') === requested
+            ? { ...target, count }
+            : target
+    );
+    const preflight = { ...(entry.preflight || {}) };
+    if (Array.isArray(preflight.targets)) preflight.targets = preflight.targets.map(update);
+    else if (preflight.target) preflight.target = update(preflight.target);
+    return { ...entry, preflight };
 }
 
 export class NativeChainRunner {
@@ -90,7 +237,7 @@ export class NativeChainRunner {
             || /^!runChain\(/i.test(String(input).trim());
     }
 
-    async resolve(instruction) {
+    async loadEntries() {
         const entries = [];
         for (const file of this.chainFiles) {
             try {
@@ -99,6 +246,11 @@ export class NativeChainRunner {
                 if (error.code !== 'ENOENT') throw error;
             }
         }
+        return entries;
+    }
+
+    async resolve(instruction) {
+        const entries = await this.loadEntries();
         const requested = normalizeLookup(instruction);
         const candidates = entries.map((entry, index) => {
             const names = [entry.id, entry.instruction, entry.goal, entry.target_item, ...(entry.aliases || [])]
@@ -117,9 +269,10 @@ export class NativeChainRunner {
     async run(input, options = {}) {
         const normalizedLine = String(input).trim().replace(/^\/andy\s+/, '');
         const requested = runChainTarget(normalizedLine);
-        const entry = await this.resolve(requested);
-        const label = entry?.instruction || requested;
-        const logger = new NativeRunLogger({
+        const resolvedEntry = options._resolvedEntry ?? await this.resolve(requested);
+        const label = resolvedEntry?.instruction || requested;
+        const ownsLogger = !options._logger;
+        const logger = options._logger ?? new NativeRunLogger({
             rootDir: this.rootDir,
             agentName: this.agentName,
             label,
@@ -127,62 +280,336 @@ export class NativeChainRunner {
             origin: options.origin,
             onConcise: this.onConcise,
         });
-        if (!entry) {
+        if (ownsLogger) logger.attachBodyTelemetry(this.router.body);
+        if (!resolvedEntry) {
             const reason = `No native chain matched "${requested}".`;
             logger.beginNode(requested, normalizedLine);
             logger.output(reason);
             logger.failNode(reason);
-            logger.finish('failure', { reason });
+            if (ownsLogger) logger.finish('failure', { reason });
             return formatNativeRunResult({ state: 'failure', logger, chain: requested, failedNode: requested, reason });
         }
 
-        const nodes = commandsForEntry(entry);
-        if (!nodes.length) {
+        const entries = options._entries ?? await this.loadEntries();
+        if (resolvedEntry.compose_entries?.length) {
+            return this.#runComposedEntry(resolvedEntry, entries, options, logger, ownsLogger);
+        }
+
+        const entry = resolvedEntry;
+        try {
+            composedChildren(entry, entries, options._activeCompositions ?? new Set());
+        } catch (error) {
+            const reason = `native chain composition failed: ${error?.message || String(error)}`;
+            logger.beginNode('composition', normalizedLine);
+            logger.output(reason);
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: label, failedNode: 'composition', reason });
+        }
+
+        const allNodes = commandsForEntry(entry);
+        if (!allNodes.length) {
             const reason = 'native chain has no executable command nodes';
             logger.beginNode(label, normalizedLine);
             logger.output(reason);
             logger.failNode(reason);
-            logger.finish('failure', { reason });
+            if (ownsLogger) logger.finish('failure', { reason });
             return formatNativeRunResult({ state: 'failure', logger, chain: label, failedNode: label, reason });
         }
 
-        const bindings = {};
+        let selection;
+        try {
+            let state = {};
+            if (entry.preflight?.target || entry.preflight?.targets?.length) {
+                state = await this.router.execute('!state', {
+                    waitForCompletion: true,
+                    recordMotionTrajectory: false,
+                    timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+                    onStatus: (event, payload) => logger.status(event, payload),
+                });
+            }
+            selection = plannedExecutionNodes(entry, allNodes, state);
+        } catch (error) {
+            const reason = `native preflight failed: ${error?.message || String(error)}`;
+            logger.beginNode('preflight', '!state');
+            logger.output(reason);
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: label, failedNode: 'preflight', reason });
+        }
+
+        const { plan, nodes, bindings } = selection;
+        if (plan) logger.preflight(plan.decisions, nodes[0]?.label || 'complete');
+        if (!nodes.length) {
+            const continuation = options._continuationLabel ?? 'complete';
+            logger.signal(label, continuation, true, 'preflight target already satisfied');
+            if (ownsLogger) logger.finish('success', { bindings, nodes: 0, preflight_complete: true });
+            return formatNativeRunResult({ state: 'success', logger, chain: label });
+        }
+
         logger.signal(label, nodes[0].label, true);
         for (let nodeIndex = 0; nodeIndex < nodes.length; nodeIndex++) {
             const node = nodes[nodeIndex];
             for (const template of node.commands) {
                 let command;
-                try {
-                    command = resolvePlaceholders(template, bindings);
-                    logger.beginNode(node.label, command);
-                    const result = await this.router.execute(command, {
-                        waitForCompletion: true,
-                        timeoutMs: options.timeoutMs,
-                        onStatus: (event, payload) => logger.status(event, payload),
-                    });
-                    captureBindings(result, bindings);
-                    logger.output(result);
-                } catch (error) {
-                    const reason = error?.message || String(error);
-                    if (error?.status) logger.output(error.status);
-                    else logger.output(reason);
-                    logger.failNode(reason);
-                    logger.finish('failure', { failed_node: node.label, command: command || template, reason, bindings });
-                    return formatNativeRunResult({
-                        state: 'failure',
-                        logger,
-                        chain: label,
-                        failedNode: node.label,
-                        reason,
-                    });
+                let repairAttempts = 0;
+                while (true) {
+                    try {
+                        command = resolvePlaceholders(template, bindings);
+                        logger.beginNode(node.label, command);
+                        const result = await this.#executeNodeCommand(node, command, options, logger);
+                        captureBindings(result, bindings);
+                        logger.output(result);
+                        break;
+                    } catch (error) {
+                        const reason = error?.message || String(error);
+                        if (error?.status) logger.output(error.status);
+                        else logger.output(reason);
+                        const repair = repairAttempts < 4
+                            ? await this.#repairMissingMaterial({
+                                node,
+                                error,
+                                entries,
+                                options,
+                                logger,
+                                sourceEntry: entry,
+                            })
+                            : { repaired: false };
+                        if (repair.repaired) {
+                            repairAttempts++;
+                            continue;
+                        }
+                        if (logger.currentNode !== node.label) {
+                            logger.beginNode(node.label, command || template);
+                            if (error?.status) logger.output(error.status);
+                            else logger.output(reason);
+                        }
+                        logger.failNode(repair.reason || reason);
+                        const failureReason = repair.reason || reason;
+                        if (ownsLogger) {
+                            logger.finish('failure', {
+                                failed_node: node.label,
+                                command: command || template,
+                                reason: failureReason,
+                                bindings,
+                            });
+                        }
+                        return formatNativeRunResult({
+                            state: 'failure',
+                            logger,
+                            chain: label,
+                            failedNode: node.label,
+                            reason: failureReason,
+                        });
+                    }
                 }
             }
-            const nextLabel = nodes[nodeIndex + 1]?.label || 'complete';
+            const nextLabel = nodes[nodeIndex + 1]?.label || options._continuationLabel || 'complete';
             logger.succeedNode(nextLabel);
         }
 
-        logger.finish('success', { bindings, nodes: nodes.length });
+        if (ownsLogger) logger.finish('success', { bindings, nodes: nodes.length });
         return formatNativeRunResult({ state: 'success', logger, chain: label });
+    }
+
+    async #repairMissingMaterial({ node, error, entries, options, logger, sourceEntry }) {
+        let state;
+        try {
+            state = await this.router.execute('!state', {
+                waitForCompletion: true,
+                recordMotionTrajectory: false,
+                timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+                onStatus: (event, payload) => logger.status(event, payload),
+            });
+        } catch {
+            return { repaired: false };
+        }
+        const deficits = missingNodeMaterials(node, state, error);
+        if (!deficits.length) return { repaired: false };
+        for (const deficit of deficits) logger.missingMaterial(node.label, deficit);
+
+        const repairStack = new Set(options._repairStack ?? []);
+        const sourceId = sourceEntry.id || sourceEntry.instruction;
+        repairStack.add(sourceId);
+        const deficit = deficits.find((candidate) => acquisitionEntryFor(entries, candidate.key, repairStack));
+        if (!deficit) {
+            const summary = deficits.map(({ key, missing }) => `${key} x${missing}`).join(', ');
+            return { repaired: false, reason: `missing material ${summary}; no acquisition chain is registered` };
+        }
+        const acquisition = acquisitionEntryFor(entries, deficit.key, repairStack);
+        const acquisitionId = acquisition.id || acquisition.instruction;
+        repairStack.add(acquisitionId);
+        const reason = `missing ${deficit.key} x${deficit.missing} (required=${deficit.required}, available=${deficit.available})`;
+        logger.signal(node.label, acquisition.instruction || acquisition.id, false, reason);
+
+        const targetedEntry = withTargetCount(acquisition, deficit.key, deficit.required);
+        const result = await this.run(`!runChain(${JSON.stringify(acquisition.id || acquisition.instruction)})`, {
+            ...options,
+            _logger: logger,
+            _entries: entries,
+            _resolvedEntry: targetedEntry,
+            _repairStack: repairStack,
+            _continuationLabel: node.label,
+        });
+        if (!/^\[RUN_CHAIN\] state=success$/m.test(result)) {
+            const childReason = result.match(/^\[RUN_CHAIN\] reason=(.+)$/m)?.[1]
+                || `acquisition chain ${acquisition.instruction || acquisition.id} failed`;
+            return { repaired: false, reason: `missing ${deficit.key} x${deficit.missing}; ${childReason}` };
+        }
+
+        let refreshed;
+        try {
+            refreshed = await this.router.execute('!state', {
+                waitForCompletion: true,
+                recordMotionTrajectory: false,
+                timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+                onStatus: (event, payload) => logger.status(event, payload),
+            });
+        } catch (stateError) {
+            return { repaired: false, reason: `material repair completed but inventory verification failed: ${stateError?.message || stateError}` };
+        }
+        const observed = inventoryItemCount(refreshed, deficit.key);
+        if (observed < deficit.required) {
+            return {
+                repaired: false,
+                reason: `material repair did not obtain ${deficit.key} x${deficit.required}; observed=${observed}`,
+            };
+        }
+        logger.debug(`[FAILURE_EDGE] repaired=${JSON.stringify(deficit.key)} required=${deficit.required} observed=${observed} retry=${JSON.stringify(node.label)}`);
+        return { repaired: true };
+    }
+
+    async #runComposedEntry(entry, entries, options, logger, ownsLogger) {
+        const entryId = entry.id || entry.instruction;
+        const active = new Set(options._activeCompositions ?? []);
+        let children;
+        try {
+            children = composedChildren(entry, entries, active);
+        } catch (error) {
+            const reason = `native chain composition failed: ${error?.message || String(error)}`;
+            logger.beginNode('composition', `!runChain(${JSON.stringify(entry.instruction)})`);
+            logger.output(reason);
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: entry.instruction, failedNode: 'composition', reason });
+        }
+        active.add(entryId);
+        if (!children.length) {
+            const reason = 'composed native chain has no child chains';
+            logger.beginNode('composition', `!runChain(${JSON.stringify(entry.instruction)})`);
+            logger.output(reason);
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: entry.instruction, failedNode: 'composition', reason });
+        }
+
+        let state;
+        try {
+            state = await this.router.execute('!state', {
+                waitForCompletion: true,
+                recordMotionTrajectory: false,
+                timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+                onStatus: (event, payload) => logger.status(event, payload),
+            });
+        } catch (error) {
+            const reason = `native preflight failed: ${error?.message || String(error)}`;
+            logger.beginNode('preflight', '!state');
+            logger.output(reason);
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: entry.instruction, failedNode: 'preflight', reason });
+        }
+
+        const decisions = children.map((child) => ({
+            id: child.id,
+            label: child.instruction || child.id,
+            satisfied: entrySatisfiedByState(child, state),
+        }));
+        const firstUnsatisfied = decisions.findIndex(({ satisfied }) => !satisfied);
+        logger.preflight(decisions, firstUnsatisfied < 0 ? 'complete' : decisions[firstUnsatisfied].label);
+        if (firstUnsatisfied < 0) {
+            const continuation = options._continuationLabel ?? 'complete';
+            logger.signal(entry.instruction, continuation, true, 'all child-chain targets already satisfied');
+            if (ownsLogger) logger.finish('success', { nodes: 0, preflight_complete: true, composed_children: children.length });
+            return formatNativeRunResult({ state: 'success', logger, chain: entry.instruction });
+        }
+
+        logger.signal(entry.instruction, decisions[firstUnsatisfied].label, true);
+        for (let index = firstUnsatisfied; index < children.length; index++) {
+            if (decisions[index].satisfied) continue;
+            const child = children[index];
+            const nextUnsatisfied = decisions.findIndex((decision, candidateIndex) => (
+                candidateIndex > index && !decision.satisfied
+            ));
+            const continuation = nextUnsatisfied >= 0
+                ? decisions[nextUnsatisfied].label
+                : options._continuationLabel || 'complete';
+            const result = await this.run(`!runChain(${JSON.stringify(child.id)})`, {
+                ...options,
+                _logger: logger,
+                _entries: entries,
+                _resolvedEntry: child,
+                _activeCompositions: active,
+                _continuationLabel: continuation,
+            });
+            if (!/^\[RUN_CHAIN\] state=success$/m.test(result)) {
+                const reason = result.match(/^\[RUN_CHAIN\] reason=(.+)$/m)?.[1]
+                    || `child chain ${child.instruction || child.id} failed`;
+                if (ownsLogger) logger.finish('failure', { failed_child: child.id, reason });
+                return formatNativeRunResult({
+                    state: 'failure',
+                    logger,
+                    chain: entry.instruction,
+                    failedNode: child.instruction || child.id,
+                    reason,
+                });
+            }
+        }
+
+        if (ownsLogger) logger.finish('success', { composed_children: children.length });
+        return formatNativeRunResult({ state: 'success', logger, chain: entry.instruction });
+    }
+
+    async #executeNodeCommand(node, command, options, logger) {
+        const execute = () => this.router.execute(command, {
+            waitForCompletion: true,
+            timeoutMs: options.timeoutMs,
+            onStatus: (event, payload) => logger.status(event, payload),
+        });
+        const repeat = node.repeat_until;
+        if (!repeat?.key) return execute();
+        const desired = Number(repeat.count ?? 1);
+        const maxAttempts = Number(repeat.max_attempts ?? 1);
+        if (!Number.isInteger(desired) || desired < 1) {
+            throw new Error(`${node.id} repeat_until count must be a positive integer`);
+        }
+        if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 64) {
+            throw new Error(`${node.id} repeat_until max_attempts must be between 1 and 64`);
+        }
+        const readState = () => this.router.execute('!state', {
+            waitForCompletion: true,
+            recordMotionTrajectory: false,
+            timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+            onStatus: (event, payload) => logger.status(event, payload),
+        });
+        let state = await readState();
+        if (stateItemCount(state, repeat.key) >= desired) {
+            return { state: 'succeeded', repeat_until: repeat.key, attempts: 0, observed: desired };
+        }
+        let result;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            result = await execute();
+            state = await readState();
+            const observed = stateItemCount(state, repeat.key);
+            if (observed >= desired) {
+                return typeof result === 'object' && result !== null
+                    ? { ...result, repeat_until: repeat.key, attempts: attempt, observed }
+                    : { result, repeat_until: repeat.key, attempts: attempt, observed };
+            }
+        }
+        throw new Error(
+            `${node.id} did not obtain ${repeat.key} x${desired} after ${maxAttempts} attempts`
+        );
     }
 }
 
@@ -192,4 +619,11 @@ export const nativeChainInternals = {
     resolvePlaceholders,
     captureBindings,
     runChainTarget,
+    plannedExecutionNodes,
+    composedChildren,
+    entrySatisfiedByState,
+    stateItemCount,
+    missingNodeMaterials,
+    acquisitionEntryFor,
+    withTargetCount,
 };

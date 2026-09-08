@@ -23,4 +23,18 @@ final class MouseCountScalerTest {
     void convertsDesiredDegreesBackToRawMouseCounts() {
         assertEquals(10.0, MouseCountScaler.rawCountsForDegrees(1.5, 0.5), 0.00001);
     }
+
+    @Test
+    void unboundedCountsRoundTripALargeRotationInOneTick() {
+        double counts = MouseCountScaler.rawCountsForDegrees(135.0, 0.5);
+        MouseCountScaler.ScaledDelta scaled = MouseCountScaler.scale(counts, 0.0, 0.5, false, false);
+        assertEquals(135.0, scaled.dx() * 0.15, 0.00001);
+    }
+
+    @Test
+    void desiredRotationCompensatesForAnInvertedAxis() {
+        double counts = MouseCountScaler.rawCountsForDegrees(45.0, 0.5, true);
+        MouseCountScaler.ScaledDelta scaled = MouseCountScaler.scale(counts, 0.0, 0.5, true, false);
+        assertEquals(45.0, scaled.dx() * 0.15, 0.00001);
+    }
 }

@@ -37,6 +37,21 @@ bots/andy/functional logs/*
 !bots/andy/functional logs/portal_rot270.txt
 !bots/andy/spatial logs/
 bots/andy/spatial logs/*
+!bots/andy/keystroke log/
+bots/andy/keystroke log/*
+!bots/andy/keystroke log/README.md
+!bots/andy/motion trajectory log/
+bots/andy/motion trajectory log/*
+!bots/andy/motion trajectory log/README.md
+!bots/andy/ranking log/
+bots/andy/ranking log/*
+!bots/andy/ranking log/README.md
+!bots/andy/path-plan log/
+bots/andy/path-plan log/*
+!bots/andy/path-plan log/README.md
+!bots/andy/motor memory/
+bots/andy/motor memory/*
+!bots/andy/motor memory/README.md
 services/viaproxy/jars/**
 services/viaproxy/logs/**
 services/viaproxy/plugins/**
