@@ -112,6 +112,47 @@
       "updated_at": "2026-08-21T14:08:42.000+08:00"
     },
     {
+      "id": "native-obtain-planks-v1",
+      "instruction": "obtain wooden planks",
+      "aliases": [
+        "obtain planks",
+        "get wooden planks",
+        "get planks"
+      ],
+      "source_player": "<current_sender>",
+      "origin": "codex",
+      "target_item": "#planks",
+      "preflight": {
+        "target": { "key": "#planks", "count": 1, "producer": "craft_planks" }
+      },
+      "instruction_chain_nodes": [
+        {
+          "id": "collect_logs",
+          "label": "collect any usable logs x{{count}}",
+          "command": "!collectBlocks(\"any_log\", {{count}})",
+          "output": { "key": "#logs", "per_execution": 1 }
+        },
+        {
+          "id": "craft_planks",
+          "label": "craft selected planks x{{count}}",
+          "command": "!craftRecipe(\"{{selected_plank_type}}\", {{count}})",
+          "inputs": [{ "key": "#logs", "count": 1, "producer": "collect_logs" }],
+          "output": { "key": "#planks", "per_execution": 4 }
+        }
+      ],
+      "semantic_concepts": [
+        "concept:craft_item",
+        "concept:gather_wood"
+      ],
+      "connections": [
+        "material:wood",
+        "motif:craft_recipe",
+        "motif:gather_from_world"
+      ],
+      "created_at": "2026-09-08T14:18:00.000+08:00",
+      "updated_at": "2026-09-08T14:18:00.000+08:00"
+    },
+    {
       "id": "native-obtain-stick-v1",
       "instruction": "obtain stick",
       "aliases": [

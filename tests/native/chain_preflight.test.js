@@ -6,6 +6,7 @@ import { nativeChainInternals } from '../../src/native/chain_runner.js';
 
 const chains = JSON.parse(await readFile(new URL('../../bots/andy/native_chains.json', import.meta.url), 'utf8'));
 const waterBucket = chains.entries.find((entry) => entry.target_item === 'water_bucket');
+const planks = chains.entries.find((entry) => entry.target_item === '#planks');
 const stick = chains.entries.find((entry) => entry.target_item === 'stick');
 const flintAndSteel = chains.entries.find((entry) => entry.target_item === 'flint_and_steel');
 const constructNether = chains.entries.find((entry) => entry.id === 'native-construct-nether-prerequisites-v1');
@@ -31,6 +32,22 @@ test('native P scan selects only the unmet dependency suffix when a bucket alrea
     assert.deepEqual(plan.planned.map(({ id, executions }) => [id, executions]), [
         ['fill_water_bucket', 1],
     ]);
+});
+
+test('plank repair acquires one log when movement consumed part of the planned plank budget', () => {
+    assert.equal(
+        nativeChainInternals.acquisitionEntryFor(chains.entries, '#planks')?.id,
+        'native-obtain-planks-v1',
+    );
+    const targeted = nativeChainInternals.withTargetCount(planks, '#planks', 3);
+    const plan = planNativeChain(targeted, {
+        inventory_counts: { 'minecraft:acacia_planks': 2 },
+    });
+    assert.deepEqual(plan.planned.map(({ id, executions }) => [id, executions]), [
+        ['collect_logs', 1],
+        ['craft_planks', 1],
+    ]);
+    assert.equal(plan.bindings.selected_plank_type, 'acacia_planks');
 });
 
 test('native water-bucket P signal resumes at craft bucket when three ingots exist', () => {
