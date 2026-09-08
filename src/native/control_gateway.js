@@ -280,6 +280,8 @@ export class NativeControlGateway {
                     waitForCompletion: true,
                     timeoutMs: boundedInteger(params.timeout_ms, 5000, 250, 30_000),
                 });
+            case 'respawn':
+                return this.#respawn(params);
             case 'latest_evidence':
                 return this.#latestEvidence();
             default:
@@ -377,6 +379,26 @@ export class NativeControlGateway {
         const runs = [...this.runs.values()];
         const run = runs.reverse().find((candidate) => TERMINAL_STATES.has(candidate.state));
         return run ? publicRun(run) : null;
+    }
+
+    async #respawn(params) {
+        await this.body.request('player.respawn', {});
+        const timeoutMs = boundedInteger(params.timeout_ms, 10_000, 500, 30_000);
+        const deadline = Date.now() + timeoutMs;
+        let state = null;
+        while (Date.now() < deadline) {
+            state = await this.router.execute('!state', {
+                waitForCompletion: true,
+                timeoutMs: Math.min(3000, Math.max(250, deadline - Date.now())),
+            });
+            if (state.connected_to_world && Number(state.health) > 0 && state.current_screen !== 'DeathScreen') {
+                return state;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        const error = errorWithCode('RESPAWN_TIMEOUT', 'Andy did not reach a living in-world state after respawn request');
+        error.state = state;
+        throw error;
     }
 
     #trimRuns() {

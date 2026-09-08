@@ -37,6 +37,11 @@ async function fixture(options = {}) {
     await writeFile(secretPath, 'test-secret\n');
     const body = new EventEmitter();
     body.authenticated = true;
+    body.requests = [];
+    body.request = async (type) => {
+        body.requests.push(type);
+        return { status: 'accepted' };
+    };
     const router = {
         body,
         calls: [],
@@ -129,4 +134,17 @@ test('records meaningful progress without using telemetry ticks as progress', as
     assert.equal(status.result.latest_event.task, 'collect_blocks');
     assert.equal(status.result.latest_event.phase, 'searching');
     release('[RUN_CHAIN] state=success');
+});
+
+test('respawn is a generic BODY lifecycle request with authoritative state readback', async (t) => {
+    const { gateway, socketPath, router, body } = await fixture();
+    t.after(() => gateway.stop());
+    router.execute = async (command) => {
+        router.calls.push(command);
+        return { connected_to_world: true, health: 20, current_screen: 'none' };
+    };
+    const response = await request(socketPath, 'test-secret', 'respawn', { timeout_ms: 1000 });
+    assert.equal(response.ok, true);
+    assert.equal(response.result.health, 20);
+    assert.deepEqual(body.requests, ['player.respawn']);
 });

@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
+import net.minecraft.client.gui.screen.DeathScreen;
 import net.minecraft.util.math.Vec3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -266,6 +267,21 @@ public final class BodyRuntime implements Closeable, MotorHudStateProvider {
                     bus.submit(source, selected, command.receivedNanos());
                 }
                 case "state.request" -> server.broadcast("state.telemetry", fullState(client));
+                case "player.respawn" -> {
+                    if (client.player == null || client.world == null) {
+                        command.peer().sendError(command.envelope().sequence(), "PLAYER_NOT_IN_WORLD");
+                        return;
+                    }
+                    cancelNativeTasks(client, "fixture_respawn");
+                    planner.cancel("fixture_respawn");
+                    bus.release(MotorSource.TELEOP);
+                    bus.release(MotorSource.REPLAY);
+                    bus.release(MotorSource.AUTONOMOUS);
+                    if (client.player.getHealth() <= 0.0F || client.currentScreen instanceof DeathScreen) {
+                        client.player.requestRespawn();
+                        client.setScreen(null);
+                    }
+                }
                 case "perception.raycast.configure" -> {
                     boolean enabled = payload.has("enabled") && payload.get("enabled").getAsBoolean();
                     raycastPerception.setChannelEnabled(enabled);
