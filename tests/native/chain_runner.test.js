@@ -230,6 +230,69 @@ class RuntimePlankDeficitBody extends EventEmitter {
     }
 }
 
+class MissingCraftingTableRepairBody extends EventEmitter {
+    constructor() {
+        super();
+        this.requests = [];
+        this.pickaxeAttempts = 0;
+        this.state = { inventory_counts: {
+            'minecraft:cobblestone': 3,
+            'minecraft:stick': 2,
+        } };
+    }
+
+    count(item) {
+        return Number(this.state.inventory_counts[`minecraft:${item}`] ?? 0);
+    }
+
+    add(item, amount) {
+        this.state.inventory_counts[`minecraft:${item}`] = this.count(item) + amount;
+    }
+
+    async request(type, payload) {
+        this.requests.push({ type, payload });
+        if (type === 'state.request') {
+            queueMicrotask(() => this.emit('state.telemetry', {
+                connected_to_world: true,
+                client_tick: 42,
+                ...this.state,
+            }));
+        } else if (type === 'task.collect_blocks') {
+            this.add('oak_log', payload.count);
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'collect_blocks', state: 'succeeded', reason: 'requested_blocks_collected',
+                selected_log_type: 'oak_log', selected_plank_type: 'oak_planks',
+                collected: payload.count, requested: payload.count,
+            }));
+        } else if (type === 'task.craft_recipe') {
+            if (payload.item === 'stone_pickaxe' && this.pickaxeAttempts++ === 0) {
+                queueMicrotask(() => this.emit('task.status', {
+                    task: 'craft_recipe', state: 'failed', reason: 'CRAFTING_TABLE_REQUIRED',
+                    item: payload.item,
+                }));
+            } else {
+                if (payload.item === 'oak_planks') {
+                    this.add('oak_log', -payload.applications);
+                    this.add('oak_planks', 4 * payload.applications);
+                } else if (payload.item === 'crafting_table') {
+                    this.add('oak_planks', -4 * payload.applications);
+                    this.add('crafting_table', payload.applications);
+                } else if (payload.item === 'stone_pickaxe') {
+                    this.add('crafting_table', -1);
+                    this.add('cobblestone', -3 * payload.applications);
+                    this.add('stick', -2 * payload.applications);
+                    this.add('stone_pickaxe', payload.applications);
+                }
+                queueMicrotask(() => this.emit('task.status', {
+                    task: 'craft_recipe', state: 'succeeded', reason: 'requested_recipe_applications_crafted',
+                    item: payload.item, crafted: payload.applications, requested: payload.applications,
+                }));
+            }
+        }
+        return { status: 'accepted' };
+    }
+}
+
 async function tempWorkspace(t) {
     const root = await mkdtemp(path.join(os.tmpdir(), 'native-chain-'));
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -514,6 +577,62 @@ test('lacking-material failure synthesizes a producer-backed repair when no name
     );
     const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
     assert.match(debug, /^\[FAILURE_EDGE\] repaired="#planks" required=3 observed=6 retry="craft wooden pickaxe"$/m);
+});
+
+test('missing crafting station failure synthesizes and runs its producer-backed repair', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({ entries: [{
+        id: 'craft-pickaxe-with-station-repair',
+        instruction: 'craft pickaxe with station repair',
+        target_item: 'stone_pickaxe',
+        preflight: {
+            target: { key: 'stone_pickaxe', count: 1, producer: 'craft_pickaxe' },
+            resume_rules: [{ when: { key: 'cobblestone', count: 3 }, start: 'craft_pickaxe' }],
+        },
+        instruction_chain_nodes: [
+            {
+                id: 'collect_logs', label: 'collect logs x{{count}}', command: '!collectBlocks("any_log", {{count}})',
+                output: { key: '#logs', per_execution: 1 },
+            },
+            {
+                id: 'craft_planks', label: 'craft planks x{{count}}', command: '!craftRecipe("{{selected_plank_type}}", {{count}})',
+                inputs: [{ key: '#logs', count: 1, producer: 'collect_logs' }],
+                output: { key: '#planks', per_execution: 4 },
+            },
+            {
+                id: 'craft_table', label: 'craft table x{{count}}', command: '!craftRecipe("crafting_table", {{count}})',
+                inputs: [{ key: '#planks', count: 4, producer: 'craft_planks' }],
+                output: { key: 'crafting_table', per_execution: 1 },
+            },
+            {
+                id: 'craft_pickaxe', label: 'craft stone pickaxe', command: '!craftRecipe("stone_pickaxe", 1)',
+                inputs: [
+                    { key: 'crafting_table', count: 1, producer: 'craft_table', consume: false },
+                    { key: 'cobblestone', count: 3 },
+                    { key: 'stick', count: 2 },
+                ],
+                output: { key: 'stone_pickaxe', per_execution: 1 },
+            },
+        ],
+    }] }), 'utf8');
+    const body = new MissingCraftingTableRepairBody();
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("craft pickaxe with station repair")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.equal(body.count('stone_pickaxe'), 1);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ payload }) => payload.block || payload.item),
+        ['stone_pickaxe', 'any_log', 'oak_planks', 'crafting_table', 'stone_pickaxe'],
+    );
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[MISSING_MATERIAL\] node="craft stone pickaxe" item="crafting_table" required=1 available=0 missing=1$/m);
+    assert.match(concise, /^\[SIGNAL\] "craft stone pickaxe" → "repair crafting_table" ✘/m);
 });
 
 test('native construct nether command completes at the two-item prerequisite boundary', async (t) => {

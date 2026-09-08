@@ -10,6 +10,13 @@ const MATERIAL_FAILURE_REASONS = new Set([
     'SMELT_INPUT_STACK_NOT_AVAILABLE',
     'SMELT_FUEL_NOT_AVAILABLE',
     'USE_ON_TOOL_NOT_AVAILABLE',
+    'CRAFTING_TABLE_REQUIRED',
+    'FURNACE_REQUIRED',
+]);
+
+const REQUIRED_STATION_ITEMS = new Map([
+    ['CRAFTING_TABLE_REQUIRED', 'crafting_table'],
+    ['FURNACE_REQUIRED', 'furnace'],
 ]);
 
 function normalizeEntries(document) {
@@ -183,6 +190,16 @@ function missingNodeMaterials(node, state, error) {
                 missing: Math.max(0, required - available),
             };
         }).filter(({ key, required, missing }) => key && Number.isFinite(required) && required > 0 && missing > 0);
+    }
+    const requiredStation = REQUIRED_STATION_ITEMS.get(failureReason);
+    if (requiredStation) {
+        const available = inventoryItemCount(state, requiredStation);
+        return available >= 1 ? [] : [{
+            key: requiredStation,
+            required: 1,
+            available,
+            missing: 1 - available,
+        }];
     }
     const executions = Number(node?.executions ?? 1);
     return (node?.inputs || []).filter((input) => input?.key && input.consume !== false)
