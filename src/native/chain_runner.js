@@ -207,6 +207,28 @@ function acquisitionEntryFor(entries, itemKey, excludedEntryIds = new Set()) {
     )) ?? null;
 }
 
+function synthesizedAcquisitionEntry(sourceEntry, itemKey) {
+    const requested = String(itemKey || '').replace(/^minecraft:/, '');
+    const nodes = Array.isArray(sourceEntry?.instruction_chain_nodes)
+        ? sourceEntry.instruction_chain_nodes
+        : [];
+    const producer = nodes.find((node) => (
+        String(node?.output?.key || '').replace(/^minecraft:/, '') === requested
+    ));
+    const producerId = producer?.id || producer?.key;
+    if (!requested || !producerId) return null;
+    const sourceId = sourceEntry.id || sourceEntry.instruction || 'native-chain';
+    return {
+        id: `${sourceId}::repair::${requested}`,
+        instruction: `repair ${requested}`,
+        target_item: requested,
+        preflight: {
+            target: { key: requested, count: 1, producer: producerId },
+        },
+        instruction_chain_nodes: nodes,
+    };
+}
+
 function withTargetCount(entry, itemKey, count) {
     const requested = String(itemKey || '').replace(/^minecraft:/, '');
     const update = (target) => (
@@ -431,12 +453,18 @@ export class NativeChainRunner {
         const repairStack = new Set(options._repairStack ?? []);
         const sourceId = sourceEntry.id || sourceEntry.instruction;
         repairStack.add(sourceId);
-        const deficit = deficits.find((candidate) => acquisitionEntryFor(entries, candidate.key, repairStack));
-        if (!deficit) {
+        const repair = deficits.map((candidate) => ({
+            deficit: candidate,
+            acquisition: acquisitionEntryFor(entries, candidate.key, repairStack)
+                ?? synthesizedAcquisitionEntry(sourceEntry, candidate.key),
+        })).find(({ acquisition }) => (
+            acquisition && !repairStack.has(acquisition.id || acquisition.instruction)
+        ));
+        if (!repair) {
             const summary = deficits.map(({ key, missing }) => `${key} x${missing}`).join(', ');
-            return { repaired: false, reason: `missing material ${summary}; no acquisition chain is registered` };
+            return { repaired: false, reason: `missing material ${summary}; no producer-backed acquisition chain is available` };
         }
-        const acquisition = acquisitionEntryFor(entries, deficit.key, repairStack);
+        const { deficit, acquisition } = repair;
         const acquisitionId = acquisition.id || acquisition.instruction;
         repairStack.add(acquisitionId);
         const reason = `missing ${deficit.key} x${deficit.missing} (required=${deficit.required}, available=${deficit.available})`;
@@ -625,5 +653,6 @@ export const nativeChainInternals = {
     stateItemCount,
     missingNodeMaterials,
     acquisitionEntryFor,
+    synthesizedAcquisitionEntry,
     withTargetCount,
 };

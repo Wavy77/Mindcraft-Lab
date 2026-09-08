@@ -169,6 +169,67 @@ class MissingStickRepairBody extends EventEmitter {
     }
 }
 
+class RuntimePlankDeficitBody extends EventEmitter {
+    constructor() {
+        super();
+        this.requests = [];
+        this.woodenPickaxeAttempts = 0;
+        this.state = { inventory_counts: {
+            'minecraft:crafting_table': 1,
+            'minecraft:oak_planks': 3,
+            'minecraft:stick': 2,
+        } };
+    }
+
+    count(item) {
+        return Number(this.state.inventory_counts[`minecraft:${item}`] ?? 0);
+    }
+
+    add(item, amount) {
+        this.state.inventory_counts[`minecraft:${item}`] = this.count(item) + amount;
+    }
+
+    async request(type, payload) {
+        this.requests.push({ type, payload });
+        if (type === 'state.request') {
+            queueMicrotask(() => this.emit('state.telemetry', {
+                connected_to_world: true,
+                client_tick: 42,
+                ...this.state,
+            }));
+        } else if (type === 'task.collect_blocks') {
+            this.add('oak_log', payload.count);
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'collect_blocks', state: 'succeeded', reason: 'requested_blocks_collected',
+                selected_log_type: 'oak_log', selected_plank_type: 'oak_planks',
+                collected: payload.count, requested: payload.count,
+            }));
+        } else if (type === 'task.craft_recipe') {
+            if (payload.item === 'wooden_pickaxe' && this.woodenPickaxeAttempts++ === 0) {
+                this.state.inventory_counts['minecraft:oak_planks'] = 2;
+                queueMicrotask(() => this.emit('task.status', {
+                    task: 'craft_recipe', state: 'failed', reason: 'RECIPE_NOT_CRAFTABLE',
+                    item: payload.item,
+                }));
+            } else {
+                if (payload.item === 'oak_planks') {
+                    this.add('oak_log', -payload.applications);
+                    this.add('oak_planks', 4 * payload.applications);
+                } else if (payload.item === 'wooden_pickaxe') {
+                    this.add('oak_planks', -3 * payload.applications);
+                    this.add('stick', -2 * payload.applications);
+                    this.add('wooden_pickaxe', payload.applications);
+                }
+                queueMicrotask(() => this.emit('task.status', {
+                    task: 'craft_recipe', state: 'succeeded', reason: 'requested_recipe_applications_crafted',
+                    item: payload.item, crafted: payload.applications, requested: payload.applications,
+                }));
+            }
+        }
+        return { status: 'accepted' };
+    }
+}
+
 async function tempWorkspace(t) {
     const root = await mkdtemp(path.join(os.tmpdir(), 'native-chain-'));
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -406,6 +467,53 @@ test('lacking-material failure runs the matching acquisition chain and S-retries
     assert.match(concise, /^\[SIGNAL\] "craft stone shovel x1" → "obtain stick" ✘ reason="missing stick x2/m);
     assert.match(concise, /^\[SIGNAL\] "craft sticks x1" → "craft stone shovel x1" ✔$/m);
     assert.match(debug, /^\[FAILURE_EDGE\] repaired="stick" required=2 observed=4 retry="craft stone shovel x1"$/m);
+});
+
+test('lacking-material failure synthesizes a producer-backed repair when no named acquisition chain exists', async (t) => {
+    const root = await tempWorkspace(t);
+    const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
+    await writeFile(chainFile, JSON.stringify({ entries: [{
+        id: 'craft-runtime-pickaxe',
+        instruction: 'craft runtime pickaxe',
+        target_item: 'wooden_pickaxe',
+        preflight: { target: { key: 'wooden_pickaxe', count: 1, producer: 'craft_pickaxe' } },
+        instruction_chain_nodes: [
+            {
+                id: 'collect_logs', label: 'collect logs x{{count}}', command: '!collectBlocks("any_log", {{count}})',
+                output: { key: '#logs', per_execution: 1 },
+            },
+            {
+                id: 'craft_planks', label: 'craft planks x{{count}}', command: '!craftRecipe("{{selected_plank_type}}", {{count}})',
+                inputs: [{ key: '#logs', count: 1, producer: 'collect_logs' }],
+                output: { key: '#planks', per_execution: 4 },
+            },
+            {
+                id: 'craft_pickaxe', label: 'craft wooden pickaxe', command: '!craftRecipe("wooden_pickaxe", 1)',
+                inputs: [
+                    { key: 'crafting_table', count: 1, consume: false },
+                    { key: '#planks', count: 3, producer: 'craft_planks' },
+                    { key: 'stick', count: 2 },
+                ],
+                output: { key: 'wooden_pickaxe', per_execution: 1 },
+            },
+        ],
+    }] }), 'utf8');
+    const body = new RuntimePlankDeficitBody();
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("craft runtime pickaxe")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.equal(body.count('wooden_pickaxe'), 1);
+    assert.deepEqual(
+        body.requests.filter(({ type }) => type.startsWith('task.')).map(({ payload }) => payload.block || payload.item),
+        ['wooden_pickaxe', 'any_log', 'oak_planks', 'wooden_pickaxe'],
+    );
+    const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
+    assert.match(debug, /^\[FAILURE_EDGE\] repaired="#planks" required=3 observed=6 retry="craft wooden pickaxe"$/m);
 });
 
 test('native construct nether command completes at the two-item prerequisite boundary', async (t) => {
