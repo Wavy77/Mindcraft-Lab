@@ -13,6 +13,12 @@ import org.junit.jupiter.api.Test;
 
 final class NativeBlockCollectorTest {
     @Test
+    void exhaustsAnUnchangedLocalSearchAfterTwoCompletePasses() {
+        assertFalse(NativeBlockCollector.searchPassExhausted(1));
+        assertTrue(NativeBlockCollector.searchPassExhausted(2));
+    }
+
+    @Test
     void pickupEvidenceAcceptsInventoryRecoveryAfterScaffoldConsumption() {
         assertTrue(NativeBlockCollector.pickupInventoryEvidence(3, 2, 3, true));
         assertTrue(NativeBlockCollector.pickupInventoryEvidence(3, 3, 4, false));

@@ -271,7 +271,16 @@ public final class NativeMotorPlanner implements PlannerPort {
         MinecraftClient client,
         List<BlockPos> candidateGoals
     ) {
-        return findReachableGoal(client, candidateGoals, true);
+        return findReachableGoal(client, candidateGoals, true, Set.of());
+    }
+
+    @Override
+    public synchronized Optional<BlockPos> findReachableGoalPreserving(
+        MinecraftClient client,
+        List<BlockPos> candidateGoals,
+        Set<BlockPos> preservedBlocks
+    ) {
+        return findReachableGoal(client, candidateGoals, true, immutablePositions(preservedBlocks));
     }
 
     @Override
@@ -279,13 +288,14 @@ public final class NativeMotorPlanner implements PlannerPort {
         MinecraftClient client,
         List<BlockPos> candidateGoals
     ) {
-        return findReachableGoal(client, candidateGoals, false);
+        return findReachableGoal(client, candidateGoals, false, Set.of());
     }
 
     private Optional<BlockPos> findReachableGoal(
         MinecraftClient client,
         List<BlockPos> candidateGoals,
-        boolean allowDigging
+        boolean allowDigging,
+        Set<BlockPos> preservedBlocks
     ) {
         if (client.player == null || client.world == null || candidateGoals == null || candidateGoals.isEmpty()) {
             return Optional.empty();
@@ -297,7 +307,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             .toList();
         if (goals.isEmpty()) return Optional.empty();
 
-        MinecraftTerrain terrain = new MinecraftTerrain(client, allowDigging, true, true, Set.of());
+        MinecraftTerrain terrain = new MinecraftTerrain(client, allowDigging, true, true, preservedBlocks);
         BlockPos requestedStart = playerFeet(client);
         VoxelRoutePlanner.Result result = VoxelRoutePlanner.findRouteToAny(
             terrain,
@@ -313,7 +323,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             requestedStart,
             reportedGoal,
             allowDigging,
-            Set.of(),
+            preservedBlocks,
             terrain,
             result,
             false

@@ -50,6 +50,7 @@ public final class NativeBlockCollector {
     private static final int DROP_ENTITY_HORIZONTAL_RADIUS = 8;
     private static final int DROP_ENTITY_VERTICAL_RADIUS = 16;
     private static final int DROP_FALLBACK_DEPTH = 12;
+    private static final int MAX_SEARCH_PASSES_WITHOUT_COLLECTION = 2;
 
     private final RankingDecisionLogger rankingDecisions;
 
@@ -82,6 +83,7 @@ public final class NativeBlockCollector {
     private boolean searchRefreshAllowed;
     private final Map<BlockPos, String> candidateOutcomes = new LinkedHashMap<>();
     private int routeRejected;
+    private int searchPasses;
     private String lastRouteProbe = "";
     private Map<UUID, Integer> preBreakDropEntities = Map.of();
     private UUID trackedDropUuid;
@@ -150,6 +152,7 @@ public final class NativeBlockCollector {
         searchRefreshAllowed = false;
         candidateOutcomes.clear();
         routeRejected = 0;
+        searchPasses = 0;
         lastRouteProbe = "";
         resetPickupTracking();
         resetDiveState();
@@ -227,15 +230,24 @@ public final class NativeBlockCollector {
             }
             prepareCandidatePage(client);
             if ("not_found_local".equals(result.status())) {
+                if (searchPassExhausted(++searchPasses)) {
+                    fail(planner, replay, bus, "BLOCK_NOT_FOUND_LOCAL", nowNanos);
+                    return;
+                }
                 refreshSearchCandidates();
                 return;
             }
         }
         if (searchCandidateIndex >= searchCandidates.size()) {
-            // A known candidate is never terminally discarded merely because
-            // the current terrain snapshot or bounded A* could not reach it.
-            // Rescan server state and retry the best-ranked surviving target.
-            advanceCandidatePageOrRefresh(client);
+            // Give a changing terrain snapshot one bounded rescan, then report
+            // a terminal resource-search failure instead of spinning forever.
+            if (!advanceCandidatePageOrRefresh(client)) {
+                if (searchPassExhausted(++searchPasses)) {
+                    fail(planner, replay, bus, "NO_REACHABLE_BLOCK_CANDIDATE", nowNanos);
+                    return;
+                }
+                refreshSearchCandidates();
+            }
             return;
         }
         BlockSearch.Candidate candidate = searchCandidates.get(searchCandidateIndex++);
@@ -674,6 +686,7 @@ public final class NativeBlockCollector {
             }
         }
         searchRefreshAllowed = true;
+        searchPasses = 0;
         planner.cancel("collect_blocks_drop_confirmed");
         bus.release(MotorSource.AUTONOMOUS);
         if (collected >= requested) {
@@ -799,14 +812,18 @@ public final class NativeBlockCollector {
         statusChanged = true;
     }
 
-    private void advanceCandidatePageOrRefresh(MinecraftClient client) {
+    private boolean advanceCandidatePageOrRefresh(MinecraftClient client) {
         if (isGravelRequest()
             && GravelCollectionPolicy.hasNextPage(allSearchCandidates, gravelPatchPage)) {
             gravelPatchPage++;
             prepareCandidatePage(client);
-            return;
+            return true;
         }
-        refreshSearchCandidates();
+        return false;
+    }
+
+    static boolean searchPassExhausted(int completedPasses) {
+        return completedPasses >= MAX_SEARCH_PASSES_WITHOUT_COLLECTION;
     }
 
     private void prepareUnderwaterSession(MinecraftClient client) {
@@ -1106,6 +1123,7 @@ public final class NativeBlockCollector {
         result.addProperty("inventory_before", inventoryBefore);
         result.addProperty("inventory_observed", inventoryObserved);
         result.addProperty("route_rejected", routeRejected);
+        result.addProperty("search_passes", searchPasses);
         result.addProperty("candidate_index", searchCandidateIndex);
         result.addProperty("candidate_count", searchCandidates.size());
         if (isGravelRequest()) {

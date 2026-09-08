@@ -160,3 +160,26 @@ test('native planner failures preserve Fabric route diagnostics', async () => {
         /route_no_route:no route through loaded terrain/,
     );
 });
+
+test('native task timeout cancels the BODY task before returning failure', async () => {
+    const body = new EventEmitter();
+    const requests = [];
+    body.request = async (type, payload) => {
+        requests.push({ type, payload });
+        return { status: 'accepted' };
+    };
+    const router = new NativeCommandRouter(body);
+
+    await assert.rejects(
+        router.execute('!collectBlocks("iron_ore", 3)', {
+            waitForCompletion: true,
+            recordMotionTrajectory: false,
+            timeoutMs: 5,
+        }),
+        (error) => error.code === 'NATIVE_COMMAND_TIMEOUT',
+    );
+    assert.deepEqual(requests.map(({ type }) => type), [
+        'task.collect_blocks',
+        'task.cancel',
+    ]);
+});

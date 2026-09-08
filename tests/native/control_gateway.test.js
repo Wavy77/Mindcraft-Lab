@@ -56,7 +56,14 @@ async function fixture(options = {}) {
             return '[RUN_CHAIN] state=success\n[RUN_CHAIN] log=/tmp/run.txt\n[RUN_CHAIN] debug_log=/tmp/debug.txt';
         },
     };
-    const gateway = new NativeControlGateway({ instructions, router, body, socketPath, secretPath });
+    const gateway = new NativeControlGateway({
+        instructions,
+        router,
+        body,
+        socketPath,
+        secretPath,
+        ...(options.gatewayOptions ?? {}),
+    });
     await gateway.start();
     return { gateway, socketPath, router, body };
 }
@@ -133,6 +140,39 @@ test('records meaningful progress without using telemetry ticks as progress', as
     const status = await request(socketPath, 'test-secret', 'status', { run_id: 'run-progress' });
     assert.equal(status.result.latest_event.task, 'collect_blocks');
     assert.equal(status.result.latest_event.phase, 'searching');
+    release('[RUN_CHAIN] state=success');
+});
+
+test('alternating unchanged event channels do not refresh progress', async (t) => {
+    let now = Date.parse('2026-09-08T00:00:00.000Z');
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    const { gateway, socketPath, body } = await fixture({
+        instructions: { async execute() { return pending; } },
+        gatewayOptions: { now: () => now },
+    });
+    t.after(() => gateway.stop());
+    await request(socketPath, 'test-secret', 'submit', {
+        run_id: 'run-stale', idempotency_key: 'stale-request', instruction: 'construct nether',
+    });
+
+    now += 1000;
+    body.emit('task.status', {
+        task: 'collect_blocks', state: 'running', phase: 'searching', collected: 0,
+    });
+    now += 1000;
+    body.emit('state.telemetry', {
+        connected_to_world: true, x: 1, y: 64, z: 1, inventory_counts: {},
+    });
+    const afterDistinctEvents = await request(socketPath, 'test-secret', 'status', { run_id: 'run-stale' });
+
+    now += 30_000;
+    body.emit('task.status', {
+        task: 'collect_blocks', state: 'running', phase: 'searching', collected: 0,
+    });
+    const afterRepeatedTask = await request(socketPath, 'test-secret', 'status', { run_id: 'run-stale' });
+    assert.equal(afterRepeatedTask.result.last_progress_at, afterDistinctEvents.result.last_progress_at);
+    assert.equal(afterRepeatedTask.result.latest_event.event, 'task.status');
     release('[RUN_CHAIN] state=success');
 });
 

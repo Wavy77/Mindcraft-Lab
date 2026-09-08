@@ -205,8 +205,8 @@ export class NativeControlGateway {
         if (!run || run.state !== 'running') return;
         const latest = compactEvent(event, payload);
         const signature = JSON.stringify(latest);
-        if (signature !== run.progress_signature) {
-            run.progress_signature = signature;
+        if (signature !== run.progress_signatures[event]) {
+            run.progress_signatures[event] = signature;
             run.last_progress_at = iso(this.now);
         }
         run.latest_event = latest;
@@ -316,7 +316,7 @@ export class NativeControlGateway {
             error: null,
             evidence: { log: null, debug_log: null },
             latest_event: null,
-            progress_signature: null,
+            progress_signatures: {},
             done: null,
         };
         run.done = new Promise((resolve) => { run.resolveDone = resolve; });

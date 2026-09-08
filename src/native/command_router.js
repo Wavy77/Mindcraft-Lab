@@ -265,6 +265,9 @@ export class NativeCommandRouter {
             return await waiter.promise;
         } catch (error) {
             waiter.cancel();
+            if (error?.code === 'NATIVE_COMMAND_TIMEOUT') {
+                await this.body.request('task.cancel', {}).catch(() => {});
+            }
             throw error;
         }
     }

@@ -294,28 +294,30 @@ public final class NativeTargeting {
         }
         Set<BlockPos> preserved = new HashSet<>(preservedTargets);
         preserved.add(target.toImmutable());
-        return candidates.stream()
+        List<BlockPos> viableFeet = candidates.stream()
             .filter(feet -> !preserved.contains(feet) && !preserved.contains(feet.up()))
-            .map(feet -> {
-                PlannerPort.RouteProbe probe = planner.probePreserving(
-                    client,
-                    Vec3d.ofBottomCenter(feet),
-                    preserved
-                );
-                InteractionStance stance = new InteractionStance(
-                    feet.toImmutable(),
-                    target.toImmutable(),
-                    Vec3d.ofCenter(target)
-                );
-                return new ExcavationApproach(stance, probe, preserved);
-            })
-            .filter(value -> value.probe().reachable())
-            .min(Comparator
-                .comparingDouble((ExcavationApproach value) -> value.probe().cost())
-                .thenComparingInt(value -> value.probe().expanded())
-                .thenComparingDouble(value -> client.player.squaredDistanceTo(
-                    Vec3d.ofBottomCenter(value.stance().feet())
-                )));
+            .map(BlockPos::toImmutable)
+            .distinct()
+            .toList();
+        Optional<BlockPos> selected = planner.findReachableGoalPreserving(
+            client,
+            viableFeet,
+            preserved
+        );
+        if (selected.isEmpty()) return Optional.empty();
+        BlockPos feet = selected.get();
+        PlannerPort.RouteProbe probe = planner.probePreserving(
+            client,
+            Vec3d.ofBottomCenter(feet),
+            preserved
+        );
+        if (!probe.reachable()) return Optional.empty();
+        InteractionStance stance = new InteractionStance(
+            feet,
+            target.toImmutable(),
+            Vec3d.ofCenter(target)
+        );
+        return Optional.of(new ExcavationApproach(stance, probe, Set.copyOf(preserved)));
     }
 
     public static Optional<InteractionStance> findInteractionStance(

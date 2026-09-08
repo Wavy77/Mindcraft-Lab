@@ -105,6 +105,22 @@ public interface PlannerPort {
         return Optional.empty();
     }
 
+    /** Select one reachable dig-capable goal while preserving valuable blocks.
+     * Native planners can evaluate the interchangeable goals in one A* search;
+     * the default keeps alternate/test planners compatible. */
+    default Optional<BlockPos> findReachableGoalPreserving(
+        MinecraftClient client,
+        List<BlockPos> candidateGoals,
+        Set<BlockPos> preservedBlocks
+    ) {
+        for (BlockPos goal : candidateGoals) {
+            if (probePreserving(client, Vec3d.ofBottomCenter(goal), preservedBlocks).reachable()) {
+                return Optional.of(goal.toImmutable());
+            }
+        }
+        return Optional.empty();
+    }
+
     /** Select a reachable candidate without allowing the route probe to mine
      * terrain. Interaction targets such as fluid sources use this so target
      * selection cannot silently alter the work site. */
