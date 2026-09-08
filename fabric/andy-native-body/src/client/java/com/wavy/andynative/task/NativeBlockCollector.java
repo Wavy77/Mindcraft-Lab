@@ -64,6 +64,7 @@ public final class NativeBlockCollector {
     private int requested;
     private int collected;
     private int inventoryBefore;
+    private int inventoryFloor;
     private int inventoryObserved;
     private BlockPos target;
     private Block originalBlock;
@@ -132,6 +133,7 @@ public final class NativeBlockCollector {
         requested = count;
         collected = 0;
         inventoryBefore = 0;
+        inventoryFloor = 0;
         inventoryObserved = 0;
         target = null;
         originalBlock = null;
@@ -390,6 +392,7 @@ public final class NativeBlockCollector {
         long nowNanos
     ) {
         inventoryBefore = countAcceptedDrops(client);
+        inventoryFloor = inventoryBefore;
         inventoryObserved = inventoryBefore;
         preBreakDropEntities = snapshotMatchingDropEntities(client);
         trackedDropUuid = null;
@@ -439,7 +442,8 @@ public final class NativeBlockCollector {
         }
         if (!"succeeded".equals(replayState)) return;
         inventoryObserved = countAcceptedDrops(client);
-        if (inventoryObserved > inventoryBefore) {
+        inventoryFloor = Math.min(inventoryFloor, inventoryObserved);
+        if (pickupInventoryEvidence(inventoryBefore, inventoryFloor, inventoryObserved, trackedDropUuid != null)) {
             confirmCollected(planner, bus, nowNanos);
             return;
         }
@@ -457,7 +461,8 @@ public final class NativeBlockCollector {
         long nowNanos
     ) {
         inventoryObserved = countAcceptedDrops(client);
-        if (inventoryObserved > inventoryBefore) {
+        inventoryFloor = Math.min(inventoryFloor, inventoryObserved);
+        if (pickupInventoryEvidence(inventoryBefore, inventoryFloor, inventoryObserved, trackedDropUuid != null)) {
             confirmCollected(planner, bus, nowNanos);
             return;
         }
@@ -535,7 +540,8 @@ public final class NativeBlockCollector {
         long nowNanos
     ) {
         inventoryObserved = countAcceptedDrops(client);
-        if (inventoryObserved > inventoryBefore) {
+        inventoryFloor = Math.min(inventoryFloor, inventoryObserved);
+        if (pickupInventoryEvidence(inventoryBefore, inventoryFloor, inventoryObserved, trackedDropUuid != null)) {
             confirmCollected(planner, bus, nowNanos);
             return;
         }
@@ -1012,6 +1018,16 @@ public final class NativeBlockCollector {
 
     private boolean pickupTimedOut(long nowNanos) {
         return pickupStartedNanos > 0L && nowNanos - pickupStartedNanos > PICKUP_TIMEOUT;
+    }
+
+    static boolean pickupInventoryEvidence(
+        int inventoryBefore,
+        int inventoryFloor,
+        int inventoryObserved,
+        boolean producedDropTracked
+    ) {
+        return inventoryObserved > inventoryBefore
+            || (producedDropTracked && inventoryObserved > inventoryFloor);
     }
 
     private void resetPickupTracking() {

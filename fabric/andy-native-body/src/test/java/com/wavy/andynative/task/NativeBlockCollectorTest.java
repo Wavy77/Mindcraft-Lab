@@ -2,6 +2,7 @@ package com.wavy.andynative.task;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,14 @@ import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 final class NativeBlockCollectorTest {
+    @Test
+    void pickupEvidenceAcceptsInventoryRecoveryAfterScaffoldConsumption() {
+        assertTrue(NativeBlockCollector.pickupInventoryEvidence(3, 2, 3, true));
+        assertTrue(NativeBlockCollector.pickupInventoryEvidence(3, 3, 4, false));
+        assertFalse(NativeBlockCollector.pickupInventoryEvidence(3, 2, 2, true));
+        assertFalse(NativeBlockCollector.pickupInventoryEvidence(3, 2, 3, false));
+    }
+
     @Test
     void validatesBoundedCollectionCounts() {
         assertDoesNotThrow(() -> NativeBlockCollector.validateRequestedCount(1));
