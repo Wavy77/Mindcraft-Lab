@@ -80,3 +80,7 @@ fabric/andy-native-body/build/
 fabric/andy-native-body/run/
 fabric/andy-native-body/logs/
 .native-deps/
+vision-pack/__pycache__/
+vision-pack/generated/
+vision-pack/site/.nd-vision-generated
+vision-pack/site/palette-contact-sheet.png

@@ -5,6 +5,7 @@ import { NativeInstructionRuntime } from './src/native/instruction_runtime.js';
 import { importEpisode } from './src/native/episode_importer.js';
 import path from 'node:path';
 import { cleanupGeneratedLogs, formatLogCleanupSummary } from './src/utils/log_cleanup.js';
+import { NativeControlGateway } from './src/native/control_gateway.js';
 
 const cleanupReport = cleanupGeneratedLogs(path.resolve('bots', 'andy'));
 console.log(formatLogCleanupSummary(cleanupReport));
@@ -20,6 +21,7 @@ const instructions = new NativeInstructionRuntime(router, {
         body.notify('local.trace', { line });
     },
 });
+const controlGateway = new NativeControlGateway({ instructions, router, body });
 let reconnectTimer = null;
 let lastTelemetryLogMs = 0;
 
@@ -114,12 +116,17 @@ input.on('line', async (line) => {
     }
 });
 
-function shutdown() {
+async function shutdown() {
     clearTimeout(reconnectTimer);
     input.close();
+    await controlGateway.stop().catch((error) => {
+        console.error(`[native-control] shutdown failed: ${error.message}`);
+    });
     body.close();
 }
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
+process.once('SIGINT', () => { void shutdown(); });
+process.once('SIGTERM', () => { void shutdown(); });
 
+await controlGateway.start();
+console.log(`[native-control] cognition control listening at ${controlGateway.socketPath}`);
 await connect();

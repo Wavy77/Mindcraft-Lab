@@ -15,6 +15,16 @@ The BODY client owns Andy's Minecraft connection, tick loop, inventory, health, 
 
 All BODY input sources resolve through `MotorIntentBus` in priority order `TELEOP > REPLAY > AUTONOMOUS > NEUTRAL`. The executor presses vanilla keybindings, scales raw mouse counts through Minecraft's configured sensitivity curve, turns through the player look method, and invokes vanilla attack/use/block-breaking paths. It never writes position, velocity, inventory contents, block state, or interaction packets directly.
 
+### External control boundary
+
+Native cognition exposes an authenticated, owner-only Unix socket at
+`~/Library/Application Support/AndyNative/andy-cognition.sock`. The socket is a
+thin operator boundary for health, state, submit, wait, status, cancel, and
+latest-evidence requests. It reuses the BODY IPC secret, enforces one active run,
+and requires an idempotency key for submission. It does not add fixture,
+lifecycle, evaluation, or retry policy to Andy; those responsibilities remain in
+the separate sibling `mindcraft-goal-harness` project.
+
 ## Build and isolated launch
 
 Build and verify:
