@@ -70,6 +70,111 @@ test('native command router maps collect wood to the native body task', async ()
     ]);
 });
 
+test('native command router exposes raw digdown through chat command syntax', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        request: async (type, payload) => {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await router.execute('!digdown(64, -12)');
+
+    assert.deepEqual(requests, [{
+        type: 'task.digdown',
+        payload: { start: 64, end: -12, source: 'AUTONOMOUS' },
+    }]);
+    await assert.rejects(router.execute('!digdown(10, 11)'), /requires start >= end/);
+    await assert.rejects(router.execute('!digdown(64)'), /usage/);
+});
+
+test('native command router exposes bounded digup and towerup primitives', async () => {
+    const calls = [];
+    const router = new NativeCommandRouter({
+        request: async (type, payload) => {
+            calls.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await router.execute('!digup(64, 70)');
+    await router.execute('!towerup(70, 74)');
+
+    assert.equal(calls[0].type, 'task.digup');
+    assert.deepEqual(calls[0].payload, { start: 64, end: 70, source: 'AUTONOMOUS' });
+    assert.equal(calls[1].type, 'task.towerup');
+    assert.deepEqual(calls[1].payload, { start: 70, end: 74, source: 'AUTONOMOUS' });
+    await assert.rejects(router.execute('!digup(70, 64)'), /requires start <= end/);
+    await assert.rejects(router.execute('!towerup(70)'), /usage/);
+});
+
+test('mineup routes both spellings and validates ascending integer bounds', async () => {
+    const calls = [];
+    const router = new NativeCommandRouter({ request: async (type, payload) => {
+        calls.push({ type, payload }); return { status: 'accepted' };
+    } });
+    await router.execute('!mineup(64, 80)');
+    await router.execute('!mineUp(-10, -10)');
+    assert.deepEqual(calls, [
+        { type: 'task.mineup', payload: { start: 64, end: 80, source: 'AUTONOMOUS' } },
+        { type: 'task.mineup', payload: { start: -10, end: -10, source: 'AUTONOMOUS' } },
+    ]);
+    await assert.rejects(router.execute('!mineup(80, 64)'), /requires start <= end/);
+    await assert.rejects(router.execute('!mineup(1.5, 2)'), /usage/);
+    await assert.rejects(router.execute('!mineup(2147483648, 2147483648)'), /32-bit integers/);
+    await assert.rejects(router.execute('!mineup(-2147483648, 2147483647)'), /vertical distance/);
+});
+
+test('adaptive tower routes a separate task with integer/same-height bound validation', async () => {
+    const calls = [];
+    const router = new NativeCommandRouter({ request: async (type, payload) => {
+        calls.push({ type, payload }); return { status: 'accepted' };
+    } });
+    await router.execute('!adaptivetowerup(64, 70)');
+    await router.execute('!adaptiveTowerUp(-10, -10)');
+    assert.deepEqual(calls, [
+        { type: 'task.adaptive_towerup', payload: { start: 64, end: 70, source: 'AUTONOMOUS' } },
+        { type: 'task.adaptive_towerup', payload: { start: -10, end: -10, source: 'AUTONOMOUS' } },
+    ]);
+    await assert.rejects(router.execute('!adaptivetowerup(70, 64)'), /requires start <= end/);
+    await assert.rejects(router.execute('!adaptivetowerup(1.5, 2)'), /usage/);
+    await assert.rejects(router.execute('!adaptivetowerup(2147483648, 2147483648)'), /32-bit integers/);
+    await assert.rejects(router.execute('!adaptivetowerup(-2147483648, 2147483647)'), /vertical distance/);
+});
+
+test('adaptive tower completion matches its own task status, not original towerup', async () => {
+    const body = new EventEmitter();
+    body.request = async (type) => {
+        if (type === 'task.adaptive_towerup') queueMicrotask(() => {
+            body.emit('task.status', { task: 'towerup', state: 'succeeded', cost: 99 });
+            body.emit('task.status', { task: 'adaptive_towerup', state: 'succeeded', cost: 6 });
+        });
+        return { status: 'accepted' };
+    };
+    const router = new NativeCommandRouter(body);
+    const result = await router.execute('!adaptivetowerup(64, 70)', {
+        waitForCompletion: true, recordMotionTrajectory: false,
+    });
+    assert.equal(result.task, 'adaptive_towerup'); assert.equal(result.cost, 6);
+});
+
+test('digside routes distance and accepts zero without accepting malformed bounds', async () => {
+    const calls = [];
+    const router = new NativeCommandRouter({ request: async (type, payload) => {
+        calls.push({ type, payload }); return { status: 'accepted' };
+    } });
+    await router.execute('!digside(5)');
+    await router.execute('!digSide(0)');
+    assert.deepEqual(calls, [
+        { type: 'task.digside', payload: { distance: 5, source: 'AUTONOMOUS' } },
+        { type: 'task.digside', payload: { distance: 0, source: 'AUTONOMOUS' } },
+    ]);
+    await assert.rejects(router.execute('!digside(-1)'), /usage/);
+    await assert.rejects(router.execute('!digside(2.5)'), /usage/);
+    await assert.rejects(router.execute('!digside(1073741824)'), /nonnegative integer/);
+});
+
 test('native command router maps legacy collect, craft, smelt, use-on, and place signatures without Mineflayer', async () => {
     const requests = [];
     const router = new NativeCommandRouter({
@@ -100,13 +205,64 @@ test('native command router maps legacy collect, craft, smelt, use-on, and place
         },
         {
             type: 'task.use_on',
-            payload: { tool: 'bucket', target: 'water', source: 'AUTONOMOUS' },
+            payload: { tool: 'bucket', target: 'water', source: 'AUTONOMOUS', approach_trial: 'construct-nether-concept-v1' },
         },
         {
             type: 'task.place_here',
             payload: { item: 'crafting_table', source: 'AUTONOMOUS' },
         },
     ]);
+});
+
+test('native command router attaches repeat-until to one persistent collection task', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        request: async (type, payload) => {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await router.execute('!collectBlocks("gravel", 1)', {
+        repeatUntil: { key: 'flint', count: 1, maxAttempts: 40 },
+    });
+
+    assert.deepEqual(requests, [{
+        type: 'task.collect_blocks',
+        payload: {
+            block: 'gravel',
+            approach_trial: 'construct-nether-concept-v1',
+            count: 1,
+            until_item: 'flint',
+            until_count: 1,
+            max_attempts: 40,
+            source: 'AUTONOMOUS',
+        },
+    }]);
+});
+
+test('native command router passes support and clearance requirements to stance preparation', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({
+        request: async (type, payload) => {
+            requests.push({ type, payload });
+            return { status: 'accepted' };
+        },
+    });
+
+    await router.execute('!preparePortalAnchorSupport(12, 63, 19, true, false)');
+
+    assert.deepEqual(requests, [{
+        type: 'task.prepare_portal_support',
+        payload: {
+            support_x: 12,
+            support_y: 63,
+            support_z: 19,
+            required: true,
+            clearance_required: false,
+            source: 'AUTONOMOUS',
+        },
+    }]);
 });
 
 test('native compatibility commands reject malformed or unsafe counts before IPC', async () => {
@@ -161,7 +317,10 @@ test('native planner failures preserve Fabric route diagnostics', async () => {
     );
 });
 
-test('native task timeout cancels the BODY task before returning failure', async () => {
+test('native task timeout cancels the BODY task before returning failure', async (t) => {
+    // The real IPC socket keeps Node alive; this socket-free fake needs a handle.
+    const keepAlive = setInterval(() => {}, 1000);
+    t.after(() => clearInterval(keepAlive));
     const body = new EventEmitter();
     const requests = [];
     body.request = async (type, payload) => {

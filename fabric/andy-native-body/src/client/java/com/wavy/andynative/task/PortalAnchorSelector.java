@@ -1,6 +1,5 @@
 package com.wavy.andynative.task;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -8,7 +7,11 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.util.math.BlockPos;
 
-/** Pure, deterministic port of the legacy four-source-lava portal pin selection. */
+/**
+ * Pure four-source-lava geometry scan. Candidate generation deliberately does
+ * not require the final standing column to exist: native A* decides whether it
+ * can excavate and/or place that stance.
+ */
 public final class PortalAnchorSelector {
     private static final List<Direction2> HORIZONTAL = List.of(
         new Direction2("-X", -1, 0),
@@ -21,52 +24,86 @@ public final class PortalAnchorSelector {
     }
 
     public static Selection select(WorldView world, List<BlockPos> seeds, int maxPoolBlocks) {
+        Scan scan = scan(world, seeds, maxPoolBlocks);
+        Candidate chosen = scan.selectionCandidates().isEmpty()
+            ? null : scan.selectionCandidates().getFirst();
+        if (chosen == null) {
+            return new Selection(false, null, null, 0,
+                "NO_FOUR_SOURCE_LAVA_LINE", scan.poolSize(), false, false, -1,
+                scan.geometricWindows());
+        }
+        return selection(chosen, scan.poolSize(), scan.geometricWindows());
+    }
+
+    public static Scan scan(WorldView world, List<BlockPos> seeds, int maxPoolBlocks) {
         Set<BlockPos> inspected = new HashSet<>();
-        List<Candidate> edge = new ArrayList<>();
-        List<Candidate> fallback = new ArrayList<>();
+        List<Candidate> candidates = new ArrayList<>();
         int poolSize = 0;
+        int geometricWindows = 0;
         for (BlockPos rawSeed : seeds) {
             BlockPos seed = rawSeed.toImmutable();
-            if (inspected.contains(seed) || !world.sourceLava(seed) || !world.airLike(seed.up())) continue;
+            if (inspected.contains(seed) || !world.sourceLava(seed)) continue;
             List<BlockPos> pool = floodFill(world, seed, maxPoolBlocks);
             inspected.addAll(pool);
             poolSize = Math.max(poolSize, pool.size());
-            collectCandidates(world, pool, edge, fallback);
+            geometricWindows += collectCandidates(world, pool, candidates);
         }
-        Comparator<Candidate> order = Comparator
-            .comparingInt(Candidate::score).reversed()
-            .thenComparing(candidate -> candidate.pin().getY())
+        candidates.sort(Comparator
+            // Surface strips are a distinct first pass. A lower source layer
+            // under another lava layer must never win merely because it has a
+            // solid block beside it.
+            .comparing(Candidate::surface).reversed()
+            .thenComparingInt(Candidate::edgeDepth)
+            .thenComparing(Comparator.comparingInt(
+                (Candidate candidate) -> candidate.pin().getY()).reversed())
+            // Once layer and edge depth are equal, prefer a stance that needs
+            // less construction. This cannot pull a buried strip ahead of a
+            // surface strip.
+            .thenComparing(Candidate::supportRequired)
+            .thenComparing(Candidate::clearanceRequired)
             .thenComparing(candidate -> candidate.pin().getZ())
             .thenComparing(candidate -> candidate.pin().getX())
-            .thenComparingInt(Candidate::rotation);
-        edge.sort(order);
-        fallback.sort(order);
-        Candidate chosen = !edge.isEmpty() ? edge.get(0) : fallback.isEmpty() ? null : fallback.get(0);
-        if (chosen == null) return new Selection(false, null, 0, "NO_FOUR_SOURCE_LAVA_LINE", poolSize, false);
-        return new Selection(true, chosen.pin(), chosen.rotation(), chosen.reason(), poolSize, chosen.fallback());
+            .thenComparingInt(Candidate::rotation));
+        return new Scan(candidates, poolSize, geometricWindows);
+    }
+
+    public static Selection selection(Candidate chosen, int poolSize, int geometricWindows) {
+        String reason = chosen.edgeDepth() == 0
+            ? chosen.supportRequired() || chosen.clearanceRequired()
+                ? "complete-edge-source-line-needs-local-staging"
+                : "complete-edge-source-line"
+            : "four-source-line-inside-pool-needs-local-staging";
+        return new Selection(
+            true,
+            chosen.pin(),
+            chosen.support(),
+            chosen.rotation(),
+            reason,
+            poolSize,
+            chosen.supportRequired(),
+            chosen.clearanceRequired(),
+            chosen.edgeDepth(),
+            geometricWindows
+        );
     }
 
     private static List<BlockPos> floodFill(WorldView world, BlockPos start, int maxBlocks) {
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        Set<BlockPos> seen = new HashSet<>();
-        List<BlockPos> result = new ArrayList<>();
-        queue.add(start);
-        while (!queue.isEmpty() && result.size() < maxBlocks) {
-            BlockPos position = queue.removeFirst().toImmutable();
-            if (!seen.add(position) || position.getY() != start.getY() || !world.sourceLava(position)) continue;
-            result.add(position);
-            for (Direction2 direction : HORIZONTAL) queue.add(position.add(direction.dx(), 0, direction.dz()));
-        }
-        return result;
+        // Reuse the exact same measurement primitive as the observational stream.
+        return com.wavy.andynative.perception.LavaPatchMeasurement.measure(
+            new com.wavy.andynative.perception.LavaPatchMeasurement.Field() {
+                public boolean known(BlockPos p) { return true; }
+                public boolean sourceLava(BlockPos p) { return world.sourceLava(p); }
+            }, start, maxBlocks).blocks();
     }
 
-    private static void collectCandidates(
+    private static int collectCandidates(
         WorldView world,
         List<BlockPos> pool,
-        List<Candidate> edge,
-        List<Candidate> fallback
+        List<Candidate> candidates
     ) {
         Set<BlockPos> lava = new HashSet<>(pool);
+        Set<String> emitted = new HashSet<>();
+        int geometricWindows = 0;
         List<BlockPos> sorted = pool.stream()
             .sorted(Comparator.comparingInt(BlockPos::getY).thenComparingInt(BlockPos::getZ).thenComparingInt(BlockPos::getX))
             .toList();
@@ -74,7 +111,6 @@ public final class PortalAnchorSelector {
             for (boolean xAxis : List.of(true, false)) {
                 int stepX = xAxis ? 1 : 0;
                 int stepZ = xAxis ? 0 : 1;
-                if (lava.contains(start.add(-stepX, 0, -stepZ))) continue;
                 List<BlockPos> line = new ArrayList<>();
                 for (int offset = 0; offset < 4; offset++) {
                     BlockPos position = start.add(stepX * offset, 0, stepZ * offset);
@@ -82,56 +118,35 @@ public final class PortalAnchorSelector {
                     line.add(position.toImmutable());
                 }
                 if (line.size() != 4) continue;
+                geometricWindows++;
+                boolean surface = line.stream().noneMatch(position -> world.lava(position.up()));
                 List<Direction2> sides = xAxis
                     ? List.of(direction("-Z"), direction("+Z"))
                     : List.of(direction("-X"), direction("+X"));
                 for (Direction2 side : sides) {
-                    SideScore score = scoreSide(world, line, side);
                     BlockPos pin = pin(line, rotate90(side));
+                    BlockPos support = pin.add(side.dx(), 0, side.dz()).toImmutable();
+                    int edgeDepth = (int) line.stream()
+                        .map(position -> position.add(side.dx(), 0, side.dz()))
+                        .filter(lava::contains)
+                        .count();
                     int rotation = rotation(side.name());
                     Candidate candidate = new Candidate(
                         pin,
+                        support,
                         rotation,
-                        score.edgeValid() ? score.score() : score.supportScore(),
-                        score.edgeValid() ? "edge-source-line" : "source-strip-support-side",
-                        !score.edgeValid()
+                        edgeDepth,
+                        surface,
+                        !world.solidSupport(support),
+                        !world.airLike(support.up()) || !world.airLike(support.up(2)),
+                        line
                     );
-                    if (score.edgeValid()) edge.add(candidate);
-                    else fallback.add(candidate);
+                    String key = support.asLong() + ":" + rotation;
+                    if (emitted.add(key)) candidates.add(candidate);
                 }
             }
         }
-    }
-
-    private static SideScore scoreSide(WorldView world, List<BlockPos> line, Direction2 side) {
-        int score = 0;
-        int supportScore = 0;
-        boolean adjacentLava = false;
-        int standable = 0;
-        for (BlockPos lava : line) {
-            BlockPos outside = lava.add(side.dx(), 0, side.dz());
-            if (world.sourceLava(outside)) {
-                adjacentLava = true;
-                score -= 8;
-                supportScore -= 4;
-            } else if (world.hazard(outside)) {
-                score -= 4;
-            } else {
-                score += 2;
-                if (world.solidSupport(outside)) supportScore += 10;
-                else supportScore += 2;
-            }
-            for (int depth = 1; depth <= 3; depth++) {
-                BlockPos feet = lava.add(side.dx() * depth, 1, side.dz() * depth);
-                if (world.airLike(feet) && world.airLike(feet.up()) && world.solidSupport(feet.down())) {
-                    standable++;
-                    score += depth == 1 ? 5 : 3;
-                    break;
-                }
-            }
-        }
-        if (standable == 0) score -= 12;
-        return new SideScore(score, supportScore + score, standable > 0 && !adjacentLava);
+        return geometricWindows;
     }
 
     private static BlockPos pin(List<BlockPos> line, Direction2 helper) {
@@ -169,6 +184,12 @@ public final class PortalAnchorSelector {
     public interface WorldView {
         boolean sourceLava(BlockPos position);
 
+        /** Any lava, including flowing lava, used only to determine whether a
+         * source strip is covered by another lava layer. */
+        default boolean lava(BlockPos position) {
+            return sourceLava(position);
+        }
+
         boolean airLike(BlockPos position);
 
         boolean solidSupport(BlockPos position);
@@ -179,19 +200,55 @@ public final class PortalAnchorSelector {
     public record Selection(
         boolean found,
         BlockPos pin,
+        BlockPos support,
         int rotation,
         String reason,
         int poolSize,
-        boolean fallback
+        boolean supportRequired,
+        boolean clearanceRequired,
+        int edgeDepth,
+        int geometricWindows
     ) {
+    }
+
+    public record Scan(List<Candidate> candidates, int poolSize, int geometricWindows) {
+        public Scan {
+            candidates = List.copyOf(candidates);
+        }
+
+        /** Surface is pass one. Buried strips are exposed only when pass one
+         * found no four-source strip at all. */
+        public List<Candidate> selectionCandidates() {
+            List<Candidate> surface = candidates.stream().filter(Candidate::surface).toList();
+            return surface.isEmpty() ? candidates : surface;
+        }
+
+        public int surfaceCandidateSides() {
+            return (int) candidates.stream().filter(Candidate::surface).count();
+        }
     }
 
     private record Direction2(String name, int dx, int dz) {
     }
 
-    private record Candidate(BlockPos pin, int rotation, int score, String reason, boolean fallback) {
-    }
+    public record Candidate(
+        BlockPos pin,
+        BlockPos support,
+        int rotation,
+        int edgeDepth,
+        boolean surface,
+        boolean supportRequired,
+        boolean clearanceRequired,
+        List<BlockPos> lavaStrip
+    ) {
+        public Candidate {
+            pin = pin.toImmutable();
+            support = support.toImmutable();
+            lavaStrip = lavaStrip.stream().map(BlockPos::toImmutable).toList();
+        }
 
-    private record SideScore(int score, int supportScore, boolean edgeValid) {
+        public BlockPos feet() {
+            return support.up();
+        }
     }
 }

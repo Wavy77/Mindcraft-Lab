@@ -38,6 +38,9 @@ export const GENERATED_LOG_PATTERNS = Object.freeze({
     pathPlan: Object.freeze([
         new RegExp(`^path_plans_${FRACTIONAL_TIMESTAMP}\\.txt$`),
     ]),
+    routeFunction: Object.freeze([
+        new RegExp(`^${FRACTIONAL_TIMESTAMP}_${SAFE_PART}\\.txt$`),
+    ]),
 });
 
 function isValidCalendarDay(day) {

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.UUID;
+import com.wavy.andynative.control.HeldMotorAction;
 import net.fabricmc.loader.api.FabricLoader;
 
 public record AndyConfig(
@@ -21,7 +22,8 @@ public record AndyConfig(
     Path rankingLogDirectory,
     Path pathPlanLogDirectory,
     Path motorSkillMemoryPath,
-    boolean showMotorHud
+    boolean showMotorHud,
+    HeldMotorAction heldMotorAction
 ) {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String ROLE_PROPERTY = "andy.native.role";
@@ -51,11 +53,18 @@ public record AndyConfig(
         Path pathPlanLogDirectory = resolvePathPlanLogDirectory();
         Path motorSkillMemoryPath = resolveMotorSkillMemoryPath();
         boolean showMotorHud = stored.show_motor_hud == null || stored.show_motor_hud;
+        HeldMotorAction heldMotorAction;
+        try {
+            heldMotorAction = HeldMotorAction.parse(stored.held_motor_action);
+        } catch (IllegalArgumentException ignored) {
+            heldMotorAction = HeldMotorAction.DIG_DOWN;
+        }
 
         StoredConfig normalized = new StoredConfig();
         normalized.role = role.name();
         normalized.socket_path = socket.toString();
         normalized.show_motor_hud = showMotorHud;
+        normalized.held_motor_action = heldMotorAction.id();
         writeStored(configPath, normalized);
         return new AndyConfig(
             role,
@@ -67,15 +76,26 @@ public record AndyConfig(
             rankingLogDirectory,
             pathPlanLogDirectory,
             motorSkillMemoryPath,
-            showMotorHud
+            showMotorHud,
+            heldMotorAction
         );
     }
 
     public synchronized void saveShowMotorHud(boolean visible) {
-        StoredConfig stored = new StoredConfig();
+        StoredConfig stored = readStored(configPath);
         stored.role = role.name();
         stored.socket_path = socketPath.toString();
         stored.show_motor_hud = visible;
+        if (stored.held_motor_action == null) stored.held_motor_action = heldMotorAction.id();
+        writeStored(configPath, stored);
+    }
+
+    public synchronized void saveHeldMotorAction(HeldMotorAction action) {
+        StoredConfig stored = readStored(configPath);
+        stored.role = role.name();
+        stored.socket_path = socketPath.toString();
+        stored.show_motor_hud = stored.show_motor_hud == null ? showMotorHud : stored.show_motor_hud;
+        stored.held_motor_action = action.id();
         writeStored(configPath, stored);
     }
 
@@ -183,6 +203,13 @@ public record AndyConfig(
         return FabricLoader.getInstance().getConfigDir().resolve("andy-native-motor-skills.json");
     }
 
+    public Path functionLogDirectory() {
+        String override = System.getProperty("andy.native.functionLogDir");
+        return override != null && !override.isBlank()
+            ? Path.of(override).toAbsolutePath().normalize()
+            : pathPlanLogDirectory.resolveSibling("function log");
+    }
+
     private static StoredConfig readStored(Path path) {
         try {
             if (Files.exists(path)) {
@@ -208,5 +235,6 @@ public record AndyConfig(
         String role = ClientRole.DISABLED.name();
         String socket_path;
         Boolean show_motor_hud;
+        String held_motor_action = HeldMotorAction.DIG_DOWN.id();
     }
 }

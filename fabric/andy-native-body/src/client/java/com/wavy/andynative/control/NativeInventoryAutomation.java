@@ -85,6 +85,10 @@ public final class NativeInventoryAutomation {
         if (ownedByAnotherAutomation()) return Outcome.WAITING;
 
         int existing = findHotbar(client, activeItem);
+        if ("ready".equals(phase) && existing < 0) {
+            // Another owner may have replaced our cached hotbar slot.
+            begin(activeItem);
+        }
         if (canReturnReadyFromHotbar(existing, openedInventory, client.currentScreen != null)) {
             readyHotbarSlot = existing;
             setPhase("ready");

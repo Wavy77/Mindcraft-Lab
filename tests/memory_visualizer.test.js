@@ -59,6 +59,39 @@ test('buildStaticMemoryGraph renders native chain overlays as executable command
     }
 });
 
+test('startup-pack concepts and strict action failure edges appear in the visualizer', (t) => {
+    const botsDir = makeTempDir(t);
+    const agentDir = path.join(botsDir, 'andy');
+    mkdirSync(agentDir, { recursive: true });
+    const nativeChains = JSON.parse(readFileSync(
+        path.resolve('bots/andy/native_chains.json'),
+        'utf8',
+    ));
+    writeBotFiles(agentDir, { nativeChains });
+
+    const graph = buildStaticMemoryGraph({ botsDir });
+    const agent = graph.agents[0];
+    const chain = agent.chains.find(({ id }) => id === 'native-startup-pack-v1');
+    assert.ok(chain);
+    assert.equal(chain.stepCount, 19);
+
+    const concept = agent.nodes.find(({ id }) => id
+        === 'agent:andy:chain-node:native-startup-pack-v1:dig_down_until_stoneish');
+    const place = agent.nodes.find(({ id }) => id
+        === 'agent:andy:chain-node:native-startup-pack-v1:place_crafting_table');
+    const failureId = 'agent:andy:chain-node:native-startup-pack-v1:failure';
+    assert.equal(concept.type, 'action');
+    assert.deepEqual(concept.executableCommands, ['!digDownUntilStoneish()']);
+    assert.equal(concept.blueEdgeTarget,
+        'agent:andy:chain-node:native-startup-pack-v1:craft_initial_planks');
+    assert.equal(concept.redEdgeTarget, failureId);
+    assert.equal(place.category, 'PERFORM');
+    assert.match(place.label, /right-click/i);
+    assert.ok(agent.edges.some(({ source, target, type }) => (
+        source === place.id && target === failureId && type === 'failure'
+    )));
+});
+
 test('commandToMemoryUnit produces readable labels for saved commands', () => {
     const craft = commandToMemoryUnit('!craftRecipe("crafting_table", 1)');
     assert.equal(craft.category, 'craft');

@@ -39,6 +39,10 @@ test('recognizes native cognition and BODY log naming conventions strictly', () 
     assert.equal(generatedLogDay('keystroke', 'keystrokes_2026-08-24T08-06-04.983925Z.txt'), '2026-08-24');
     assert.equal(generatedLogDay('ranking', 'rankings_2026-08-24T08-06-04.985689Z.txt'), '2026-08-24');
     assert.equal(generatedLogDay('pathPlan', 'path_plans_2026-08-24T08-06-04.985689Z.txt'), '2026-08-24');
+    assert.equal(generatedLogDay('routeFunction', '2026-09-30T19-30-00.123456789Z_mining_approach.txt'), '2026-09-30');
+    assert.equal(generatedLogDay('routeFunction', '2026-09-30T19-30-00Z_go_to.txt'), '2026-09-30');
+    assert.equal(generatedLogDay('routeFunction', 'favorite-descent.txt'), null);
+    assert.equal(generatedLogDay('routeFunction', '2026-02-30T19-30-00Z_go_to.txt'), null);
     assert.equal(
         generatedLogDay('trajectory', 'trajectory_collectblocks_stone_8_2026-08-24T08-10-30.876618Z_8102aafe_0a9.txt'),
         '2026-08-24',
@@ -59,6 +63,7 @@ test('keeps each native log directory newest represented day and removes only re
         ['keystroke log', 'keystrokes_2026-08-23T01-02-03.004005Z.txt', 'keystrokes_2026-08-24T01-02-03.004005Z.txt'],
         ['ranking log', 'rankings_2026-08-23T01-02-03.004005Z.txt', 'rankings_2026-08-24T01-02-03.004005Z.txt'],
         ['path-plan log', 'path_plans_2026-08-23T01-02-03.004005Z.txt', 'path_plans_2026-08-24T01-02-03.004005Z.txt'],
+        ['function log', '2026-08-23T01-02-03.004005Z_go_to.txt', '2026-08-24T01-02-03.004005Z_mining_approach.txt'],
         [
             'motion trajectory log',
             'trajectory_state_2026-08-23T01-02-03.004005Z_deadbeef_001.txt',
@@ -87,7 +92,7 @@ test('keeps each native log directory newest represented day and removes only re
     }
     assert.equal(existsSync(renamed), true);
     assert.equal(existsSync(symlink), true);
-    assert.match(formatLogCleanupSummary(report), /deleted=6/);
+    assert.match(formatLogCleanupSummary(report), new RegExp(`deleted=${cases.length}`));
 });
 
 test('nested directories retain their own latest day independently', (t) => {

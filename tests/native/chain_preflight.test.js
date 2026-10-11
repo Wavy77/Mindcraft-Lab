@@ -9,6 +9,7 @@ const waterBucket = chains.entries.find((entry) => entry.target_item === 'water_
 const stick = chains.entries.find((entry) => entry.target_item === 'stick');
 const flintAndSteel = chains.entries.find((entry) => entry.target_item === 'flint_and_steel');
 const constructNether = chains.entries.find((entry) => entry.id === 'native-construct-nether-prerequisites-v1');
+const portalSupplies = chains.entries.find((entry) => entry.id === 'native-nether-preparation-after-starter-v1');
 const constructNetherChildren = nativeChainInternals.composedChildren(
     constructNether,
     chains.entries,
@@ -22,6 +23,18 @@ test('native P scan completes without commands when the final target is anywhere
     });
     assert.equal(plan.complete, true);
     assert.deepEqual(plan.planned, []);
+});
+
+test('water-bucket bootstrap gathers three logs and crafts their planks before workstation work', () => {
+    const plan = planNativeChain(waterBucket, { inventory_counts: {} });
+
+    assert.deepEqual(plan.planned.slice(0, 2).map(({ id, executions }) => [id, executions]), [
+        ['collect_logs', 3],
+        ['craft_planks', 3],
+    ]);
+    assert.equal(plan.planned.filter(({ id }) => id === 'collect_logs').length, 1);
+    assert.equal(plan.planned.filter(({ id }) => id === 'craft_planks').length, 1);
+    assert.ok(plan.planned.findIndex(({ id }) => id === 'craft_table') > 1);
 });
 
 test('native P scan selects only the unmet dependency suffix when a bucket already exists', () => {
@@ -166,8 +179,9 @@ test('native flint child resumes at shovel preparation when one ingot already ex
 
 test('construct nether preserves ordered child-chain topology', () => {
     assert.deepEqual(constructNetherChildren.map(({ id }) => id), [
-        'native-obtain-water-bucket-v1',
-        'native-obtain-flint-and-steel-v1',
+        'native-starter-kit-furnace-v1',
+        'native-nether-preparation-after-starter-v1',
+        'native-build-nether-portal-local-dirt-v1',
     ]);
 
     const completeState = {
@@ -176,10 +190,10 @@ test('construct nether preserves ordered child-chain topology', () => {
             'minecraft:flint_and_steel': 1,
         },
     };
-    assert.equal(planNativeChain(constructNetherChildren[0], completeState).complete, true);
-    assert.equal(planNativeChain(constructNetherChildren[1], completeState).complete, true);
+    assert.equal(planNativeChain(waterBucket, completeState).complete, true);
+    assert.equal(planNativeChain(flintAndSteel, completeState).complete, true);
 
-    const needsIgnition = planNativeChain(constructNetherChildren[1], {
+    const needsIgnition = planNativeChain(flintAndSteel, {
         inventory_counts: {
             'minecraft:water_bucket': 1,
             'minecraft:crafting_table': 1,
@@ -190,5 +204,29 @@ test('construct nether preserves ordered child-chain topology', () => {
     assert.deepEqual(needsIgnition.planned.map(({ id, executions }) => [id, executions]), [
         ['collect_flint', 1],
         ['craft_flint_and_steel', 1],
+    ]);
+});
+
+test('portal supplies P scan descends to water after a bucket was already crafted', () => {
+    const plan = planNativeChain(portalSupplies, {
+        inventory_counts: {
+            'minecraft:bucket': 1,
+            'minecraft:iron_ingot': 1,
+        },
+    });
+    assert.deepEqual(plan.decisions.map(({ id, satisfied }) => [id, satisfied]), [
+        ['collect_iron', true], ['smelt_iron', true], ['craft_bucket', true],
+        ['fill_water', false], ['collect_flint', false], ['craft_ignition', false],
+    ]);
+    assert.deepEqual(plan.planned.map(({ id, executions }) => [id, executions]), [
+        ['fill_water', 1], ['collect_flint', 1], ['craft_ignition', 1],
+    ]);
+});
+
+test('portal supplies P scan retains the full producer chain from an empty inventory', () => {
+    const plan = planNativeChain(portalSupplies, { inventory_counts: {} });
+    assert.deepEqual(plan.planned.map(({ id }) => id), [
+        'collect_iron', 'smelt_iron', 'craft_bucket', 'fill_water',
+        'collect_flint', 'craft_ignition',
     ]);
 });

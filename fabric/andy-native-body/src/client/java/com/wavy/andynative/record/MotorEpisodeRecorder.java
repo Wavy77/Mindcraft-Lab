@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -39,6 +40,7 @@ public final class MotorEpisodeRecorder {
     private MotorSnapshot previousMotor = MotorSnapshot.NEUTRAL;
     private String previousRaycast = "";
     private String previousInventory = "";
+    private String previousScreen = "";
     private long lastPoseTick = Long.MIN_VALUE;
     private long eventCount;
 
@@ -63,6 +65,7 @@ public final class MotorEpisodeRecorder {
         previousMotor = MotorSnapshot.NEUTRAL;
         previousRaycast = "";
         previousInventory = "";
+        previousScreen = screenIdentity(client.currentScreen);
         lastPoseTick = Long.MIN_VALUE;
         eventCount = 0;
 
@@ -79,6 +82,8 @@ public final class MotorEpisodeRecorder {
         header.addProperty("mouse_sensitivity", client.options.getMouseSensitivity().getValue());
         header.addProperty("dimension", client.world == null ? "not_joined" : client.world.getRegistryKey().getValue().toString());
         header.addProperty("started_at", Instant.now().toString());
+        header.addProperty("initial_screen", previousScreen);
+        header.addProperty("semantic_event_version", 1);
         append(header, true);
         LOGGER.info("Started motor episode {}", episodePath);
         return episodePath;
@@ -202,6 +207,41 @@ public final class MotorEpisodeRecorder {
         }
     }
 
+    public synchronized void recordScreenChanged(Screen screen, long clientTick) {
+        if (!isRecording()) return;
+        String current = screenIdentity(screen);
+        if (current.equals(previousScreen)) return;
+        try {
+            JsonObject event = baseEvent("screen.changed", clientTick);
+            event.addProperty("screen", current);
+            event.addProperty("open", screen != null);
+            if (screen != null) {
+                event.addProperty("title", screen.getTitle().getString());
+            }
+            append(event, true);
+            previousScreen = current;
+        } catch (IOException error) {
+            LOGGER.warn("Motor episode screen-event write failed; closing recorder", error);
+            stop("write_error");
+        }
+    }
+
+    public synchronized void recordSemantic(String type, JsonObject payload, long clientTick) {
+        if (!isRecording()) return;
+        try {
+            JsonObject event = baseEvent(type, clientTick);
+            if (payload != null) {
+                for (String key : payload.keySet()) {
+                    event.add(key, payload.get(key).deepCopy());
+                }
+            }
+            append(event, true);
+        } catch (IOException error) {
+            LOGGER.warn("Motor episode semantic-event write failed; closing recorder", error);
+            stop("write_error");
+        }
+    }
+
     private JsonObject baseEvent(String type, long clientTick) {
         JsonObject object = new JsonObject();
         object.addProperty("type", type);
@@ -268,5 +308,9 @@ public final class MotorEpisodeRecorder {
             hotbar.add(item);
         }
         return hotbar;
+    }
+
+    private static String screenIdentity(Screen screen) {
+        return screen == null ? "world" : screen.getClass().getName();
     }
 }

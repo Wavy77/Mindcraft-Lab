@@ -3,12 +3,24 @@
   "package": "com.wavy.andynative.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "BlockEntityRenderManagerMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "ClientPlayerEntityMixin",
     "ClientPlayerInteractionManagerAccessor",
+    "ClientPlayerInteractionManagerMixin",
+    "CraftingResultSlotMixin",
     "HandledScreenAccessor",
+    "KeyboardMixin",
+    "LightmapTextureManagerMixin",
     "MouseMixin",
     "MinecraftClientInputMixin",
-    "MinecraftClientAccessor"
+    "MinecraftClientScreenMixin",
+    "MinecraftClientAccessor",
+    "GameRendererFovMixin",
+    "PerceptionBlockRenderMixin",
+    "PerceptionSectionMixin",
+    "PerceptionBlockEntityMixin",
+    "PerceptionWorldRenderMixin",
+    "PerceptionWorldRendererAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

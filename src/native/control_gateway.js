@@ -371,7 +371,7 @@ export class NativeControlGateway {
         if (!run) throw errorWithCode('RUN_NOT_FOUND', `unknown run id: ${runId}`);
         if (TERMINAL_STATES.has(run.state)) return publicRun(run);
         run.cancellation_requested = true;
-        await this.router.execute('!cancel', { waitForCompletion: false });
+        await this.instructions.cancel();
         return publicRun(run);
     }
 

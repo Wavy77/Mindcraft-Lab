@@ -21,6 +21,7 @@ test('agent log categories are sibling folders outside instruction logs', () => 
     assert.equal(agentLogDirectory(agentDir, 'trajectory'), path.join(agentDir, 'motion trajectory log'));
     assert.equal(agentLogDirectory(agentDir, 'ranking'), path.join(agentDir, 'ranking log'));
     assert.equal(agentLogDirectory(agentDir, 'pathPlan'), path.join(agentDir, 'path-plan log'));
+    assert.equal(agentLogDirectory(agentDir, 'routeFunction'), path.join(agentDir, 'function log'));
 });
 
 test('new replay outputs resolve to functional logs', (t) => {

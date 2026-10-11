@@ -9,10 +9,46 @@ import com.google.gson.JsonObject;
 import com.wavy.andynative.task.InteractionRayPolicy;
 import com.wavy.andynative.task.NativeTargeting;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class MotorProgramReplayTest {
+    @Test void supportRepairIsPreservedByLaterRoutesButClearedObstructionsAreNot() {
+        JsonArray actions = new JsonArray();
+        JsonObject support = new JsonObject();
+        support.addProperty("type", "place_block");
+        JsonObject supportFields = new JsonObject();
+        supportFields.addProperty("replay_recovery", true);
+        supportFields.add("result_coord", coordinate(997, 58, 1293));
+        supportFields.add("clicked_block", coordinate(997, 57, 1293));
+        support.add("fields", supportFields);
+        actions.add(support);
+        JsonObject obstruction = new JsonObject();
+        obstruction.addProperty("type", "break_block");
+        JsonObject obstructionFields = new JsonObject();
+        obstructionFields.addProperty("replay_recovery", true);
+        obstructionFields.add("result_coord", coordinate(998, 59, 1293));
+        obstruction.add("fields", obstructionFields);
+        actions.add(obstruction);
+
+        var preserved = MotorProgramReplay.programProtectedBlocks(actions);
+        assertTrue(preserved.contains(new BlockPos(997, 58, 1293)));
+        assertTrue(preserved.contains(new BlockPos(997, 57, 1293)));
+        assertFalse(preserved.contains(new BlockPos(998, 59, 1293)));
+    }
+
+    @Test void eachMotorPriorOwnsItsSupportInsteadOfUsingTheLegacyTemplateSupport() {
+        JsonObject first = prior("preferred.jsonl", 998.0865, 59, 1290.762);
+        JsonObject second = prior("fallback.jsonl", 999.6065, 59, 1292.006);
+        JsonObject action = actionWithPrior(first);
+        action.getAsJsonObject("fields").getAsJsonArray("motor_priors").add(second);
+        action.getAsJsonObject("fields").add("standing_on", coordinate(999, 58, 1292));
+        var priors = MotorProgramReplay.recordedPlayerPositions(action);
+        assertEquals(new BlockPos(998, 58, 1290), priors.getFirst().support());
+        assertEquals(new BlockPos(999, 58, 1292), priors.getLast().support());
+        assertEquals(BlockPos.ofFloored(priors.getFirst().position()), priors.getFirst().support().up());
+    }
     @Test
     void preservesRotatedRecordedPlayerPositionAsSubBlockViewpoint() {
         JsonObject action = new JsonObject();
@@ -49,6 +85,33 @@ final class MotorProgramReplayTest {
     }
 
     @Test
+    void recordedHeadPoseRanksTheFirstRayWithoutBecomingARequirement() {
+        JsonObject action = new JsonObject();
+        JsonObject fields = new JsonObject();
+        JsonArray priors = new JsonArray();
+        JsonObject prior = prior("look.jsonl", 10.0, 64.0, 20.0);
+        prior.addProperty("yaw", 0.0);
+        prior.addProperty("pitch", 0.0);
+        priors.add(prior);
+        fields.add("motor_priors", priors);
+        action.add("fields", fields);
+
+        var viewpoint = MotorProgramReplay.recordedPlayerPositions(action).getFirst();
+        Vec3d aim = MotorProgramReplay.recordedAimPoint(
+            viewpoint, 1.62, 4.5, new Vec3d(1.0, 2.0, 3.0));
+
+        assertEquals(10.0, aim.x, 1.0E-9);
+        assertEquals(65.62, aim.y, 1.0E-9);
+        assertEquals(24.5, aim.z, 1.0E-9);
+
+        var noHeadPose = MotorProgramReplay.recordedPlayerPositions(
+            actionWithPrior(prior("fallback.jsonl", 10.0, 64.0, 20.0))).getFirst();
+        Vec3d fallback = new Vec3d(1.0, 2.0, 3.0);
+        assertEquals(fallback, MotorProgramReplay.recordedAimPoint(
+            noHeadPose, 1.62, 4.5, fallback));
+    }
+
+    @Test
     void choosesTheMatchingSymbolicFailureEdgeForWrongCoolingBlocks() {
         JsonObject action = new JsonObject();
         JsonObject edge = new JsonObject();
@@ -67,11 +130,6 @@ final class MotorProgramReplayTest {
 
     @Test
     void compilesRecordedStandingOnBlockIntoTheAuthoritativeFeetGoal() {
-        JsonObject action = new JsonObject();
-        JsonObject fields = new JsonObject();
-        fields.add("standing_on", coordinate(-405, 63, 219));
-        fields.addProperty("sprint_forbidden", true);
-        action.add("fields", fields);
         Vec3d recorded = new Vec3d(-405.2997, 64.0, 218.9305);
         NativeTargeting.InteractionStance geometricStance = new NativeTargeting.InteractionStance(
             new BlockPos(-406, 64, 218),
@@ -79,15 +137,88 @@ final class MotorProgramReplayTest {
             Vec3d.ofCenter(new BlockPos(-406, 63, 220))
         );
 
-        var goal = MotorProgramReplay.quantizedStanceGoal(
-            action,
+        var plan = InteractionStancePlan.recorded(
             geometricStance,
-            recorded
+            recorded,
+            new BlockPos(-405, 63, 219),
+            "tower.jsonl",
+            true
         );
+        var goal = plan.quantizedGoal(0.18, true, true);
 
+        assertEquals(InteractionStancePlan.Source.RECORDED, plan.source());
         assertEquals(new BlockPos(-405, 63, 219), goal.requiredSupport());
         assertEquals(new BlockPos(-405, 64, 219), goal.feet());
         assertTrue(goal.forbidSprintJump());
+        assertTrue(goal.replayRecordedSneakOnFinalApproach());
+    }
+
+    @Test
+    void generatedFallbackDoesNotTurnRecordedSneakIntoAWorldRule() {
+        NativeTargeting.InteractionStance generatedStance = new NativeTargeting.InteractionStance(
+            new BlockPos(-407, 64, 221),
+            new BlockPos(-405, 63, 220),
+            Vec3d.ofCenter(new BlockPos(-405, 63, 220))
+        );
+
+        var plan = InteractionStancePlan.generated(
+            InteractionStancePlan.Source.GENERATED,
+            generatedStance
+        );
+        var goal = plan.quantizedGoal(0.18, true, false);
+
+        assertEquals(new BlockPos(-407, 63, 221), goal.requiredSupport());
+        assertEquals(Vec3d.ofBottomCenter(generatedStance.feet()), plan.navigationPoint());
+        assertFalse(goal.replayRecordedSneakOnFinalApproach());
+    }
+
+    @Test
+    void localNudgeUsesStrafeWithoutTurningAwayFromTheInteraction() {
+        var right = MotorProgramReplay.localMovementToward(-1.0, 0.0, 0.0, 0.02);
+        assertFalse(right.forward());
+        assertTrue(right.right());
+        assertFalse(right.left());
+
+        var diagonal = MotorProgramReplay.localMovementToward(-1.0, 1.0, 0.0, 0.02);
+        assertTrue(diagonal.forward());
+        assertTrue(diagonal.right());
+    }
+
+    @Test
+    void localNudgeStopsInsideItsFeedbackDeadband() {
+        var stopped = MotorProgramReplay.localMovementToward(0.01, 0.0, 0.0, 0.02);
+        assertFalse(stopped.forward());
+        assertFalse(stopped.backward());
+        assertFalse(stopped.left());
+        assertFalse(stopped.right());
+    }
+
+    @Test
+    void placementOverlapUsesTheExactPlayerBodyAndTargetVolume() {
+        BlockPos target = new BlockPos(210, 69, 136);
+        Box observedFailurePose = new Box(
+            209.9848817621943, 69.0, 136.97783575253326,
+            210.5848817621943, 70.8, 137.57783575253326
+        );
+        Box safelyCenteredInAdjacentCell = new Box(
+            210.2, 69.0, 137.2,
+            210.8, 70.8, 137.8
+        );
+
+        assertTrue(MotorProgramReplay.placementBodyOverlapsTarget(
+            observedFailurePose, target, 0.03));
+        assertFalse(MotorProgramReplay.placementBodyOverlapsTarget(
+            safelyCenteredInAdjacentCell, target, 0.03));
+    }
+
+    @Test
+    void backwardPlacementProbeMovesAwayAlongTheCurrentViewAxis() {
+        Vec3d current = new Vec3d(210.2848817621943, 69.0, 137.27783575253326);
+        Vec3d probe = MotorProgramReplay.backwardProbePosition(current, -164.54, 0.12);
+
+        assertTrue(probe.x < current.x);
+        assertTrue(probe.z > current.z);
+        assertEquals(0.12, Math.hypot(probe.x - current.x, probe.z - current.z), 1.0E-9);
     }
 
     @Test
@@ -126,6 +257,20 @@ final class MotorProgramReplayTest {
 
         placement.getAsJsonObject("fields").addProperty("allow_preexisting_result", true);
         assertTrue(MotorProgramReplay.requiredInteractionSatisfied(placement, false));
+
+        placement.getAsJsonObject("fields").remove("allow_preexisting_result");
+        placement.getAsJsonObject("fields").addProperty("completion_mode", "ensure_state");
+        assertTrue(MotorProgramReplay.requiredInteractionSatisfied(placement, false));
+    }
+
+    @Test
+    void airConditionTreatsAllVanillaAirStatesAsAir() {
+        assertTrue(MotorProgramReplay.blockConditionMatches("air", "air", true));
+        assertTrue(MotorProgramReplay.blockConditionMatches("minecraft:air", "cave_air", true));
+        assertTrue(MotorProgramReplay.blockConditionMatches("air", "void_air", true));
+        assertFalse(MotorProgramReplay.blockConditionMatches("air", "stone", false));
+        assertFalse(MotorProgramReplay.blockConditionMatches("stone", "cave_air", true));
+        assertTrue(MotorProgramReplay.blockConditionMatches("minecraft:stone", "stone", false));
     }
 
     @Test
@@ -202,6 +347,16 @@ final class MotorProgramReplayTest {
         position.addProperty("z", z);
         prior.add("player_pos", position);
         return prior;
+    }
+
+    private static JsonObject actionWithPrior(JsonObject prior) {
+        JsonObject action = new JsonObject();
+        JsonObject fields = new JsonObject();
+        JsonArray priors = new JsonArray();
+        priors.add(prior);
+        fields.add("motor_priors", priors);
+        action.add("fields", fields);
+        return action;
     }
 
     private static JsonObject coordinate(int x, int y, int z) {

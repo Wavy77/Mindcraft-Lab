@@ -10,6 +10,28 @@ import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 final class BreathingGoalSearchTest {
+    @Test void emergencySearchAcceptsOpenWaterSurfaceWithoutDryLand() {
+        BlockPos surface = new BlockPos(0, 2, 0);
+        var world = new BreathingGoalSearch.WorldView() {
+            public boolean loaded(BlockPos pos) { return true; }
+            public boolean air(BlockPos pos) { return pos.getY() > 2; }
+            public boolean solidSupport(BlockPos pos) { return false; }
+            public boolean openWater(BlockPos pos) { return pos.equals(surface); }
+        };
+        var search = new BreathingGoalSearch.Search(world, BlockPos.ORIGIN, 2, 3, 5, true);
+        assertTrue(search.advance(1000, Long.MAX_VALUE));
+        assertEquals(surface, search.candidates().getFirst().feet());
+    }
+    @Test void incrementalEmergencySearchIncludesSmallBreathablePocket() {
+        BlockPos feet = new BlockPos(1, 0, 0);
+        var search = new BreathingGoalSearch.Search(view(Set.of(feet, feet.up()), Set.of(feet.down())),
+            BlockPos.ORIGIN, 3, 2, 10, true);
+        assertTrue(!search.advance(100, 0));
+        int ticks = 0;
+        while (!search.advance(8, Long.MAX_VALUE)) assertTrue(++ticks < 100);
+        assertEquals(feet, search.candidates().getFirst().feet());
+        assertEquals(2, search.candidates().getFirst().verticalAir());
+    }
     @Test
     void acceptsOnlySupportedFourTallSixConnectedAirAndRanksNearestFirst() {
         Set<BlockPos> air = new HashSet<>();

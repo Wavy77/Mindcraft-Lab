@@ -1,0 +1,15 @@
+# Scaffolding, surface observation, and anchor-local dirt
+
+Native Andy uses a deterministic material cost: twice estimated replacement cost, plus `3 / count` scarcity, plus 0.3 for a falling block, plus a flammability cost (0.4 normally, 4 near lava or fire). Dirt and mined stone variants have replacement cost 0.2; planks have 0.8. These are initial policy weights, not measured timings or an A* heuristic. No hotbar-switch cost or resource reservation is enforced. Automatic future recollection remains deferred.
+
+The motor keeps its selected material and initial quantity allowance across placements and routes. It selects again when the allowance is exhausted, the item disappears, or a falling material cannot physically support the next placement. New inventory and changing scores alone do not cause reselection. Falling sand/gravel can build supported towers; projected supports from earlier route steps count. Flammable planks remain eligible near heat. Planner telemetry exposes `scaffold_item` and `scaffold_allowance_remaining`. Route costs use the same scoring policy over a snapshot of eligible inventory.
+
+Construct Nether now executes the furnace starter, portal supplies through flint-and-steel, anchor selection, portal-plan compilation, anchor-local dirt collection, and the compiled portal. The anchor selector and compiler are reused unchanged. The generated procedure is shared by execution and graph projection, with explicit success and failure edges. Standalone `make portal` keeps its original three phases.
+
+The new dirt mode searches a horizontal radius of four blocks and a vertical range of three blocks from the bound anchor. One mining-route search selects a reachable local target. It excludes the portal plan's coordinates and recorded supports, and dirt directly retaining fluid. Approach and pickup routes preserve the portal footprint. Completion requires seven dirt currently in inventory; gross pickups do not establish completion. Local exhaustion or unreachable targets fail explicitly rather than silently expanding the radius or choosing another anchor. Ordinary collection behavior is unchanged.
+
+SURFACE is observational only. BODY samples nine loaded nearby columns for sky visibility, skylight, heightmap proximity, air clearance, and natural support, with burial and submersion as negative evidence. The observer combines positive contributions with noisy OR and subtracts negative contributions, smoothing with a 0.5-second rise and 3-second decay. It emits activation and contribution changes through existing concept debug logs. No chain branches or movement commands consume SURFACE. Forests, rooftops, ravines and cave mouths remain calibration cases; this is a confidence signal, not proof that the player reached a semantic surface.
+
+Inventory automation also revalidates a previously ready item when another owner has moved it out of the hotbar. It reacquires the slot instead of waiting indefinitely on stale readiness.
+
+Changes to BODY require its rebuilt client to be restarted; cognition and the graph need their current source loaded. Automated validation is not live-world portal proof.

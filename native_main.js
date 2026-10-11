@@ -1,4 +1,6 @@
 import readline from 'node:readline';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { attachConceptObserver } from './src/native/concept_activation.js';
 import { BodyClient } from './src/native/body_client.js';
 import { NativeCommandRouter } from './src/native/command_router.js';
 import { NativeInstructionRuntime } from './src/native/instruction_runtime.js';
@@ -6,6 +8,18 @@ import { importEpisode } from './src/native/episode_importer.js';
 import path from 'node:path';
 import { cleanupGeneratedLogs, formatLogCleanupSummary } from './src/utils/log_cleanup.js';
 import { NativeControlGateway } from './src/native/control_gateway.js';
+import { refreshStaticMemoryGraphAsset } from './src/mindcraft/memory_visualizer.js';
+
+let graphRefreshTimer;
+function refreshGraphSoon() {
+    clearTimeout(graphRefreshTimer);
+    graphRefreshTimer = setTimeout(() => {
+        try { refreshStaticMemoryGraphAsset(process.cwd()); }
+        catch (error) { console.warn(`[native-graph] refresh failed: ${error.message}`); }
+    }, 250);
+    graphRefreshTimer.unref();
+}
+refreshGraphSoon();
 
 const cleanupReport = cleanupGeneratedLogs(path.resolve('bots', 'andy'));
 console.log(formatLogCleanupSummary(cleanupReport));
@@ -14,11 +28,21 @@ for (const error of cleanupReport.errors) {
 }
 
 const body = new BodyClient({ peerRole: 'COGNITION' });
+const conceptDebugDir = path.resolve('bots', 'andy', 'debug logs');
+mkdirSync(conceptDebugDir, { recursive: true });
+const conceptDebugPath = path.join(conceptDebugDir, `concept_v2_${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
+const detachConceptObserver = attachConceptObserver(body, {
+    onChange: change => {
+        try { appendFileSync(conceptDebugPath, `${JSON.stringify(change)}\n`); }
+        catch (error) { console.warn(`[concept-v2] debug write failed: ${error.message}`); }
+    },
+});
 const router = new NativeCommandRouter(body);
 const instructions = new NativeInstructionRuntime(router, {
     onConcise: (line) => {
         process.stdout.write(`[native-trace] ${line}\n`);
         body.notify('local.trace', { line });
+        if (line.startsWith('[SIGNAL]')) refreshGraphSoon();
     },
 });
 const controlGateway = new NativeControlGateway({ instructions, router, body });
@@ -117,6 +141,7 @@ input.on('line', async (line) => {
 });
 
 async function shutdown() {
+    detachConceptObserver();
     clearTimeout(reconnectTimer);
     input.close();
     await controlGateway.stop().catch((error) => {

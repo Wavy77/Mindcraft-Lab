@@ -171,6 +171,8 @@
     conceptWebView: document.getElementById('conceptWebView'),
     graphViewTab: document.getElementById('graphViewTab'),
     conceptViewTab: document.getElementById('conceptViewTab'),
+    motorViewTab: document.getElementById('motorViewTab'),
+    primitiveMotorView: document.getElementById('primitiveMotorView'),
     serverState: document.getElementById('serverState'),
     fileInput: document.getElementById('fileInput'),
     logInput: document.getElementById('logInput'),
@@ -232,7 +234,7 @@
     initResponsiveSidebars();
     bindEvents();
     renderConceptWeb();
-    setMainView('graph');
+    setMainView(location.hash === '#primitive-motor' ? 'motor' : 'graph');
     await loadServerStatus();
     await loadInternalSkillDocs();
     connectEvents();
@@ -790,6 +792,10 @@
     dom.toggleLeftSidebarBtn?.addEventListener('click', () => toggleSidebar('left'));
     dom.graphViewTab?.addEventListener('click', () => setMainView('graph'));
     dom.conceptViewTab?.addEventListener('click', () => setMainView('concept'));
+    dom.motorViewTab?.addEventListener('click', () => setMainView('motor'));
+    window.addEventListener('hashchange', () => {
+      if (location.hash === '#primitive-motor') setMainView('motor');
+    });
     dom.fitBtn.addEventListener('click', () => fitGraph());
     dom.relayoutBtn.addEventListener('click', () => runLayout(dom.layoutMode.value, { fit: true }));
     dom.resetViewBtn.addEventListener('click', resetView);
@@ -2233,10 +2239,24 @@
     updateSystemNodeMarks();
   }
 
+  let motorView = null;
+  let motorViewLoading = null;
   function setMainView(view) {
-    const nextView = view === 'concept' ? 'concept' : 'graph';
+    const nextView = ['concept', 'motor'].includes(view) ? view : 'graph';
     state.activeView = nextView;
     dom.graphStage?.classList.toggle('concept-mode', nextView === 'concept');
+    dom.graphStage?.classList.toggle('motor-mode', nextView === 'motor');
+    if (dom.primitiveMotorView) dom.primitiveMotorView.hidden = nextView !== 'motor';
+    motorView?.setVisible(nextView === 'motor');
+    if (nextView === 'motor' && !motorView && !motorViewLoading) {
+      dom.primitiveMotorView.textContent = 'Loading Primitive Motor…';
+      motorViewLoading = import('./primitive-motor.js?v=20261011-1').then(module => {
+        motorView = module.mountPrimitiveMotor(dom.primitiveMotorView);
+        motorView.setVisible(state.activeView === 'motor');
+      }).catch(error => {
+        dom.primitiveMotorView.textContent = `Could not load motor viewer: ${error.message}. Switch tabs to retry.`;
+      }).finally(() => { motorViewLoading = null; });
+    }
     if (dom.conceptWebView) {
       dom.conceptWebView.hidden = nextView !== 'concept';
     }
@@ -2247,6 +2267,8 @@
     dom.conceptViewTab?.classList.toggle('active', nextView === 'concept');
     dom.graphViewTab?.setAttribute('aria-selected', String(nextView === 'graph'));
     dom.conceptViewTab?.setAttribute('aria-selected', String(nextView === 'concept'));
+    dom.motorViewTab?.classList.toggle('active', nextView === 'motor');
+    dom.motorViewTab?.setAttribute('aria-selected', String(nextView === 'motor'));
     if (nextView === 'graph' && state.cy) {
       requestAnimationFrame(() => {
         state.cy.resize();

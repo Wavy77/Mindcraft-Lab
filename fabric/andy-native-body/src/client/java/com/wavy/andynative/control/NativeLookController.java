@@ -12,11 +12,18 @@ public final class NativeLookController {
      * per tick keeps a full level-to-downward adjustment visible (~0.45 s for
      * 90 degrees) while remaining responsive for mining. */
     public static final double MAX_PITCH_DEGREES_PER_TICK = 10.0;
+    /** Opt-in vertical combo rate: an up/down reversal takes four ticks (~0.2 s). */
+    public static final double FAST_VERTICAL_PITCH_DEGREES_PER_TICK = 45.0;
 
     private NativeLookController() {
     }
 
     public static Aim aimAt(MinecraftClient client, Vec3d point) {
+        return aimAt(client, point, MAX_PITCH_DEGREES_PER_TICK);
+    }
+
+    /** Custom pitch rate only; yaw limiting and uncapped alignment errors are unchanged. */
+    public static Aim aimAt(MinecraftClient client, Vec3d point, double maxPitchDegreesPerTick) {
         Vec3d delta = point.subtract(client.player.getEyePos());
         double horizontal = Math.hypot(delta.x, delta.z);
         float desiredYaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
@@ -27,7 +34,7 @@ public final class NativeLookController {
             yawError,
             pitchError,
             yawCounts(client, yawError),
-            pitchCounts(client, pitchError)
+            pitchCounts(client, pitchError, maxPitchDegreesPerTick)
         );
     }
 
@@ -47,9 +54,13 @@ public final class NativeLookController {
     }
 
     public static double pitchCounts(MinecraftClient client, double pitchError) {
+        return pitchCounts(client, pitchError, MAX_PITCH_DEGREES_PER_TICK);
+    }
+
+    public static double pitchCounts(MinecraftClient client, double pitchError, double maxDegreesPerTick) {
         return rawCounts(
             client,
-            limitedPitchStep(pitchError),
+            limitedPitchStep(pitchError, maxDegreesPerTick),
             client.options.getInvertMouseY().getValue()
         );
     }
@@ -63,10 +74,17 @@ public final class NativeLookController {
     }
 
     static double limitedPitchStep(double pitchError) {
+        return limitedPitchStep(pitchError, MAX_PITCH_DEGREES_PER_TICK);
+    }
+
+    static double limitedPitchStep(double pitchError, double maxDegreesPerTick) {
+        if (!Double.isFinite(maxDegreesPerTick) || maxDegreesPerTick <= 0) {
+            throw new IllegalArgumentException("pitch limit must be finite and positive");
+        }
         return MathHelper.clamp(
             pitchError,
-            -MAX_PITCH_DEGREES_PER_TICK,
-            MAX_PITCH_DEGREES_PER_TICK
+            -maxDegreesPerTick,
+            maxDegreesPerTick
         );
     }
 

@@ -79,6 +79,23 @@ You can also copy `config.example.json` to `config.local.json` in this directory
 - Selecting a node or edge fades unrelated elements and fills the details panel with GraphML attributes.
 - Node commands and ACTION payloads appear as numbered lines in the Selection panel's Code section.
 
+## Primitive Motor replay
+
+Open **View → Primitive Motor**. Its module loads on first use; it needs no GraphML file and uses fixed SVG nodes and a canvas timeline rather than another graph layout. **Synthetic demo** shows an explicitly generated tower rhythm. It does not represent gameplay or learning success.
+
+**Load Motor Log** accepts:
+
+- Adaptive tower-up `online_learning_event_v1` learning journals from `bots/andy/learning log/<session-id>.jsonl`. Only `action_applied` input states animate keys; `action_requested` records do not. The source, motor phase, and policy revision appear beside the playback time. Dropped events are reported. Journal recording is owned by the native adaptive task; source changes require the updated BODY runtime before new journals appear.
+- `raw_motor_episode_v1` JSONL recordings with `motor.applied` events. The existing raw recorder requires teleoperation; use the adaptive learning journal for autonomous tower-up.
+- Existing `bots/andy/keystroke log/keystrokes_*.txt` files. These are explicitly approximate: release ticks are known, durations were rounded to 0.1 seconds, starts are reconstructed, and playback assumes 20 ticks/s. Session logs do not establish which task caused each input.
+- Debug logs containing `[BODY_STATE]` snapshots. These are explicitly approximate because telemetry can miss presses between samples.
+
+Pose-only motion trajectories and chain-signal logs cannot recover input timing and are rejected with an explanation. Load a single session at a time. Files are read locally in the browser, with a 64 MiB limit, and are not uploaded or written back.
+
+At 1×, timestamped sources preserve monotonic elapsed intervals, including slow ticks. Nodes stay lit throughout holds and release immediately on their recorded boundary, without decorative fades. The transport supports pause, restart, speed, scrubbing, and tick stepping; missing tick timestamps are interpolated between known samples. The timeline supports click/drag seeking, hover duration inspection, and whole-recording or 10/30-second windows. A single playback clock drives nodes and cursor, avoiding drift from chained timers. Hidden views/tabs pause playback. Rendering is limited to browser frame precision. An unfinished recording closes holds at the last observed timestamp and displays a warning.
+
+The optional URL hash `#primitive-motor` opens this tab directly. This is replay only; it sends no game inputs and has no live-stream connection.
+
 ## Visual Encoding
 
 - Nodes use a blue base for command-style nodes, with v3 type colors for instruction red, action orange, semantic purple, and pin-finder green.

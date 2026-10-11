@@ -38,12 +38,6 @@ public final class GravelCollectionPolicy {
         return candidates.stream().anyMatch(candidate -> integer(candidate.metadata(), "patch_rank") > lastRank);
     }
 
-    /** Leave enough air for route travel plus a fixed acquisition/collision margin. */
-    public static int retreatAirThreshold(double returnDistance) {
-        int travelTicks = (int) Math.ceil(Math.max(0.0, returnDistance) * 14.0);
-        return Math.clamp(travelTicks + 60, 80, 260);
-    }
-
     /** A door is warranted only after three completed, consistently poor underwater sessions. */
     public static boolean shouldUseDoor(List<Integer> recentYields) {
         if (recentYields.size() < LOW_YIELD_SESSION_LIMIT) return false;

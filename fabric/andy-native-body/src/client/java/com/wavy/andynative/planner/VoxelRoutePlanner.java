@@ -13,7 +13,7 @@ import net.minecraft.util.math.BlockPos;
 
 /** Bounded classical A* over integer player-feet positions. */
 public final class VoxelRoutePlanner {
-    public static final int DEFAULT_MAX_EXPANDED = 30_000;
+    public static final int DEFAULT_MAX_EXPANDED = 8_192;
     public static final int DEFAULT_HORIZONTAL_RADIUS = 72;
     public static final int DEFAULT_VERTICAL_RADIUS = 40;
     public static final int MAX_SAFE_DROP = 3;
@@ -77,9 +77,44 @@ public final class VoxelRoutePlanner {
             return Double.POSITIVE_INFINITY;
         }
 
+        default double placementCost(BlockPos pos, boolean supportedBelow) {
+            return placementCost(pos);
+        }
+
         /** Whether this particular search may introduce a sprint-jump edge. */
         default boolean allowSprintJump() {
             return true;
+        }
+
+        default boolean allowsTransition(BlockPos from, BlockPos to, Move move) {
+            return true;
+        }
+
+        /**
+         * Price one already validated low-level transition. The default preserves
+         * the voxel planner's historical terrain/tool cost. Higher-level planners
+         * may wrap Terrain and substitute a deterministic motor-skill cost without
+         * duplicating collision, breakability, fluid, or scaffold validation.
+         */
+        default double transitionCost(
+            BlockPos from,
+            BlockPos to,
+            Move move,
+            List<BlockPos> blocksToBreak,
+            List<BlockPos> blocksToPlace,
+            double defaultCost
+        ) {
+            return defaultCost;
+        }
+
+        /** Admissible remaining-cost estimate for this transition cost profile. */
+        default double routeHeuristic(BlockPos from, List<BlockPos> goals) {
+            return VoxelRoutePlanner.heuristicToAny(from, goals);
+        }
+
+        /** Stable identity used by resumable-query owners to avoid cache mixing. */
+        default String routeCostProfile() {
+            return "voxel-v1";
         }
     }
 
@@ -98,6 +133,7 @@ public final class VoxelRoutePlanner {
     }
 
     public enum Status {
+        SEARCHING,
         FOUND,
         NO_ROUTE,
         SEARCH_LIMIT,
@@ -124,7 +160,70 @@ public final class VoxelRoutePlanner {
         }
     }
 
-    private record SearchNode(BlockPos pos, int placementsUsed, boolean supportedByPlacement) {
+    /** Per-branch terrain edits prevent reusing a mined floor or walking through a placed scaffold. */
+    public record Edits(Set<BlockPos> removed, Set<BlockPos> placed) {
+        public static final Edits NONE = new Edits(Set.of(), Set.of());
+        public Edits {
+            removed = Set.copyOf(removed);
+            placed = Set.copyOf(placed);
+        }
+        Edits after(Edge edge) {
+            if (edge.breaks().isEmpty() && edge.placements().isEmpty()) return this;
+            Set<BlockPos> broken = new HashSet<>(removed);
+            Set<BlockPos> built = new HashSet<>(placed);
+            broken.addAll(edge.breaks());
+            built.removeAll(edge.breaks());
+            built.addAll(edge.placements());
+            broken.removeAll(edge.placements());
+            return new Edits(broken, built);
+        }
+    }
+
+    /** Infinity means the state cannot interact; a finite nonnegative value is the final interaction cost. */
+    public interface InteractionGoal {
+        double cost(BlockPos feet, Terrain projectedTerrain, Edits edits);
+        double lowerBound(BlockPos feet);
+    }
+
+    public static Terrain projected(Terrain terrain, Edits edits) {
+        return new ProjectedTerrain(terrain, edits);
+    }
+
+    private record ProjectedTerrain(Terrain base, Edits edits) implements Terrain {
+        public boolean isPassable(BlockPos pos) {
+            return edits.removed().contains(pos) || !edits.placed().contains(pos) && base.isPassable(pos);
+        }
+        public boolean hasSupport(BlockPos pos) {
+            return edits.placed().contains(pos) || !edits.removed().contains(pos) && base.hasSupport(pos);
+        }
+        public double breakCost(BlockPos pos) {
+            if (edits.removed().contains(pos)) return 0.0;
+            return edits.placed().contains(pos) ? 4.0 : base.breakCost(pos);
+        }
+        public boolean isSwimmable(BlockPos pos) {
+            return !edits.placed().contains(pos) && !edits.removed().contains(pos) && base.isSwimmable(pos);
+        }
+        public boolean isForbiddenSubmerged(BlockPos pos) { return base.isForbiddenSubmerged(pos); }
+        public int maxDropDistance() { return base.maxDropDistance(); }
+        public int availablePlacementBlocks() { return base.availablePlacementBlocks(); }
+        public boolean allowsTransition(BlockPos from, BlockPos to, Move move) {
+            return base.allowsTransition(from, to, move);
+        }
+        public double transitionCost(BlockPos from, BlockPos to, Move move,
+            List<BlockPos> breaks, List<BlockPos> placements, double defaultCost) {
+            return base.transitionCost(from, to, move, breaks, placements, defaultCost);
+        }
+        public double routeHeuristic(BlockPos from, List<BlockPos> goals) {
+            return base.routeHeuristic(from, goals);
+        }
+        public String routeCostProfile() { return base.routeCostProfile(); }
+        public double placementCost(BlockPos pos) {
+            return edits.placed().contains(pos) ? Double.POSITIVE_INFINITY : base.placementCost(pos, hasSupport(pos.down()));
+        }
+        public boolean allowSprintJump() { return base.allowSprintJump(); }
+    }
+
+    private record SearchNode(BlockPos pos, int placementsUsed, boolean supportedByPlacement, Edits edits) {
         private SearchNode {
             pos = pos.toImmutable();
         }
@@ -204,94 +303,175 @@ public final class VoxelRoutePlanner {
         int horizontalRadius,
         int verticalRadius
     ) {
-        BlockPos start = normalizeStart(terrain, requestedStart);
-        if (start == null) {
-            return failure(Status.INVALID_START, 0, "no standable start near player");
-        }
-        List<BlockPos> goals = requestedGoals == null
-            ? List.of()
-            : requestedGoals.stream()
-                .filter(goal -> goal != null)
-                .map(BlockPos::toImmutable)
-                .distinct()
-                .filter(goal -> isStandable(terrain, goal)
-                    || isSwimPosition(terrain, goal)
-                    || isExcavatableGoal(terrain, goal)
-                    || isPlaceableGoal(terrain, goal))
-                .toList();
-        if (goals.isEmpty()) {
-            return failure(
-                Status.INVALID_GOAL,
-                0,
-                "no goal is standable, swimmable, safely excavatable, or scaffold-reachable"
-            );
-        }
-        Set<BlockPos> goalSet = new HashSet<>(goals);
-        int minimumGoalY = goals.stream().mapToInt(BlockPos::getY).min().orElse(start.getY());
-        int maximumGoalY = goals.stream().mapToInt(BlockPos::getY).max().orElse(start.getY());
-        if (goalSet.contains(start)) {
-            return new Result(
-                Status.FOUND,
-                List.of(new RouteStep(start, Move.START, List.of(), List.of())),
-                0,
-                0.0,
-                "already at goal"
-            );
+        return search(terrain, requestedStart, requestedGoals, maxExpanded, horizontalRadius, verticalRadius, null);
+    }
+
+    public static Result findInteractionRoute(
+        Terrain terrain, BlockPos start, List<BlockPos> targets, InteractionGoal interaction
+    ) {
+        return search(terrain, start, targets, DEFAULT_MAX_EXPANDED,
+            DEFAULT_HORIZONTAL_RADIUS, DEFAULT_VERTICAL_RADIUS, interaction);
+    }
+
+    private static Result search(
+        Terrain terrain, BlockPos requestedStart, List<BlockPos> requestedGoals,
+        int maxExpanded, int horizontalRadius, int verticalRadius, InteractionGoal interaction
+    ) {
+        SearchSession session = startSearch(terrain, requestedStart, requestedGoals,
+            maxExpanded, horizontalRadius, verticalRadius, interaction);
+        Result result;
+        do { result = session.advance(Integer.MAX_VALUE, Long.MAX_VALUE); }
+        while (result.status() == Status.SEARCHING);
+        return result;
+    }
+
+    /** Resumable search. Only advance() reads terrain; call it on the client thread. */
+    public static SearchSession startSearch(
+        Terrain terrain, BlockPos start, List<BlockPos> goals, int maxExpanded,
+        int horizontalRadius, int verticalRadius, InteractionGoal interaction
+    ) {
+        return startSearch(terrain, start, goals, maxExpanded, horizontalRadius,
+            verticalRadius, interaction, DestinationFilter.Mode.APPLY);
+    }
+
+    public static SearchSession startSearch(
+        Terrain terrain, BlockPos start, List<BlockPos> goals, int maxExpanded,
+        int horizontalRadius, int verticalRadius, InteractionGoal interaction,
+        DestinationFilter.Mode destinationFilter
+    ) {
+        return new SearchSession(terrain, start, goals, maxExpanded,
+            horizontalRadius, verticalRadius, interaction,
+            java.util.Objects.requireNonNull(destinationFilter));
+    }
+
+    public static final class SearchSession {
+        private final Terrain terrain;
+        private final InteractionGoal interaction;
+        private final int maxExpanded, horizontalRadius, verticalRadius;
+        private final BlockPos start;
+        private final List<BlockPos> goals;
+        private final Set<BlockPos> goalSet;
+        private final int minimumGoalY, maximumGoalY;
+        private final PriorityQueue<Frontier> open = new PriorityQueue<>(Comparator
+            .comparingDouble(Frontier::estimatedTotal).thenComparingDouble(Frontier::cost));
+        private final Map<SearchNode, Double> costs = new HashMap<>();
+        private final Map<SearchNode, Previous> previous = new HashMap<>();
+        private final Set<SearchNode> closed = new HashSet<>();
+        private final SearchNode startNode;
+        private SearchNode bestGoal;
+        private double bestTotal = Double.POSITIVE_INFINITY;
+        private int expanded;
+        private Result finished;
+
+        private SearchSession(Terrain terrain, BlockPos requestedStart, List<BlockPos> requestedGoals,
+            int maxExpanded, int horizontalRadius, int verticalRadius, InteractionGoal interaction,
+            DestinationFilter.Mode destinationFilter) {
+            this.terrain = terrain;
+            this.interaction = interaction;
+            this.maxExpanded = Math.max(1, maxExpanded);
+            this.horizontalRadius = horizontalRadius;
+            this.verticalRadius = verticalRadius;
+            this.start = normalizeStart(terrain, requestedStart);
+            this.goals = requestedGoals == null ? List.of() : requestedGoals.stream()
+                .filter(goal -> goal != null).map(BlockPos::toImmutable).distinct()
+                .filter(goal -> destinationFilter == DestinationFilter.Mode.SKIP
+                    || interaction != null || DestinationFilter.accepts(terrain, goal)).toList();
+            this.goalSet = new HashSet<>(goals);
+            this.minimumGoalY = goals.stream().mapToInt(BlockPos::getY).min().orElse(requestedStart.getY());
+            this.maximumGoalY = goals.stream().mapToInt(BlockPos::getY).max().orElse(requestedStart.getY());
+            this.startNode = start == null ? null : new SearchNode(start, 0, false, Edits.NONE);
+            if (start == null) {
+                finished = failure(Status.INVALID_START, 0, "no standable start near player");
+            } else if (goals.isEmpty()) {
+                finished = failure(Status.INVALID_GOAL, 0,
+                    destinationFilter == DestinationFilter.Mode.SKIP ? "no destination coordinates supplied"
+                        : "no goal is standable, swimmable, safely excavatable, or scaffold-reachable");
+            } else if (interaction == null && goalSet.contains(start)) {
+                finished = new Result(Status.FOUND,
+                    List.of(new RouteStep(start, Move.START, List.of(), List.of())), 0, 0.0, "already at goal");
+            } else {
+                costs.put(startNode, 0.0);
+                open.add(new Frontier(startNode, lowerBound(start), 0.0));
+            }
         }
 
-        PriorityQueue<Frontier> open = new PriorityQueue<>(Comparator
-            .comparingDouble(Frontier::estimatedTotal)
-            .thenComparingDouble(Frontier::cost));
-        Map<SearchNode, Double> costs = new HashMap<>();
-        Map<SearchNode, Previous> previous = new HashMap<>();
-        Set<SearchNode> closed = new HashSet<>();
-        SearchNode startNode = new SearchNode(start, 0, false);
-        costs.put(startNode, 0.0);
-        open.add(new Frontier(startNode, heuristicToAny(start, goals), 0.0));
-        int expanded = 0;
-
-        while (!open.isEmpty()) {
-            Frontier current = open.poll();
-            if (closed.contains(current.node())) continue;
-            closed.add(current.node());
-            expanded++;
-            if (goalSet.contains(current.node().pos())) {
-                return reconstruct(startNode, current.node(), previous, expanded, current.cost());
-            }
-            if (expanded >= maxExpanded) {
-                return failure(Status.SEARCH_LIMIT, expanded, "A* expansion limit reached");
-            }
-            for (Edge edge : edges(terrain, current.node())) {
-                if (!withinBounds(
-                    start,
-                    minimumGoalY,
-                    maximumGoalY,
-                    edge.destination(),
-                    horizontalRadius,
-                    verticalRadius
-                )) continue;
-                int placementsUsed = current.node().placementsUsed() + edge.placements().size();
-                SearchNode destination = new SearchNode(
-                    edge.destination(),
-                    placementsUsed,
-                    edge.supportedByPlacement()
-                );
-                if (closed.contains(destination)) continue;
-                double nextCost = current.cost() + edge.cost();
-                if (nextCost + 1.0e-7 >= costs.getOrDefault(destination, Double.POSITIVE_INFINITY)) continue;
-                costs.put(destination, nextCost);
-                previous.put(
-                    destination,
-                    new Previous(current.node(), edge.move(), edge.breaks(), edge.placements())
-                );
-                open.add(new Frontier(
-                    destination,
-                    nextCost + heuristicToAny(edge.destination(), goals),
-                    nextCost
-                ));
-            }
+        private double lowerBound(BlockPos pos) {
+            return interaction == null ? terrain.routeHeuristic(pos, goals) : interaction.lowerBound(pos);
         }
-        return failure(Status.NO_ROUTE, expanded, "no route through loaded terrain");
+
+        public int expanded() { return expanded; }
+
+        public Result stopAtBudget() {
+            if (finished == null && bestGoal != null) {
+                Result incumbent = reconstruct(startNode, bestGoal, previous, expanded, bestTotal);
+                finished = new Result(Status.FOUND, incumbent.steps(), expanded, bestTotal,
+                    "feasible approach at wall-time limit; optimality unproven");
+            }
+            if (finished == null) finished = failure(Status.SEARCH_LIMIT, expanded, "planning wall-time budget exhausted");
+            return finished;
+        }
+
+        public Result advance(int expansionAllowance, long deadlineNanos) {
+            if (finished != null) return finished;
+            int slice = 0;
+            while (!open.isEmpty()) {
+                if (slice >= expansionAllowance || System.nanoTime() >= deadlineNanos) {
+                    return failure(Status.SEARCHING, expanded, "planning_pending");
+                }
+                Frontier current = open.poll();
+                if (bestGoal != null && current.estimatedTotal() >= bestTotal) {
+                    return finished = reconstruct(startNode, bestGoal, previous, expanded, bestTotal);
+                }
+                if (closed.contains(current.node())) continue;
+                closed.add(current.node());
+                expanded++;
+                slice++;
+                Terrain projected = interaction == null ? terrain : new ProjectedTerrain(terrain, current.node().edits());
+                if (interaction != null) {
+                    double total = current.cost() + interaction.cost(current.node().pos(), projected, current.node().edits());
+                    if (total < bestTotal) {
+                        bestTotal = total;
+                        bestGoal = current.node();
+                    }
+                } else if (goalSet.contains(current.node().pos())) {
+                    return finished = reconstruct(startNode, current.node(), previous, expanded, current.cost());
+                }
+                if (expanded >= maxExpanded) {
+                    if (bestGoal != null) {
+                        Result incumbent = reconstruct(startNode, bestGoal, previous, expanded, bestTotal);
+                        return finished = new Result(incumbent.status(), incumbent.steps(), expanded, bestTotal,
+                            "mining approach found at expansion limit; optimality unproven");
+                    }
+                    return finished = failure(Status.SEARCH_LIMIT, expanded, "A* expansion limit reached");
+                }
+                for (Edge edge : edges(projected, current.node())) {
+                    if (!terrain.allowsTransition(current.node().pos(), edge.destination(), edge.move())) continue;
+                    if (!withinBounds(start, minimumGoalY, maximumGoalY, edge.destination(),
+                        horizontalRadius, verticalRadius)) continue;
+                    int placementsUsed = current.node().placementsUsed() + edge.placements().size();
+                    SearchNode destination = new SearchNode(edge.destination(), placementsUsed,
+                        edge.supportedByPlacement(), interaction == null ? Edits.NONE : current.node().edits().after(edge));
+                    if (closed.contains(destination)) continue;
+                    double transitionCost = terrain.transitionCost(
+                        current.node().pos(),
+                        edge.destination(),
+                        edge.move(),
+                        edge.breaks(),
+                        edge.placements(),
+                        edge.cost()
+                    );
+                    if (!Double.isFinite(transitionCost) || transitionCost < 0.0) continue;
+                    double nextCost = current.cost() + transitionCost;
+                    if (nextCost + 1.0e-7 >= costs.getOrDefault(destination, Double.POSITIVE_INFINITY)) continue;
+                    costs.put(destination, nextCost);
+                    previous.put(destination, new Previous(current.node(), edge.move(), edge.breaks(), edge.placements()));
+                    open.add(new Frontier(destination, nextCost + lowerBound(edge.destination()), nextCost));
+                }
+            }
+            return finished = bestGoal == null
+                ? failure(Status.NO_ROUTE, expanded, "no route through loaded terrain")
+                : reconstruct(startNode, bestGoal, previous, expanded, bestTotal);
+        }
     }
 
     private static List<Edge> edges(Terrain terrain, SearchNode current) {
@@ -300,6 +480,19 @@ public final class VoxelRoutePlanner {
         boolean swimming = isSwimPosition(terrain, from);
         boolean placementAnchor = terrain.hasSupport(from.down()) || current.supportedByPlacement();
         int remainingPlacements = Math.max(0, terrain.availablePlacementBlocks() - current.placementsUsed());
+        // A single-column digdown opens exactly one floor layer. Require a
+        // known safe landing underneath; execution observes it before replanning.
+        BlockPos below = from.down();
+        double downwardBreakCost = terrain.breakCost(below);
+        // The current node's body volume may have been excavated by an earlier
+        // route edge, although ordinary travel searches still read base terrain.
+        if (!swimming && terrain.hasSupport(below)
+            && terrain.hasSupport(below.down())
+            && !terrain.isPassable(below)
+            && Double.isFinite(downwardBreakCost)) {
+            result.add(new Edge(below, Move.DIG_DOWN, List.of(below), List.of(),
+                false, 1.0 + downwardBreakCost));
+        }
         for (int[] direction : CARDINALS) {
             BlockPos horizontal = from.add(direction[0], 0, direction[1]);
 
@@ -370,25 +563,37 @@ public final class VoxelRoutePlanner {
 
             BlockPos bridgeSupport = horizontal.down();
             double bridgePlacementCost = terrain.placementCost(bridgeSupport);
+            List<BlockPos> bridgeBreaks = new ArrayList<>(2);
+            double bridgeBreakCost = 0.0;
+            boolean bridgeBodyClearable = true;
+            for (BlockPos occupied : List.of(horizontal.up(), horizontal)) {
+                if (terrain.isPassable(occupied)) continue;
+                double breakCost = terrain.breakCost(occupied);
+                if (!Double.isFinite(breakCost)) {
+                    bridgeBodyClearable = false;
+                    break;
+                }
+                bridgeBreaks.add(occupied.toImmutable());
+                bridgeBreakCost += breakCost;
+            }
             if (remainingPlacements > 0
                 && placementAnchor
-                && terrain.isPassable(horizontal)
-                && terrain.isPassable(horizontal.up())
+                && bridgeBodyClearable
                 && !terrain.hasSupport(bridgeSupport)
                 && Double.isFinite(bridgePlacementCost)) {
                 result.add(new Edge(
                     horizontal,
-                    Move.SLOW_BRIDGE,
-                    List.of(),
+                    bridgeBreaks.isEmpty() ? Move.SLOW_BRIDGE : Move.DIG_HORIZONTAL,
+                    bridgeBreaks,
                     List.of(bridgeSupport),
                     true,
-                    SLOW_BRIDGE_MOTOR_COST + bridgePlacementCost
+                    SLOW_BRIDGE_MOTOR_COST + bridgePlacementCost + bridgeBreakCost
                 ));
             }
         }
 
         BlockPos towerDestination = from.up();
-        double towerPlacementCost = terrain.placementCost(from);
+        double towerPlacementCost = terrain.placementCost(from, placementAnchor);
         if (remainingPlacements > 0
             && placementAnchor
             && terrain.isPassable(towerDestination)
@@ -561,13 +766,13 @@ public final class VoxelRoutePlanner {
         return null;
     }
 
-    private static boolean isStandable(Terrain terrain, BlockPos feet) {
+    static boolean isStandable(Terrain terrain, BlockPos feet) {
         return terrain.isPassable(feet)
             && terrain.isPassable(feet.up())
             && terrain.hasSupport(feet.down());
     }
 
-    private static boolean isSwimPosition(Terrain terrain, BlockPos feet) {
+    static boolean isSwimPosition(Terrain terrain, BlockPos feet) {
         return terrain.isSwimmable(feet) && !terrain.isForbiddenSubmerged(feet);
     }
 
@@ -586,23 +791,6 @@ public final class VoxelRoutePlanner {
         boolean feetOpen = terrain.isPassable(feet) || terrain.isSwimmable(feet);
         boolean headOpen = terrain.isPassable(feet.up()) || terrain.isSwimmable(feet.up());
         return feetOpen && headOpen;
-    }
-
-    private static boolean isExcavatableGoal(Terrain terrain, BlockPos feet) {
-        if (!terrain.hasSupport(feet.down())) return false;
-        for (BlockPos occupied : List.of(feet, feet.up())) {
-            if (!terrain.isPassable(occupied) && !Double.isFinite(terrain.breakCost(occupied))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean isPlaceableGoal(Terrain terrain, BlockPos feet) {
-        return terrain.availablePlacementBlocks() > 0
-            && terrain.isPassable(feet)
-            && terrain.isPassable(feet.up())
-            && Double.isFinite(terrain.placementCost(feet.down()));
     }
 
     private static boolean withinBounds(
@@ -630,10 +818,22 @@ public final class VoxelRoutePlanner {
     private static double heuristic(BlockPos from, BlockPos goal) {
         int dx = Math.abs(from.getX() - goal.getX());
         int dz = Math.abs(from.getZ() - goal.getZ());
-        int dy = Math.abs(from.getY() - goal.getY());
+        int descent = Math.max(0, from.getY() - goal.getY());
         int diagonal = Math.min(dx, dz);
         int straight = Math.max(dx, dz) - diagonal;
-        return diagonal * SQRT_TWO + straight + dy * 1.15;
+        // Horizontal travel and ascent can share one edge. Do not charge
+        // another full vertical step: drops cost only 0.18 per block fallen.
+        return diagonal * SQRT_TWO + straight + descent * 0.18;
+    }
+
+    /** Commit only through the first edit, then observe before predicting more terrain. */
+    public static List<RouteStep> executablePrefix(List<RouteStep> steps) {
+        for (int i = 1; i < steps.size(); i++) {
+            if (!steps.get(i).blocksToBreak().isEmpty() || !steps.get(i).blocksToPlace().isEmpty()) {
+                return List.copyOf(steps.subList(0, i + 1));
+            }
+        }
+        return List.copyOf(steps);
     }
 
     private static Result reconstruct(

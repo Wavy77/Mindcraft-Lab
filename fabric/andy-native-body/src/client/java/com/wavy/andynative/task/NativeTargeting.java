@@ -41,10 +41,6 @@ public final class NativeTargeting {
         "enchanting_table", "brewing_stand", "respawn_anchor", "nether_portal",
         "end_portal", "end_portal_frame"
     );
-    private static final Set<String> SAFE_RAY_PLANTS = Set.of(
-        "short_grass", "tall_grass", "fern", "large_fern", "dead_bush",
-        "vine", "glow_lichen", "snow"
-    );
 
     private NativeTargeting() {
     }
@@ -88,54 +84,82 @@ public final class NativeTargeting {
         return resolveCandidates(client, nearest, limit, RaycastContext.FluidHandling.NONE, false);
     }
 
+    /** Starter-shaft fallback: use the actual downward viewpoint, not a side route. */
+    public static Optional<InteractionTarget> findStarterSupportStone(MinecraftClient client) {
+        if (client.player == null || client.world == null || !client.player.isOnGround()) return Optional.empty();
+        BlockPos support = client.player.getBlockPos().down();
+        BlockPos landing = support.down();
+        BlockState stone = client.world.getBlockState(support);
+        BlockState below = client.world.getBlockState(landing);
+        if (!safeStarterSupportStone(Registries.BLOCK.getId(stone.getBlock()).getPath(),
+            !stone.getFluidState().isEmpty(), !below.getCollisionShape(client.world, landing).isEmpty(),
+            !below.getFluidState().isEmpty())) return Optional.empty();
+        Vec3d position = new Vec3d(client.player.getX(), client.player.getY(), client.player.getZ());
+        Vec3d aim = new Vec3d(position.x, support.getY() + 0.99, position.z);
+        return findRecordedAcquisitionStance(client, support, aim, Direction.UP,
+            position, support, null, Set.of())
+            .map(stance -> new InteractionTarget(support.toImmutable(), stance));
+    }
+
+    static boolean safeStarterSupportStone(String material, boolean targetFluid, boolean landingSolid, boolean landingFluid) {
+        return "stone".equals(material) && !targetFluid && landingSolid && !landingFluid;
+    }
+
     public static Optional<InteractionStance> findInteractionStance(MinecraftClient client, BlockPos target) {
         return findAcquisitionStance(client, target, null, null, null, Set.of());
     }
 
-    /** Gravel mining may use a swimming one-block stance, but only after every
-     * breathable stance with a valid first-hit ray has been considered. */
-    public static Optional<GravelInteractionApproach> findGravelInteractionApproach(
+    /** Shared gravel/fluid interaction geometry. Resource-specific code
+     * supplies only the ray contract; body fit, swimming, reach and candidate
+     * stance generation stay identical. */
+    public static List<ResourceInteractionApproach> findResourceInteractionApproaches(
+        MinecraftClient client,
+        BlockPos target,
+        int limit,
+        InteractionRayPolicy rayPolicy
+    ) {
+        return findResourceInteractionApproaches(
+            client, target, limit, rayPolicy, null, null);
+    }
+
+    private static List<ResourceInteractionApproach> findResourceInteractionApproaches(
+        MinecraftClient client,
+        BlockPos target,
+        int limit,
+        InteractionRayPolicy rayPolicy,
+        Vec3d preferredAim,
+        Direction expectedFace
+    ) {
+        if (client.player == null || client.world == null || target == null || limit < 1) return List.of();
+        LinkedHashSet<BlockPos> feetPositions = new LinkedHashSet<>();
+        feetPositions.add(client.player.getBlockPos().toImmutable());
+        candidateStances(target).forEach(feet -> feetPositions.add(feet.toImmutable()));
+        List<ResourceInteractionApproach> approaches = feetPositions.stream()
+            .map(feet -> findResourceInteractionApproachAt(
+                client, target, feet, preferredAim, expectedFace, rayPolicy).orElse(null))
+            .filter(java.util.Objects::nonNull)
+            .sorted(Comparator
+                .comparingInt((ResourceInteractionApproach value) -> value.blockers().size())
+                .thenComparingDouble(value -> client.player.squaredDistanceTo(
+                    Vec3d.ofBottomCenter(value.stance().feet())))
+                .thenComparingDouble(ResourceInteractionApproach::rayDistance))
+            .limit(limit)
+            .toList();
+        return List.copyOf(approaches);
+    }
+
+    /** Gravel retains its safety preference while consuming the shared stance
+     * candidates. The generator itself does not reject or demote wet stances. */
+    public static Optional<ResourceInteractionApproach> findGravelInteractionApproach(
         MinecraftClient client,
         BlockPos target
     ) {
-        if (client.player == null || client.world == null) return Optional.empty();
-        List<GravelInteractionApproach> approaches = new ArrayList<>();
-        candidateStances(target).forEach(feet -> {
-            GravelStanceKind kind;
-            Vec3d eye;
-            if (isBreathableMiningStance(client, feet)) {
-                kind = GravelStanceKind.NON_SUBMERGED;
-                eye = stanceEye(client, feet);
-            } else if (isSwimmingMiningStance(client, feet)) {
-                kind = GravelStanceKind.SUBMERGED_SWIM;
-                eye = swimmingStanceEye(feet);
-            } else {
-                return;
-            }
-            for (Vec3d aim : acquisitionAimPoints(target, eye, null, null)) {
-                if (eye.distanceTo(aim) > interactionDistance(client)) continue;
-                if (!raycastHitsRobustly(
-                    client,
-                    eye,
-                    target,
-                    aim,
-                    RaycastContext.FluidHandling.NONE,
-                    null
-                )) continue;
-                approaches.add(new GravelInteractionApproach(
-                    new InteractionStance(feet.toImmutable(), target.toImmutable(), aim),
-                    kind,
-                    eye.distanceTo(aim)
-                ));
-                break;
-            }
-        });
-        return approaches.stream().min(Comparator
-            .comparing((GravelInteractionApproach value) -> value.kind() == GravelStanceKind.SUBMERGED_SWIM)
-            .thenComparingDouble(value -> client.player.squaredDistanceTo(
-                Vec3d.ofBottomCenter(value.stance().feet())
-            ))
-            .thenComparingDouble(GravelInteractionApproach::rayDistance));
+        return findResourceInteractionApproaches(client, target, 96, InteractionRayPolicy.BLOCK)
+            .stream().min(Comparator
+                .comparing(ResourceInteractionApproach::submerged)
+                .thenComparingDouble(value -> client.player.squaredDistanceTo(
+                    Vec3d.ofBottomCenter(value.stance().feet())))
+                .thenComparingDouble(ResourceInteractionApproach::rayDistance));
     }
 
     /** Reuses the gravel rules when replay must reacquire a preselected wet viewpoint. */
@@ -145,7 +169,7 @@ public final class NativeTargeting {
         BlockPos preferredFeet,
         Set<BlockPos> excludedFeet
     ) {
-        return findWaterCapableInteractionStance(
+        return findResourceInteractionStance(
             client,
             target,
             preferredFeet,
@@ -155,7 +179,7 @@ public final class NativeTargeting {
         );
     }
 
-    public static Optional<InteractionStance> findWaterCapableInteractionStance(
+    public static Optional<InteractionStance> findResourceInteractionStance(
         MinecraftClient client,
         BlockPos target,
         BlockPos preferredFeet,
@@ -163,78 +187,70 @@ public final class NativeTargeting {
         Direction expectedFace,
         Set<BlockPos> excludedFeet
     ) {
-        Optional<GravelInteractionApproach> preferred = findGravelInteractionApproachAt(
+        Optional<ResourceInteractionApproach> preferred = findResourceInteractionApproachAt(
             client,
             target,
             preferredFeet,
             preferredAim,
-            expectedFace
+            expectedFace,
+            InteractionRayPolicy.BLOCK
         );
         if (preferred.isPresent() && !excludedFeet.contains(preferredFeet)) {
-            return preferred.map(GravelInteractionApproach::stance);
+            return preferred.map(ResourceInteractionApproach::stance);
         }
-        return candidateStances(target)
-            .filter(feet -> !excludedFeet.contains(feet))
-            .map(feet -> findGravelInteractionApproachAt(
-                client,
-                target,
-                feet,
-                preferredAim,
-                expectedFace
-            ).orElse(null))
-            .filter(java.util.Objects::nonNull)
+        return findResourceInteractionApproaches(
+            client, target, 96, InteractionRayPolicy.BLOCK, preferredAim, expectedFace)
+            .stream()
+            .filter(value -> !excludedFeet.contains(value.stance().feet()))
             .sorted(Comparator
-                .comparing((GravelInteractionApproach value) -> value.kind() == GravelStanceKind.SUBMERGED_SWIM)
+                .comparing(ResourceInteractionApproach::submerged)
                 .thenComparingDouble(value -> client.player.squaredDistanceTo(
                     Vec3d.ofBottomCenter(value.stance().feet())
                 )))
-            .map(GravelInteractionApproach::stance)
+            .map(ResourceInteractionApproach::stance)
             .findFirst();
     }
 
-    private static Optional<GravelInteractionApproach> findGravelInteractionApproachAt(
-        MinecraftClient client,
-        BlockPos target,
-        BlockPos feet
-    ) {
-        return findGravelInteractionApproachAt(client, target, feet, null, null);
-    }
-
-    private static Optional<GravelInteractionApproach> findGravelInteractionApproachAt(
+    private static Optional<ResourceInteractionApproach> findResourceInteractionApproachAt(
         MinecraftClient client,
         BlockPos target,
         BlockPos feet,
         Vec3d preferredAim,
-        Direction expectedFace
+        Direction expectedFace,
+        InteractionRayPolicy rayPolicy
     ) {
         if (client.player == null || client.world == null || feet == null) return Optional.empty();
-        GravelStanceKind kind;
+        ResourceStanceKind kind;
         Vec3d eye;
         if (isBreathableMiningStance(client, feet)) {
-            kind = GravelStanceKind.NON_SUBMERGED;
-            eye = stanceEye(client, feet);
+            kind = ResourceStanceKind.NON_SUBMERGED;
+            eye = feet.equals(client.player.getBlockPos()) ? client.player.getEyePos() : stanceEye(client, feet);
         } else if (isSwimmingMiningStance(client, feet)) {
-            kind = GravelStanceKind.SUBMERGED_SWIM;
-            eye = swimmingStanceEye(feet);
+            kind = ResourceStanceKind.SUBMERGED_SWIM;
+            eye = feet.equals(client.player.getBlockPos()) ? client.player.getEyePos() : swimmingStanceEye(feet);
         } else {
             return Optional.empty();
         }
         for (Vec3d aim : acquisitionAimPoints(target, eye, preferredAim, expectedFace)) {
             if (eye.distanceTo(aim) > interactionDistance(client)) continue;
-            if (raycastHitsRobustly(
-                client,
-                eye,
-                target,
-                aim,
-                RaycastContext.FluidHandling.NONE,
-                expectedFace
-            )) {
-                return Optional.of(new GravelInteractionApproach(
-                    new InteractionStance(feet.toImmutable(), target.toImmutable(), aim),
-                    kind,
-                    eye.distanceTo(aim)
-                ));
+            List<BlockPos> blockers = List.of();
+            boolean validRay;
+            if (rayPolicy == InteractionRayPolicy.SOURCE_FLUID) {
+                blockers = safeRayObstructions(client, eye, aim, target);
+                if (blockers == null) continue;
+                validRay = !blockers.isEmpty()
+                    || raycastDirectionHitsSourceFluid(client, eye, aim, target);
+            } else {
+                validRay = raycastHitsRobustly(client, eye, target, aim,
+                    rayPolicy.fluidHandling(), expectedFace);
             }
+            if (!validRay) continue;
+            return Optional.of(new ResourceInteractionApproach(
+                new InteractionStance(feet.toImmutable(), target.toImmutable(), aim),
+                blockers,
+                kind,
+                eye.distanceTo(aim)
+            ));
         }
         return Optional.empty();
     }
@@ -418,9 +434,8 @@ public final class NativeTargeting {
     }
 
     /** Uses the demonstrated sub-block player position from an ACTION line
-     * before synthesizing a new viewpoint. Rotated portal logs preserve this
-     * position, so replay should preserve the demonstrated interaction geometry
-     * whenever the recorded feet voxel is still safe and its ray is still valid. */
+     * before synthesizing a new viewpoint. A missing support or safe natural
+     * obstruction may be realized by the shared route/edit executor. */
     public static Optional<InteractionStance> findRecordedAcquisitionStance(
         MinecraftClient client,
         BlockPos raycastTarget,
@@ -435,6 +450,7 @@ public final class NativeTargeting {
             client,
             raycastTarget,
             preferredAimPoint,
+            preferredAimPoint,
             expectedFace,
             recordedPlayerPos,
             recordedSupport,
@@ -448,6 +464,7 @@ public final class NativeTargeting {
         MinecraftClient client,
         BlockPos raycastTarget,
         Vec3d preferredAimPoint,
+        Vec3d geometricAimPoint,
         Direction expectedFace,
         Vec3d recordedPlayerPos,
         BlockPos recordedSupport,
@@ -461,26 +478,32 @@ public final class NativeTargeting {
         BlockPos feet = recordedFeet(recordedPlayerPos, recordedSupport);
         if ((forbiddenFeet != null && feet.equals(forbiddenFeet))
             || excludedFeet.contains(feet)
-            || !isStandable(client, feet)) {
+            || !recordedPositionCanUseSupport(recordedPlayerPos, recordedSupport)
+            || !isConstructibleRecordedStance(client, feet)) {
             return Optional.empty();
         }
         Vec3d eye = recordedPlayerPos.add(0.0, client.player.getStandingEyeHeight(), 0.0);
         Direction aimFace = rayPolicy == InteractionRayPolicy.SOURCE_FLUID ? null : expectedFace;
-        for (Vec3d candidateAim : acquisitionAimPoints(
-            raycastTarget,
-            eye,
-            preferredAimPoint,
-            aimFace
-        )) {
+        LinkedHashSet<Vec3d> candidateAims = new LinkedHashSet<>(acquisitionAimPoints(
+            raycastTarget, eye, preferredAimPoint, aimFace));
+        candidateAims.addAll(acquisitionAimPoints(
+            raycastTarget, eye, geometricAimPoint, aimFace));
+        for (Vec3d candidateAim : candidateAims) {
             if (eye.distanceTo(candidateAim) > interactionDistance(client)) continue;
-            if (raycastHitsRobustly(
+            boolean visible = raycastHitsRobustly(
                 client,
                 eye,
                 raycastTarget,
                 candidateAim,
                 rayPolicy.fluidHandling(),
                 expectedFace
-            )) {
+            );
+            var endpoint = finiteTargetRayEndpoint(eye, candidateAim, raycastTarget,
+                client.world.getBlockState(raycastTarget).getOutlineShape(client.world, raycastTarget));
+            List<BlockPos> safeBlockers = visible || !rayPolicy.permitsObstructionClearing()
+                || endpoint.isEmpty() ? List.of()
+                : safeRayObstructions(client, eye, endpoint.get(), raycastTarget);
+            if (visible || safeBlockers != null && !safeBlockers.isEmpty()) {
                 return Optional.of(new InteractionStance(
                     feet.toImmutable(),
                     raycastTarget.toImmutable(),
@@ -489,6 +512,31 @@ public final class NativeTargeting {
             }
         }
         return Optional.empty();
+    }
+
+    /** The recorded center must physically overlap the top face of its claimed support. */
+    static boolean recordedPositionCanUseSupport(Vec3d position, BlockPos support) {
+        if (position == null || support == null) return true;
+        double halfWidth = 0.30;
+        return position.x + halfWidth > support.getX()
+            && position.x - halfWidth < support.getX() + 1.0
+            && position.z + halfWidth > support.getZ()
+            && position.z - halfWidth < support.getZ() + 1.0
+            && Math.abs(position.y - (support.getY() + 1.0)) <= 0.25;
+    }
+
+    private static boolean isConstructibleRecordedStance(MinecraftClient client, BlockPos feet) {
+        for (BlockPos occupied : List.of(feet, feet.up())) {
+            BlockState state = client.world.getBlockState(occupied);
+            if (!state.getFluidState().isEmpty()) return false;
+            if (!state.getCollisionShape(client.world, occupied).isEmpty()
+                && !isSafeNaturalRayBlock(client, occupied, state)) return false;
+        }
+        BlockPos support = feet.down();
+        BlockState supportState = client.world.getBlockState(support);
+        if (!supportState.getFluidState().isEmpty()) return false;
+        return !supportState.getCollisionShape(client.world, support).isEmpty()
+            || supportState.isReplaceable();
     }
 
     static BlockPos recordedFeet(Vec3d recordedPlayerPos, BlockPos recordedSupport) {
@@ -589,6 +637,135 @@ public final class NativeTargeting {
         return Optional.empty();
     }
 
+    static DigDownUntilStoneish.Cell obstructionCell(MinecraftClient client, BlockPos pos) {
+        BlockState state = client.world.getBlockState(pos);
+        return new DigDownUntilStoneish.Cell(Registries.BLOCK.getId(state.getBlock()).getPath(),
+            !state.getFluidState().isEmpty(), !state.getCollisionShape(client.world, pos).isEmpty(),
+            state.getHardness(client.world, pos) >= 0.0F);
+    }
+
+    /** A short ray ending at the resource, never a block behind it under the crosshair. */
+    static Optional<BlockPos> findClearablePlantFromCurrentEye(MinecraftClient client, BlockPos target) {
+        Vec3d eye = client.player.getEyePos();
+        for (Vec3d aim : acquisitionAimPoints(target, eye, Vec3d.ofCenter(target), null)) {
+            if (eye.distanceTo(aim) > interactionDistance(client)) continue;
+            BlockHitResult hit = client.world.raycast(new RaycastContext(eye, aim,
+                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, client.player));
+            if (hit.getType() == HitResult.Type.BLOCK && !hit.getBlockPos().equals(target)
+                && DigDownUntilStoneish.isClearablePlant(obstructionCell(client, hit.getBlockPos()))) {
+                return Optional.of(hit.getBlockPos().toImmutable());
+            }
+        }
+        return Optional.empty();
+    }
+
+    static boolean canMineResourceBlock(MinecraftClient client, BlockPos pos) {
+        BlockState state = client.world.getBlockState(pos);
+        if (!state.getFluidState().isEmpty() || state.getHardness(client.world, pos) < 0.0F) return false;
+        if (!state.isToolRequired()) return true;
+        for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
+            var stack = client.player.getInventory().getStack(slot);
+            if (!stack.isEmpty() && stack.isSuitableFor(state)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Finds a collision-free sub-block pose inside an already reached feet
+     * cell. This is the local feedback layer between A* cell arrival and the
+     * interaction: it never chooses another cell and never edits terrain.
+     */
+    public static Optional<LocalInteractionPose> findLocalInteractionPose(
+        MinecraftClient client,
+        BlockPos feet,
+        BlockPos raycastTarget,
+        Vec3d preferredAimPoint,
+        Direction expectedFace,
+        InteractionRayPolicy rayPolicy,
+        Vec3d preferredPosition
+    ) {
+        if (client.player == null || client.world == null || feet == null) return Optional.empty();
+        Vec3d current = new Vec3d(
+            client.player.getX(), client.player.getY(), client.player.getZ());
+        Direction aimFace = rayPolicy == InteractionRayPolicy.SOURCE_FLUID ? null : expectedFace;
+        LocalInteractionPose best = null;
+        double bestScore = Double.POSITIVE_INFINITY;
+        for (Vec3d position : localPoseCandidates(feet, current, preferredPosition)) {
+            if (!isCollisionFreePlayerPose(client, position)) continue;
+            Vec3d eye = position.add(0.0, client.player.getStandingEyeHeight(), 0.0);
+            for (Vec3d aim : acquisitionAimPoints(
+                raycastTarget,
+                eye,
+                preferredAimPoint,
+                aimFace
+            )) {
+                if (eye.distanceTo(aim) > interactionDistance(client)) continue;
+                if (!raycastHits(
+                    client,
+                    eye,
+                    aim,
+                    raycastTarget,
+                    rayPolicy.fluidHandling(),
+                    expectedFace
+                )) continue;
+                double score = position.squaredDistanceTo(current);
+                if (preferredPosition != null) {
+                    score += 0.05 * position.squaredDistanceTo(preferredPosition);
+                }
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = new LocalInteractionPose(position, aim);
+                }
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    static List<Vec3d> localPoseCandidates(
+        BlockPos feet,
+        Vec3d current,
+        Vec3d preferredPosition
+    ) {
+        // 0.31 is the standing player's half-width plus a collision epsilon.
+        double lowX = feet.getX() + 0.31;
+        double highX = feet.getX() + 0.69;
+        double lowZ = feet.getZ() + 0.31;
+        double highZ = feet.getZ() + 0.69;
+        double[] offsets = { 0.31, 0.39, 0.50, 0.61, 0.69 };
+        LinkedHashSet<Vec3d> result = new LinkedHashSet<>();
+        if (current != null) result.add(new Vec3d(
+            Math.max(lowX, Math.min(highX, current.x)),
+            feet.getY(),
+            Math.max(lowZ, Math.min(highZ, current.z))
+        ));
+        if (preferredPosition != null) result.add(new Vec3d(
+            Math.max(lowX, Math.min(highX, preferredPosition.x)),
+            feet.getY(),
+            Math.max(lowZ, Math.min(highZ, preferredPosition.z))
+        ));
+        for (double xOffset : offsets) {
+            for (double zOffset : offsets) {
+                result.add(new Vec3d(
+                    feet.getX() + xOffset,
+                    feet.getY(),
+                    feet.getZ() + zOffset
+                ));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean isCollisionFreePlayerPose(MinecraftClient client, Vec3d position) {
+        Vec3d current = new Vec3d(
+            client.player.getX(), client.player.getY(), client.player.getZ());
+        Box candidate = client.player.getBoundingBox().offset(
+            position.x - current.x,
+            position.y - current.y,
+            position.z - current.z
+        );
+        return client.world.isSpaceEmpty(client.player, candidate);
+    }
+
     /** Returns the first currently aimed block that may safely be removed to
      * expose {@code target}. This deliberately excludes utility blocks, block
      * entities, fluids, unbreakable blocks, and tool-required blocks for which
@@ -598,24 +775,48 @@ public final class NativeTargeting {
         BlockPos target,
         Vec3d intendedAim
     ) {
+        return currentSafeInteractionObstruction(client, target, intendedAim, Set.of());
+    }
+
+    public static Optional<BlockPos> currentSafeInteractionObstruction(
+        MinecraftClient client, BlockPos target, Vec3d intendedAim, Set<BlockPos> protectedBlocks
+    ) {
         if (client.player == null || client.world == null || target == null) return Optional.empty();
-        if (client.crosshairTarget instanceof BlockHitResult hit
-            && !hit.getBlockPos().equals(target)) {
-            BlockPos obstruction = hit.getBlockPos();
-            BlockState state = client.world.getBlockState(obstruction);
-            if (isSafeNaturalRayBlock(client, obstruction, state)) {
-                return Optional.of(obstruction.toImmutable());
-            }
-        }
-        List<BlockPos> sampled = safeRayObstructions(
-            client,
-            client.player.getEyePos(),
-            intendedAim,
-            target
-        );
-        return sampled == null || sampled.isEmpty()
-            ? Optional.empty()
-            : Optional.of(sampled.getFirst());
+        // Prove the intended target has a surface on this ray. A missing
+        // attachment cannot be repaired by mining the terrain beyond it.
+        BlockState targetState = client.world.getBlockState(target);
+        Vec3d eye = client.player.getEyePos();
+        var endpoint = finiteTargetRayEndpoint(eye, intendedAim, target,
+            targetState.getOutlineShape(client.world, target));
+        if (endpoint.isEmpty()) return Optional.empty();
+        HitResult ray = client.world.raycast(new RaycastContext(eye, endpoint.get(),
+            RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, client.player));
+        if (!(ray instanceof BlockHitResult hit) || ray.getType() != HitResult.Type.BLOCK
+            || hit.getBlockPos().equals(target)) return Optional.empty();
+        BlockPos obstruction = hit.getBlockPos();
+        if (protectedBlocks.contains(obstruction) || obstruction.equals(client.player.getBlockPos().down()))
+            return Optional.empty();
+        // Automatic replay recovery must not open the wall of a fluid pool.
+        for (Direction direction : Direction.values())
+            if (!client.world.getBlockState(obstruction.offset(direction)).getFluidState().isEmpty())
+                return Optional.empty();
+        return isSafeNaturalRayBlock(client, obstruction, client.world.getBlockState(obstruction))
+            ? Optional.of(obstruction.toImmutable()) : Optional.empty();
+    }
+
+    static Optional<Vec3d> finiteTargetRayEndpoint(Vec3d eye, Vec3d aim, BlockPos target,
+        net.minecraft.util.shape.VoxelShape targetShape) {
+        if (aim == null || targetShape.isEmpty()) return Optional.empty();
+        BlockHitResult surface = targetShape.raycast(eye, aim, target);
+        return surface == null ? Optional.empty() : Optional.of(surface.getPos()
+            .add(aim.subtract(eye).normalize().multiply(0.001)));
+    }
+
+    public static boolean isPlacementSupport(MinecraftClient client, BlockPos block) {
+        if (!client.world.isChunkLoaded(block)) return false;
+        BlockState state = client.world.getBlockState(block);
+        return !state.isReplaceable() && state.getFluidState().isEmpty()
+            && !state.getOutlineShape(client.world, block).isEmpty();
     }
 
     /** Finds a nearby stance whose target ray is either already clear or is
@@ -629,6 +830,8 @@ public final class NativeTargeting {
         Set<BlockPos> excludedFeet
     ) {
         if (client.player == null || client.world == null) return Optional.empty();
+        if (client.world.getBlockState(target).getOutlineShape(client.world, target).isEmpty())
+            return Optional.empty();
         List<WaterInteractionApproach> approaches = new ArrayList<>();
         candidateStances(target)
             .filter(feet -> forbiddenFeet == null || !feet.equals(forbiddenFeet))
@@ -639,8 +842,15 @@ public final class NativeTargeting {
                 for (Vec3d aim : acquisitionAimPoints(target, eye, preferredAimPoint, expectedFace)) {
                     double rayDistance = eye.distanceTo(aim);
                     if (rayDistance > interactionDistance(client)) continue;
-                    List<BlockPos> blockers = safeRayObstructions(client, eye, aim, target);
+                    var endpoint = finiteTargetRayEndpoint(eye, aim, target,
+                        client.world.getBlockState(target).getOutlineShape(client.world, target));
+                    if (endpoint.isEmpty()) continue;
+                    List<BlockPos> blockers = safeRayObstructions(client, eye, endpoint.get(), target);
                     if (blockers == null) continue;
+                    // An empty segment with no target hit is a missing/wrong
+                    // click surface, not a safely clearable viewpoint.
+                    if (blockers.isEmpty() && !raycastHitsRobustly(client, eye, target,
+                        aim, RaycastContext.FluidHandling.NONE, expectedFace)) continue;
                     approaches.add(new WaterInteractionApproach(
                         new InteractionStance(feet.toImmutable(), target.toImmutable(), aim),
                         blockers,
@@ -843,59 +1053,19 @@ public final class NativeTargeting {
         );
     }
 
-    /** Retains several local source/viewpoint combinations for joint route and
-     * ray evaluation. No source is rejected because its first viewpoint fails. */
+    /** Fluid pickup consumes the same stance candidates as iron and gravel;
+     * only its source-fluid ray contract and safe obstruction list differ. */
     public static List<WaterApproach> findWaterInteractionApproaches(
         MinecraftClient client,
         BlockPos source,
         int limit
     ) {
-        if (client.player == null || client.world == null || source == null || limit < 1) return List.of();
-        int horizontalRadius = stanceHorizontalRadius(interactionDistance(client));
-        LinkedHashSet<BlockPos> feetPositions = new LinkedHashSet<>();
-        feetPositions.add(client.player.getBlockPos().toImmutable());
-        waterCandidateStances(source, horizontalRadius)
-            .filter(feet -> isWaterNavigableStance(client, feet))
-            .sorted(Comparator.comparingDouble(feet ->
-                client.player.squaredDistanceTo(Vec3d.ofBottomCenter(feet))))
-            .limit(96)
-            .forEach(feet -> feetPositions.add(feet.toImmutable()));
-        List<WaterApproach> approaches = new ArrayList<>();
-        for (BlockPos feet : feetPositions) {
-            Vec3d eye = feet.equals(client.player.getBlockPos())
-                ? client.player.getEyePos()
-                : stanceEye(client, feet);
-            WaterApproach bestAtFeet = null;
-            for (Vec3d aim : acquisitionAimPoints(source, eye, Vec3d.ofCenter(source), null)) {
-                double rayDistance = eye.distanceTo(aim);
-                if (rayDistance > interactionDistance(client)) continue;
-                List<BlockPos> blockers = safeRayObstructions(client, eye, aim, source);
-                if (blockers == null) continue;
-                if (blockers.isEmpty() && !raycastDirectionHitsSourceFluid(
-                    client,
-                    eye,
-                    aim,
-                    source
-                )) continue;
-                WaterApproach candidate = new WaterApproach(
-                    new InteractionStance(feet, source, aim),
-                    blockers,
-                    rayDistance,
-                    client.world.getFluidState(feet).isIn(FluidTags.WATER)
-                );
-                if (bestAtFeet == null || compareWaterApproaches(candidate, bestAtFeet) < 0) {
-                    bestAtFeet = candidate;
-                }
-            }
-            if (bestAtFeet != null) approaches.add(bestAtFeet);
-        }
-        approaches.sort(Comparator
-            .comparing((WaterApproach value) -> value.wet())
-            .thenComparingInt(value -> value.blockers().size())
-            .thenComparingDouble(value -> client.player.squaredDistanceTo(
-                Vec3d.ofBottomCenter(value.stance().feet())))
-            .thenComparingDouble(WaterApproach::rayDistance));
-        return List.copyOf(approaches.subList(0, Math.min(limit, approaches.size())));
+        return findResourceInteractionApproaches(
+            client, source, limit, InteractionRayPolicy.SOURCE_FLUID).stream()
+            .map(value -> new WaterApproach(
+                value.stance(), value.blockers(), value.rayDistance(),
+                client.world.getFluidState(value.stance().feet()).isIn(FluidTags.WATER)))
+            .toList();
     }
 
     /** Short-range positions used only to obtain a better observation. They do
@@ -911,7 +1081,7 @@ public final class NativeTargeting {
             for (int dx = -4; dx <= 4; dx++) {
                 for (int dz = -4; dz <= 4; dz++) {
                     BlockPos feet = focus.add(dx, dy, dz);
-                    if (!isWaterNavigableStance(client, feet)) continue;
+                    if (!isResourceNavigableStance(client, feet)) continue;
                     posts.add(feet.toImmutable());
                 }
             }
@@ -1109,6 +1279,36 @@ public final class NativeTargeting {
         );
     }
 
+    /** Returns the collectable source fluid currently under Andy's real camera ray. */
+    public static Optional<VisibleSourceFluid> currentPlayerVisibleSourceFluid(
+        MinecraftClient client,
+        String fluidType
+    ) {
+        if (client.player == null || client.world == null) return Optional.empty();
+        Vec3d eye = client.player.getEyePos();
+        Vec3d rayEnd = eye.add(
+            client.player.getRotationVec(1.0F).multiply(interactionDistance(client))
+        );
+        BlockHitResult hit = client.world.raycast(new RaycastContext(
+            eye,
+            rayEnd,
+            RaycastContext.ShapeType.OUTLINE,
+            RaycastContext.FluidHandling.SOURCE_ONLY,
+            client.player
+        ));
+        if (hit.getType() != HitResult.Type.BLOCK) return Optional.empty();
+        BlockPos source = hit.getBlockPos();
+        FluidState fluid = client.world.getFluidState(source);
+        boolean matches = "water".equals(fluidType)
+            ? fluid.isIn(FluidTags.WATER)
+            : "lava".equals(fluidType) && fluid.isIn(FluidTags.LAVA);
+        if (!matches || !fluid.isStill()) return Optional.empty();
+        return Optional.of(new VisibleSourceFluid(source.toImmutable(), hit.getPos()));
+    }
+
+    public record VisibleSourceFluid(BlockPos source, Vec3d hitPosition) {
+    }
+
     /** Validates the actual current camera ray using the symbolic action's
      * geometry contract. Block actions retain the vanilla crosshair result;
      * bucket pickup gets a fresh source-fluid ray through visible water/lava. */
@@ -1171,15 +1371,6 @@ public final class NativeTargeting {
             .map(value -> new WaterInteractionApproach(
                 value.stance(), value.blockers(), value.rayDistance()
             ));
-    }
-
-    private static boolean isWaterNavigableStance(MinecraftClient client, BlockPos feet) {
-        BlockState feetState = client.world.getBlockState(feet);
-        BlockState headState = client.world.getBlockState(feet.up());
-        if (!feetState.getCollisionShape(client.world, feet).isEmpty()
-            || !headState.getCollisionShape(client.world, feet.up()).isEmpty()) return false;
-        var feetFluid = client.world.getFluidState(feet);
-        return feetFluid.isIn(FluidTags.WATER) || isStandable(client, feet);
     }
 
     private static Optional<Vec3d> findVisibleFluidAimPointFromCurrentEye(
@@ -1261,25 +1452,6 @@ public final class NativeTargeting {
         return List.copyOf(reversed);
     }
 
-    private static int compareWaterApproaches(WaterApproach left, WaterApproach right) {
-        int blockers = Integer.compare(left.blockers().size(), right.blockers().size());
-        if (blockers != 0) return blockers;
-        return Double.compare(left.rayDistance(), right.rayDistance());
-    }
-
-    private static Stream<BlockPos> waterCandidateStances(BlockPos target, int horizontalRadius) {
-        Stream.Builder<BlockPos> candidates = Stream.builder();
-        for (int dy = -4; dy <= 2; dy++) {
-            for (int dx = -horizontalRadius; dx <= horizontalRadius; dx++) {
-                for (int dz = -horizontalRadius; dz <= horizontalRadius; dz++) {
-                    if (dx == 0 && dz == 0) continue;
-                    candidates.add(target.add(dx, dy, dz));
-                }
-            }
-        }
-        return candidates.build();
-    }
-
     private static double interactionDistance(MinecraftClient client) {
         if (client.player == null) return FALLBACK_INTERACTION_DISTANCE;
         return Math.max(1.0, client.player.getBlockInteractionRange());
@@ -1318,19 +1490,21 @@ public final class NativeTargeting {
             || client.world.getBlockEntity(pos) != null
             || !state.getFluidState().isEmpty()
             || state.getHardness(client.world, pos) < 0.0F) return false;
-        boolean natural = SAFE_RAY_PLANTS.contains(path)
+        boolean natural = DigDownUntilStoneish.isClearablePlant(obstructionCell(client, pos))
+            || "snow".equals(path)
             || state.isIn(BlockTags.PICKAXE_MINEABLE)
             || state.isIn(BlockTags.SHOVEL_MINEABLE)
             || state.isIn(BlockTags.AXE_MINEABLE)
             || state.isIn(BlockTags.LOGS)
             || state.isIn(BlockTags.LEAVES);
-        if (!natural) return false;
-        if (!state.isToolRequired()) return true;
-        for (int slot = 0; slot < client.player.getInventory().size(); slot++) {
-            var stack = client.player.getInventory().getStack(slot);
-            if (!stack.isEmpty() && stack.isSuitableFor(state)) return true;
-        }
-        return false;
+        return natural && canMineResourceBlock(client, pos);
+    }
+
+    /** Shared conservative breakability used by local task estimators. */
+    public static boolean isSafeNaturalBreakable(MinecraftClient client, BlockPos pos) {
+        if (client == null || client.player == null || client.world == null || pos == null) return false;
+        BlockState state = client.world.getBlockState(pos);
+        return !state.isAir() && isSafeNaturalRayBlock(client, pos, state);
     }
 
     private static void traceConnectedWaterSources(
@@ -1397,14 +1571,12 @@ public final class NativeTargeting {
         PlannerPort planner,
         List<InteractionTarget> candidates
     ) {
-        for (InteractionTarget candidate : candidates) {
-            PlannerPort.RouteProbe probe = planner.probe(
-                client,
-                Vec3d.ofBottomCenter(candidate.stance().feet())
-            );
-            if (probe.reachable()) return Optional.of(candidate);
-        }
-        return Optional.empty();
+        // These are interchangeable interaction viewpoints, not independent
+        // route searches. One search shares its frontier across all goals.
+        Optional<BlockPos> feet = planner.findReachableGoal(client,
+            candidates.stream().map(candidate -> candidate.stance().feet()).distinct().toList());
+        return feet.flatMap(selected -> candidates.stream()
+            .filter(candidate -> candidate.stance().feet().equals(selected)).findFirst());
     }
 
     /** Find a standable, routeable feet position close enough to collect the
@@ -1486,16 +1658,24 @@ public final class NativeTargeting {
         boolean recovery
     ) {
         if (client.player == null || client.world == null) return Optional.empty();
+        BlockPos itemVoxel = BlockPos.ofFloored(dropPosition);
         List<BlockPos> candidates = new ArrayList<>();
         for (BlockPos feet : pickupCandidateFeet(origin, horizontalRadius, maximumDown, maximumUp)) {
-            if (itemWithinPickupReach(dropPosition, feet) && (recovery || isStandable(client, feet))) {
+            if (!itemWithinPickupReach(dropPosition, feet)) continue;
+            if (isStandable(client, feet)
+                || client.world.getFluidState(feet).isIn(FluidTags.WATER)
+                    && client.world.getBlockState(feet).getCollisionShape(client.world, feet).isEmpty()
+                    && dropPosition.y <= feet.getY() + 1.0
+                || recovery && isClearablePickupStance(client, feet, itemVoxel)) {
                 candidates.add(feet);
             }
         }
         candidates.sort(Comparator
             .comparingDouble((BlockPos feet) -> Vec3d.ofBottomCenter(feet).squaredDistanceTo(dropPosition))
             .thenComparingDouble(feet -> client.player.squaredDistanceTo(Vec3d.ofBottomCenter(feet))));
-        return planner.findReachableGoal(client, candidates);
+        // The item voxel must remain intact even if A* excavates an adjacent
+        // head/feet cell. Keep the same protection when executing the route.
+        return planner.findReachableGoalPreserving(client, candidates, Set.of(itemVoxel));
     }
 
     static boolean itemWithinPickupReach(Vec3d itemPosition, BlockPos playerFeet) {
@@ -1509,6 +1689,32 @@ public final class NativeTargeting {
             center.z + 0.30
         );
         return playerBox.expand(1.0, 0.5, 1.0).contains(itemPosition);
+    }
+
+    private static boolean isClearablePickupStance(MinecraftClient client, BlockPos feet, BlockPos itemVoxel) {
+        if (!client.world.isChunkLoaded(feet) || !client.world.isChunkLoaded(feet.up())
+            || !client.world.isChunkLoaded(feet.down())) return false;
+        BlockState ground = client.world.getBlockState(feet.down());
+        BlockState body = client.world.getBlockState(feet);
+        BlockState head = client.world.getBlockState(feet.up());
+        boolean supported = ground.getFluidState().isEmpty()
+            && !ground.getCollisionShape(client.world, feet.down()).isEmpty();
+        boolean dry = body.getFluidState().isEmpty() && head.getFluidState().isEmpty();
+        boolean bodyBlocked = !body.getCollisionShape(client.world, feet).isEmpty();
+        boolean headBlocked = !head.getCollisionShape(client.world, feet.up()).isEmpty();
+        return pickupRecoveryEndpointAllowed(
+            supported, dry, bodyBlocked, headBlocked,
+            (bodyBlocked && feet.equals(itemVoxel)) || (headBlocked && feet.up().equals(itemVoxel))
+        );
+    }
+
+    static boolean pickupRecoveryEndpointAllowed(
+        boolean supported, boolean dry, boolean bodyBlocked, boolean headBlocked, boolean wouldBreakItemVoxel
+    ) {
+        // A* decides whether the one or two obstructions are actually safe to
+        // break. The goal filter checks only endpoint invariants that digging
+        // cannot fix: dry solid support and preservation of the live item cell.
+        return supported && dry && !wouldBreakItemVoxel && (bodyBlocked || headBlocked);
     }
 
     static List<BlockPos> pickupCandidateFeet(
@@ -1668,6 +1874,10 @@ public final class NativeTargeting {
         return feetState.getCollisionShape(client.world, feet).isEmpty()
             && feetState.getFluidState().isIn(FluidTags.WATER)
             && !groundState.getCollisionShape(client.world, groundPos).isEmpty();
+    }
+
+    private static boolean isResourceNavigableStance(MinecraftClient client, BlockPos feet) {
+        return isBreathableMiningStance(client, feet) || isSwimmingMiningStance(client, feet);
     }
 
     private static Vec3d stanceEye(MinecraftClient client, BlockPos feet) {
@@ -1889,18 +2099,26 @@ public final class NativeTargeting {
         }
     }
 
-    public enum GravelStanceKind {
+    public record LocalInteractionPose(Vec3d position, Vec3d aimPoint) {
+    }
+
+    public enum ResourceStanceKind {
         NON_SUBMERGED,
         SUBMERGED_SWIM
     }
 
-    public record GravelInteractionApproach(
+    public record ResourceInteractionApproach(
         InteractionStance stance,
-        GravelStanceKind kind,
+        List<BlockPos> blockers,
+        ResourceStanceKind kind,
         double rayDistance
     ) {
+        public ResourceInteractionApproach {
+            blockers = List.copyOf(blockers);
+        }
+
         public boolean submerged() {
-            return kind == GravelStanceKind.SUBMERGED_SWIM;
+            return kind == ResourceStanceKind.SUBMERGED_SWIM;
         }
     }
 

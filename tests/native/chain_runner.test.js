@@ -11,6 +11,26 @@ import { NativeInstructionRuntime, normalizeNativeInstruction } from '../../src/
 test('public construct-nether instruction enters the prerequisite chain', () => {
     assert.equal(normalizeNativeInstruction('construct nether'), '!runChain("construct nether")');
     assert.equal(normalizeNativeInstruction('/andy construct   nether'), '!runChain("construct nether")');
+    assert.equal(normalizeNativeInstruction('/nd startup   pack'), '!runChain("native-startup-pack-v1")');
+    assert.equal(normalizeNativeInstruction('/andy starter pack'), '!runChain("native-startup-pack-v1")');
+});
+
+test('default native chain resolution does not load legacy task memories', async (t) => {
+    const root = await tempWorkspace(t);
+    await writeFile(path.join(root, 'bots', 'andy', 'native_chains.json'), JSON.stringify({
+        entries: [{ id: 'native-only', instruction: 'native only', replay_steps: ['!state'] }],
+    }), 'utf8');
+    await writeFile(path.join(root, 'bots', 'andy', 'task_memories.json'), JSON.stringify({
+        entries: [{
+            id: 'legacy-only',
+            instruction: 'legacy only',
+            replay_steps: ['!searchForBlock("any_log", 48)'],
+        }],
+    }), 'utf8');
+    const runner = new NativeChainRunner(new NativeCommandRouter(new FakeBody()), { rootDir: root });
+
+    assert.equal(await runner.resolve('legacy only'), null);
+    assert.equal((await runner.loadEntries()).some(({ id }) => id === 'legacy-only'), false);
 });
 
 class FakeBody extends EventEmitter {
@@ -83,6 +103,28 @@ class FakeBody extends EventEmitter {
     }
 }
 
+class StarterPackBody extends FakeBody {
+    async request(type, payload) {
+        const ack = await super.request(type, payload);
+        if ((type.startsWith('task.starter_') || type === 'task.dig_down_until_stoneish')) {
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'starter_pack',
+                state: 'succeeded',
+                reason: `${type}_satisfied`,
+            }));
+        } else if (type === 'task.collect_worksite_stone') {
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'collect_blocks',
+                state: 'succeeded',
+                reason: 'requested_worksite_stone_collected',
+                collected: payload.count,
+                requested: payload.count,
+            }));
+        }
+        return ack;
+    }
+}
+
 class FlintDropBody extends FakeBody {
     constructor() {
         super({ inventory_counts: {} });
@@ -91,10 +133,18 @@ class FlintDropBody extends FakeBody {
 
     async request(type, payload) {
         if (type === 'task.collect_blocks' && payload.block === 'gravel') {
-            this.gravelAttempts++;
-            if (this.gravelAttempts >= 3) {
-                this.state.inventory_counts = { 'minecraft:flint': 1 };
-            }
+            this.requests.push({ type, payload });
+            this.gravelAttempts = 3;
+            this.state.inventory_counts = { 'minecraft:flint': 1 };
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'collect_blocks',
+                state: 'succeeded',
+                reason: 'repeat_until_item_collected',
+                repeat_until: payload.until_item,
+                attempts: this.gravelAttempts,
+                observed: 1,
+            }));
+            return { status: 'accepted' };
         }
         return super.request(type, payload);
     }
@@ -300,6 +350,46 @@ async function tempWorkspace(t) {
     return root;
 }
 
+test('/nd startup pack executes the strict native symbolic chain in order', async (t) => {
+    const root = await tempWorkspace(t);
+    const body = new StarterPackBody();
+    const runtime = new NativeInstructionRuntime(new NativeCommandRouter(body), {
+        rootDir: root,
+        chainFiles: [path.resolve('bots/andy/native_chains.json')],
+    });
+
+    const output = await runtime.execute('/nd startup pack', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    const tasks = body.requests.filter(({ type }) => type.startsWith('task.'));
+    assert.deepEqual(tasks.map(({ type }) => type), [
+        'task.collect_blocks',
+        'task.dig_down_until_stoneish',
+        'task.craft_recipe',
+        'task.craft_recipe',
+        'task.craft_recipe',
+        'task.starter_crafting_workspace',
+        'task.starter_place_table',
+        'task.starter_open_table',
+        'task.craft_recipe',
+        'task.collect_worksite_stone',
+        'task.craft_recipe',
+        'task.collect_worksite_stone',
+        'task.craft_recipe',
+        'task.craft_recipe',
+        'task.starter_recover_table',
+        'task.starter_reach_surface',
+        'task.collect_blocks',
+        'task.craft_recipe',
+        'task.starter_verify',
+    ]);
+    assert.deepEqual(
+        tasks.filter(({ type }) => type === 'task.collect_worksite_stone').map(({ payload }) => payload.count),
+        [3, 4],
+    );
+    assert.equal(tasks.find(({ type }) => type === 'task.starter_open_table')?.payload?.source, 'AUTONOMOUS');
+});
+
 test('native runChain executes every command node and carries collect bindings into crafting', async (t) => {
     const root = await tempWorkspace(t);
     const chainFile = path.join(root, 'bots', 'andy', 'native_chains.json');
@@ -433,7 +523,19 @@ test('native repeat-until node breaks gravel only until flint is observed', asyn
     assert.equal(body.gravelAttempts, 3);
     assert.equal(
         body.requests.filter(({ type, payload }) => type === 'task.collect_blocks' && payload.block === 'gravel').length,
-        3,
+        1,
+    );
+    assert.deepEqual(
+        body.requests.find(({ type }) => type === 'task.collect_blocks').payload,
+        {
+            block: 'gravel',
+            approach_trial: 'construct-nether-concept-v1',
+            count: 1,
+            until_item: 'flint',
+            until_count: 1,
+            max_attempts: 40,
+            source: 'AUTONOMOUS',
+        },
     );
     const debug = await readFile(output.match(/^\[RUN_CHAIN\] debug_log=(.+)$/m)[1], 'utf8');
     assert.match(debug, /repeat_until.*flint.*attempts.*3.*observed.*1/);
@@ -635,7 +737,17 @@ test('missing crafting station failure synthesizes and runs its producer-backed 
     assert.match(concise, /^\[SIGNAL\] "craft stone pickaxe" → "repair crafting_table" ✘/m);
 });
 
-test('native construct nether command completes at the two-item prerequisite boundary', async (t) => {
+async function prerequisiteCompositionFixture(root) {
+    const document = JSON.parse(await readFile(path.resolve('bots/andy/native_chains.json'), 'utf8'));
+    document.entries.find(e => e.instruction === 'construct nether').compose_entries = [
+        { entry_id: 'native-obtain-water-bucket-v1' }, { entry_id: 'native-obtain-flint-and-steel-v1' },
+    ];
+    const file = path.join(root, 'fixture.json');
+    await writeFile(file, JSON.stringify(document));
+    return file;
+}
+
+test('generic prerequisite composition completes at its declared two-item boundary', async (t) => {
     const root = await tempWorkspace(t);
     const body = new FakeBody({
         inventory_counts: {
@@ -645,7 +757,7 @@ test('native construct nether command completes at the two-item prerequisite bou
     });
     const runner = new NativeChainRunner(new NativeCommandRouter(body), {
         rootDir: root,
-        chainFiles: [path.resolve('bots/andy/native_chains.json')],
+        chainFiles: [await prerequisiteCompositionFixture(root)],
     });
 
     const output = await runner.run('!runChain("construct nether")', { timeoutMs: 1000 });
@@ -658,7 +770,7 @@ test('native construct nether command completes at the two-item prerequisite bou
     assert.doesNotMatch(debug, /build nether portal|find lava|ignite portal/i);
 });
 
-test('construct nether descends into water child and resumes its P signal at craft bucket', async (t) => {
+test('generic prerequisite composition descends into water child and resumes at craft bucket', async (t) => {
     const root = await tempWorkspace(t);
     const body = new FakeBody({
         inventory_counts: {
@@ -668,7 +780,7 @@ test('construct nether descends into water child and resumes its P signal at cra
     });
     const runner = new NativeChainRunner(new NativeCommandRouter(body), {
         rootDir: root,
-        chainFiles: [path.resolve('bots/andy/native_chains.json')],
+        chainFiles: [await prerequisiteCompositionFixture(root)],
     });
 
     const output = await runner.run('!runChain("construct nether")', { timeoutMs: 1000 });
@@ -693,6 +805,62 @@ test('construct nether descends into water child and resumes its P signal at cra
     assert.match(concise, /^\[SIGNAL\] "craft a water bucket" → "craft bucket x1" ✔$/m);
     assert.doesNotMatch(concise, /^\[P\] "break gravel until flint/m);
     assert.match(debug, /^\[P_END\] start="craft bucket x1"$/m);
+});
+
+test('portal supplies chain logs child P decisions and resumes after the crafted bucket', async (t) => {
+    const root = await tempWorkspace(t);
+    const document = JSON.parse(await readFile(path.resolve('bots/andy/native_chains.json'), 'utf8'));
+    const supply = document.entries.find(entry => entry.id === 'native-nether-preparation-after-starter-v1');
+    const chainFile = path.join(root, 'supplies.json');
+    await writeFile(chainFile, JSON.stringify({ entries: [supply] }));
+    const body = new FakeBody({ inventory_counts: {
+        'minecraft:bucket': 1,
+        'minecraft:iron_ingot': 1,
+        'minecraft:flint': 1,
+    } });
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root, chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("prepare portal supplies after starter kit")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.deepEqual(body.requests.filter(({ type }) => type.startsWith('task.'))
+        .map(({ type }) => type), ['task.use_on', 'task.craft_recipe']);
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[P\] "collect raw iron x4" ✔$/m);
+    assert.match(concise, /^\[P\] "smelt iron x4 using the starter furnace" ✔$/m);
+    assert.match(concise, /^\[P\] "craft one bucket" ✔$/m);
+    assert.match(concise, /^\[P\] "fill bucket from source water" ✘$/m);
+    assert.match(concise, /^\[SIGNAL\] "prepare portal supplies after starter kit" → "fill bucket from source water" ✔$/m);
+});
+
+test('composed P signal descends from portal supplies to its first unmet command', async (t) => {
+    const root = await tempWorkspace(t);
+    const document = JSON.parse(await readFile(path.resolve('bots/andy/native_chains.json'), 'utf8'));
+    const supply = document.entries.find(entry => entry.id === 'native-nether-preparation-after-starter-v1');
+    const chainFile = path.join(root, 'composed-supplies.json');
+    await writeFile(chainFile, JSON.stringify({ entries: [
+        { id: 'parent', instruction: 'parent', compose_entries: [{ entry_id: supply.id }] },
+        supply,
+    ] }));
+    const body = new FakeBody({ inventory_counts: {
+        'minecraft:bucket': 1,
+        'minecraft:iron_ingot': 1,
+        'minecraft:flint': 1,
+    } });
+    const runner = new NativeChainRunner(new NativeCommandRouter(body), {
+        rootDir: root, chainFiles: [chainFile],
+    });
+
+    const output = await runner.run('!runChain("parent")', { timeoutMs: 1000 });
+
+    assert.match(output, /state=success/);
+    assert.deepEqual(body.requests.filter(({ type }) => type.startsWith('task.'))
+        .map(({ type }) => type), ['task.use_on', 'task.craft_recipe']);
+    const concise = await readFile(output.match(/^\[RUN_CHAIN\] log=(.+)$/m)[1], 'utf8');
+    assert.match(concise, /^\[SIGNAL\] "parent" → "prepare portal supplies after starter kit" ✔$/m);
+    assert.match(concise, /^\[SIGNAL\] "prepare portal supplies after starter kit" → "fill bucket from source water" ✔$/m);
 });
 
 test('native P scan selects the first unmet dependency and S_START executes only that slice', async (t) => {

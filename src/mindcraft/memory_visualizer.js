@@ -1,4 +1,6 @@
 import { createHash } from 'crypto';
+import { expandNativeProcedures, projectNativeCompositions } from '../native/procedural_chains.js';
+import { projectSignalGraph } from '../native/signal_graph.js';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import {
@@ -1769,7 +1771,7 @@ function buildAgentMemoryGraph(agentName, agentDir) {
     const episodicMemory = safeReadJson(memoryPath, {}) || {};
     const failureHistory = safeReadJson(path.join(agentDir, 'failure_contexts.json'), { contexts: [] }) || { contexts: [] };
     const failureContexts = Array.isArray(failureHistory.contexts) ? failureHistory.contexts : [];
-    const nativeEntries = normalizeTaskEntries(safeReadJson(nativeChainPath, {}));
+    const nativeEntries = projectNativeCompositions(expandNativeProcedures(normalizeTaskEntries(safeReadJson(nativeChainPath, {}))));
     const seenEntryIds = new Set();
     const taskEntries = [
         ...nativeEntries,
@@ -2566,6 +2568,13 @@ function buildAgentMemoryGraph(agentName, agentDir) {
         addShortTermMemoryRuntimeSystem(agentName, nodeMap, edgeMap, chains, chainInstructionTargets);
     }
 
+    const signalPath = path.join(agentDir, 'native-signals.jsonl');
+    if (existsSync(signalPath)) {
+        const observations = readFileSync(signalPath, 'utf8').split('\n').filter(Boolean).flatMap(line => {
+            try { return [JSON.parse(line)]; } catch { return []; }
+        });
+        projectSignalGraph(agentName, observations, nodeMap, edgeMap, upsertNode);
+    }
     const graphEdits = applyGraphEditOverlay(agentName, agentDir, nodeMap, edgeMap, chains);
     const originByChainId = new Map(chainEntries.map((entry, entryIndex) => [
         String(entry.id || `chain-${entryIndex + 1}`),

@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""Generate ND's deterministic Minecraft 1.21.11 vision resource pack.
-
-The vanilla client JAR is the source of truth for blockstates, models, and
-texture colors.  Each block registry id receives one stable code color.  Model
-geometry and state dispatch are retained, while texture alpha silhouettes are
-recolored and outlined for machine-visible boundaries.
-"""
+"""Generate a texture-derived, geometry-preserving vision resource pack."""
 
 from __future__ import annotations
 
 import argparse
-import colorsys
 import hashlib
 import html
 import io
@@ -23,14 +16,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFilter
-from scipy.optimize import linear_sum_assignment
+from PIL import Image, ImageDraw
 
 
 PACK_FOLDER = "nd-vision-1.21.11"
 PACK_ID = f"file/{PACK_FOLDER}"
-GENERATOR_VERSION = 1
-BLACK = (0, 0, 0)
+GENERATOR_VERSION = 2
 WATER = (22, 137, 212)
 LAVA = (255, 90, 0)
 INVISIBLE_BLOCKS = {
@@ -102,43 +93,6 @@ def replace_model_references(node: Any, replacements: dict[str, str]) -> Any:
     if isinstance(node, list):
         return [replace_model_references(value, replacements) for value in node]
     return node
-
-
-def srgb_to_lab(rgb: tuple[int, int, int]) -> tuple[float, float, float]:
-    linear = []
-    for channel in rgb:
-        value = channel / 255.0
-        linear.append(value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4)
-    r, g, b = linear
-    x = (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) / 0.95047
-    y = (r * 0.2126729 + g * 0.7151522 + b * 0.0721750)
-    z = (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) / 1.08883
-
-    def f(value: float) -> float:
-        delta = 6 / 29
-        return value ** (1 / 3) if value > delta ** 3 else value / (3 * delta ** 2) + 4 / 29
-
-    fx, fy, fz = f(x), f(y), f(z)
-    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
-
-
-def rgb_distance(left: tuple[int, int, int], right: tuple[int, int, int]) -> float:
-    return math.sqrt(sum((a - b) ** 2 for a, b in zip(left, right)))
-
-
-def candidate_colors() -> list[tuple[int, int, int]]:
-    levels = (24, 45, 66, 87, 108, 129, 150, 171, 192, 213, 234, 255)
-    colors = []
-    for r in levels:
-        for g in levels:
-            for b in levels:
-                color = (r, g, b)
-                if rgb_distance(color, BLACK) < 64:
-                    continue
-                if min(rgb_distance(color, WATER), rgb_distance(color, LAVA)) < 20:
-                    continue
-                colors.append(color)
-    return colors
 
 
 class VanillaAssets:
@@ -217,12 +171,11 @@ class VanillaAssets:
         if not pixels:
             result = ((127, 127, 127), True, image)
         else:
-            # Quantized mode is more representative of a texture's visual material
-            # than a simple average dominated by highlights and black outlines.
-            quantized = [(r // 16, g // 16, b // 16) for r, g, b, _ in pixels]
-            bucket, _ = Counter(quantized).most_common(1)[0]
-            selected = [(r, g, b) for r, g, b, _ in pixels if (r // 16, g // 16, b // 16) == bucket]
-            rgb = tuple(round(sum(pixel[i] for pixel in selected) / len(selected)) for i in range(3))
+            # Trim extreme dark and bright details, then use channel medians.
+            # This keeps furnace openings and ore glints from taking over a face.
+            ordered = sorted(pixels, key=lambda p: (p[0] * 3 + p[1] * 6 + p[2]) / 10)
+            selected = ordered[len(ordered) // 10:max(len(ordered) // 10 + 1, len(ordered) * 9 // 10)]
+            rgb = tuple(sorted(pixel[i] for pixel in selected)[len(selected) // 2] for i in range(3))
             translucent = any(alpha < 250 for _, _, _, alpha in pixels) or len(pixels) < image.width * image.height
             result = (rgb, translucent, image)
         self.texture_stats[key] = result
@@ -230,102 +183,65 @@ class VanillaAssets:
 
 
 def reference_for_block(assets: VanillaAssets, models: list[str]) -> tuple[tuple[int, int, int], str, str]:
-    textures: list[str] = []
+    textures: list[tuple[str, str]] = []
     has_geometry = False
     for model in models:
         has_geometry = has_geometry or assets.has_geometry(model)
-        textures.extend(assets.resolved_textures(model).values())
-    unique = sorted(set(textures))
-    usable = [(texture, assets.texture(texture)) for texture in unique]
-    usable = [(texture, stat) for texture, stat in usable if stat[2] is not None]
+        textures.extend(assets.resolved_textures(model).items())
+    usable = [(key, texture, assets.texture(texture)) for key, texture in set(textures)]
+    usable = [(key, texture, stat) for key, texture, stat in usable if stat[2] is not None]
     if not usable:
         return (127, 127, 127), "", "model" if has_geometry else "special_renderer"
-    references = [stat[0] for _, stat in usable]
-    rgb = tuple(round(sum(value[channel] for value in references) / len(references)) for channel in range(3))
+    priority = {"side": 0, "all": 1, "top": 2, "particle": 3}
+    if any("grass_block_top" in texture for _, texture, _ in usable):
+        usable = sorted(usable, key=lambda item: (0 if "grass_block_top" in item[1] else 1, item[1], item[0]))
+    else:
+        usable = sorted(usable, key=lambda item: (priority.get(item[0], 4), item[1], item[0]))
+    _, source_texture, chosen = usable[0]
+    rgb = chosen[0]
     if not has_geometry:
-        return rgb, usable[0][0], "special_renderer"
-    translucent = any(stat[1] for _, stat in usable)
-    return rgb, usable[0][0], "cutout_or_translucent" if translucent else "opaque_model"
+        return rgb, source_texture, "special_renderer"
+    translucent = any(stat[1] for _, _, stat in usable)
+    return rgb, source_texture, "cutout_or_translucent" if translucent else "opaque_model"
 
 
-def assign_palette(blocks: list[dict[str, Any]]) -> None:
-    fixed = {"water": WATER, "lava": LAVA}
-    candidates = candidate_colors()
-    variable = [block for block in blocks if block["id"] not in fixed]
-    target_lab = [srgb_to_lab(tuple(block["vanilla_rgb"])) for block in variable]
-    candidate_lab = [srgb_to_lab(color) for color in candidates]
-    import numpy as np
-
-    costs = np.empty((len(variable), len(candidates)), dtype=np.float64)
-    for row, target in enumerate(target_lab):
-        costs[row, :] = [sum((a - b) ** 2 for a, b in zip(target, candidate)) for candidate in candidate_lab]
-        costs[row, :] += np.arange(len(candidates), dtype=np.float64) * 1e-10
-    rows, columns = linear_sum_assignment(costs)
-    for row, column in zip(rows, columns):
-        variable[row]["rgb"] = list(candidates[column])
-    for block in blocks:
-        if block["id"] in fixed:
-            block["rgb"] = list(fixed[block["id"]])
-        block["hex"] = "#" + "".join(f"{channel:02X}" for channel in block["rgb"])
-
-
-def outlined_texture(source: Image.Image | None, color: tuple[int, int, int]) -> Image.Image:
+def flat_texture(source: Image.Image | None, color: tuple[int, int, int]) -> Image.Image:
     if source is None:
         source = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
-    scale = 2
-    source = source.resize((source.width * scale, source.height * scale), Image.Resampling.NEAREST)
-    alpha = source.getchannel("A")
-    present = alpha.point(lambda value: 255 if value >= 32 else 0)
-    dilation = present.filter(ImageFilter.MaxFilter(5))
-    erosion = present.filter(ImageFilter.MinFilter(5))
-    edge = Image.new("L", present.size)
-    edge.putdata([max(0, outer - inner) for outer, inner in zip(dilation.getdata(), erosion.getdata())])
-    result = Image.new("RGBA", present.size, (0, 0, 0, 0))
-    fill = Image.new("RGBA", present.size, (*color, 255))
-    result.paste(fill, mask=present)
-    black = Image.new("RGBA", present.size, (0, 0, 0, 255))
-    result.paste(black, mask=edge)
-    return result
+    visible_alpha = sorted(pixel[3] for pixel in source.getdata() if pixel[3] >= 32)
+    alpha = visible_alpha[len(visible_alpha) // 2] if visible_alpha else 255
+    return Image.new("RGBA", source.size).copy() if not visible_alpha else Image.merge(
+        "RGBA",
+        (*[Image.new("L", source.size, channel) for channel in color],
+         source.getchannel("A").point(lambda value: alpha if value >= 32 else 0)),
+    )
 
 
 def fluid_texture(size: int, color: tuple[int, int, int], alpha: int, flowing: bool) -> Image.Image:
-    image = Image.new("RGBA", (size, size), (*color, alpha))
-    draw = ImageDraw.Draw(image)
-    width = max(2, size // 16)
-    if flowing:
-        # The fluid renderer rotates flowing UVs, so this asymmetric chevron is
-        # a camera-readable direction cue without changing the fluid ID color.
-        draw.line([(size * 0.18, size * 0.72), (size * 0.5, size * 0.28), (size * 0.82, size * 0.72)], fill=(0, 0, 0, 255), width=width)
-        draw.line([(size * 0.5, size * 0.28), (size * 0.5, size * 0.88)], fill=(0, 0, 0, 255), width=width)
-    else:
-        inset = max(3, size // 5)
-        draw.rectangle((inset, inset, size - inset - 1, size - inset - 1), outline=(0, 0, 0, 255), width=width)
-        draw.line((size // 2, inset, size // 2, size - inset - 1), fill=(0, 0, 0, 255), width=width)
-        draw.line((inset, size // 2, size - inset - 1, size // 2), fill=(0, 0, 0, 255), width=width)
-    return image
+    return Image.new("RGBA", (size, size), (*color, alpha))
 
 
-def write_shaders(pack: Path) -> None:
-    shader = """#version 330
-
-uniform sampler2D Sampler0;
-
-in vec2 texCoord0;
-
-out vec4 fragColor;
-
-void main() {
-    vec4 color = texture(Sampler0, texCoord0);
-#ifdef ALPHA_CUTOUT
-    if (color.a < ALPHA_CUTOUT) {
-        discard;
-    }
-#endif
-    fragColor = color;
-}
-"""
-    write_text(pack / "assets/minecraft/shaders/core/terrain.fsh", shader)
-    write_text(pack / "assets/minecraft/shaders/core/block.fsh", shader)
+def write_block_entity_textures(assets: VanillaAssets, pack: Path) -> int:
+    roots = ("chest/", "bed/", "signs/", "shulker/", "banner/")
+    prefix = "assets/minecraft/textures/entity/"
+    names = sorted(name for name in assets.names if name.startswith(prefix)
+                   and name.endswith(".png") and name[len(prefix):].startswith(roots))
+    for name in names:
+        source = Image.open(io.BytesIO(assets.archive.read(name))).convert("RGBA")
+        relative = name[len(prefix):]
+        if relative.startswith("banner/") and relative != "banner/base.png":
+            result = Image.new("RGBA", source.size, (0, 0, 0, 0))
+        else:
+            visible = sorted((pixel for pixel in source.getdata() if pixel[3] >= 32),
+                             key=lambda pixel: (pixel[0] * 3 + pixel[1] * 6 + pixel[2]) / 10)
+            trimmed = visible[len(visible) // 10:max(len(visible) // 10 + 1, len(visible) * 9 // 10)]
+            color = tuple(sorted(pixel[channel] for pixel in trimmed)[len(trimmed) // 2]
+                          for channel in range(3)) if trimmed else (127, 127, 127)
+            result = flat_texture(source, color)
+        destination = pack / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        result.save(destination)
+    return len(names)
 
 
 def safe_component(value: str) -> str:
@@ -356,22 +272,26 @@ def build_pack(assets: VanillaAssets, pack: Path) -> list[dict[str, Any]]:
         states[block_id] = state
         references[block_id] = models
 
-    assign_palette(blocks)
+    for block in blocks:
+        block["rgb"] = list(WATER if block["id"] == "water" else LAVA if block["id"] == "lava" else block["vanilla_rgb"])
+        block["hex"] = "#" + "".join(f"{channel:02X}" for channel in block["rgb"])
+        block["method_used_to_compute_color"] = (
+            "fixed_fluid_material_color" if block["id"] in {"water", "lava"}
+            else "trimmed_luminance_channel_median"
+        )
     block_by_id = {block["id"]: block for block in blocks}
 
     write_text(pack / ".nd-vision-generated", f"generator_version={GENERATOR_VERSION}\n")
     write_text(pack / "pack.mcmeta", dump_json({
         "pack": {
-            "description": "ND deterministic vision colors for Minecraft 1.21.11",
+            "description": "Andy simplified texture-derived Minecraft surfaces",
             "min_format": 75,
             "max_format": 75,
         }
     }))
     icon = Image.new("RGB", (128, 128), WATER)
     icon_draw = ImageDraw.Draw(icon)
-    icon_draw.rectangle((0, 0, 127, 127), outline=BLACK, width=12)
-    icon_draw.rectangle((31, 31, 96, 96), fill=LAVA, outline=BLACK, width=8)
-    icon_draw.ellipse((48, 48, 79, 79), fill=(255, 255, 255), outline=BLACK, width=5)
+    icon_draw.rectangle((31, 31, 96, 96), fill=LAVA)
     icon.save(pack / "pack.png")
 
     for block_id in sorted(states):
@@ -395,25 +315,15 @@ def build_pack(assets: VanillaAssets, pack: Path) -> list[dict[str, Any]]:
                 _, _, source_image = assets.texture(source_ref)
                 output_texture = pack / f"assets/andy_vision/textures/block/{block_id}/{texture_name}.png"
                 output_texture.parent.mkdir(parents=True, exist_ok=True)
-                outlined_texture(source_image, tuple(block["rgb"])).save(output_texture)
+                face_rgb = assets.texture(source_ref)[0]
+                flat_texture(source_image, face_rgb).save(output_texture)
             if not generated_textures:
                 generated_textures["all"] = f"andy_vision:block/{block_id}/solid"
                 output_texture = pack / f"assets/andy_vision/textures/block/{block_id}/solid.png"
                 output_texture.parent.mkdir(parents=True, exist_ok=True)
-                outlined_texture(None, tuple(block["rgb"])).save(output_texture)
+                flat_texture(None, tuple(block["rgb"])).save(output_texture)
 
-            # Models rendered exclusively through block-entity/special renderers
-            # receive a deterministic cube marker. The matching block-entity
-            # renderer is suppressed by the BODY mod while vision mode is active.
-            if not assets.has_geometry(model_ref) and block_id not in {"water", "lava"}:
-                model_copy = {
-                    "parent": "minecraft:block/cube_all",
-                    "textures": {"all": next(iter(generated_textures.values()))},
-                }
-                if block["render_class"] == "special_renderer":
-                    block["render_class"] = "synthetic_marker"
-            else:
-                model_copy.setdefault("textures", {}).update(generated_textures)
+            model_copy.setdefault("textures", {}).update(generated_textures)
 
             unique_path = f"{block_id}/{model_path}"
             replacements[model_ref] = f"andy_vision:block/{unique_path}"
@@ -429,24 +339,21 @@ def build_pack(assets: VanillaAssets, pack: Path) -> list[dict[str, Any]]:
     fluid_texture(32, WATER, 173, True).save(fluid_dir / "water_flow.png")
     fluid_texture(16, LAVA, 255, False).save(fluid_dir / "lava_still.png")
     fluid_texture(32, LAVA, 255, True).save(fluid_dir / "lava_flow.png")
-    write_shaders(pack)
+    write_block_entity_textures(assets, pack)
     return blocks
 
 
 def write_manifest(pack: Path, blocks: list[dict[str, Any]]) -> None:
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generator_version": GENERATOR_VERSION,
         "minecraft_version": "1.21.11",
         "resource_pack_format": 75,
         "pack_id": PACK_ID,
-        "reserved": {
-            "boundary": "#000000",
-            "water": "#1689D4",
-            "lava": "#FF5A00",
-        },
+        "fluid_base_colors": {"water": "#1689D4", "lava": "#FF5A00"},
         "water_alpha": 0.68,
-        "identity": "minecraft block registry id; state remains geometric",
+        "color_role": "texture-derived material cue, not a unique block identifier",
+        "notes": "RGB values are base texture colors. Vanilla face shading and biome tint can alter screenshot pixels.",
         "blocks": blocks,
     }
     write_text(pack / "palette.json", dump_json(manifest))
@@ -457,6 +364,76 @@ def write_manifest(pack: Path, blocks: list[dict[str, Any]]) -> None:
             block["render_class"], block["source_texture"],
         ]))
     write_text(pack / "palette.csv", "\n".join(rows) + "\n")
+
+
+COMMON_BLOCKS = """oak_log spruce_log birch_log jungle_log acacia_log dark_oak_log mangrove_log cherry_log
+oak_wood spruce_wood birch_wood oak_leaves spruce_leaves birch_leaves jungle_leaves acacia_leaves
+dark_oak_leaves mangrove_leaves cherry_leaves grass_block dirt coarse_dirt podzol stone cobblestone
+deepslate cobbled_deepslate granite diorite andesite sand red_sand gravel clay mud water lava obsidian
+crafting_table furnace blast_furnace smoker coal_ore iron_ore copper_ore gold_ore redstone_ore
+lapis_ore diamond_ore emerald_ore deepslate_coal_ore deepslate_iron_ore deepslate_copper_ore
+deepslate_gold_ore deepslate_redstone_ore deepslate_lapis_ore deepslate_diamond_ore
+oak_planks spruce_planks birch_planks jungle_planks acacia_planks dark_oak_planks mangrove_planks
+cherry_planks bedrock netherrack nether_bricks basalt blackstone glowstone torch glass snow ice
+short_grass tall_grass fern moss_block oak_sapling wheat cactus sugar_cane""".split()
+
+
+def write_common_reference(site: Path, manifest: dict[str, Any]) -> int:
+    by_id = {block["id"]: block for block in manifest["blocks"]}
+    entries = []
+    for block_id in COMMON_BLOCKS:
+        if block_id not in by_id:
+            continue
+        block = by_id[block_id]
+        entries.append({
+            "block_id": f"minecraft:{block_id}",
+            "representative_rgb": block["hex"],
+            "source_texture": block["source_texture"],
+            "method_used_to_compute_color": block["method_used_to_compute_color"],
+            "render_class": block["render_class"],
+        })
+    write_text(site / "common-blocks.json", dump_json({
+        "minecraft_version": "1.21.11",
+        "description": "Base texture colors for inspection only; biome tint and lighting can alter screenshot pixels.",
+        "blocks": entries,
+    }))
+    return len(entries)
+
+
+def write_texture_comparison(assets: VanillaAssets, pack: Path, site: Path) -> None:
+    samples = {
+        "stone": "minecraft:block/stone",
+        "dirt": "minecraft:block/dirt",
+        "oak_log": "minecraft:block/oak_log",
+        "oak_leaves": "minecraft:block/oak_leaves",
+        "grass_block_top": "minecraft:block/grass_block_top",
+        "sand": "minecraft:block/sand",
+        "gravel": "minecraft:block/gravel",
+        "cobblestone": "minecraft:block/cobblestone",
+    }
+    scale, row_height = 5, 116
+    sheet = Image.new("RGB", (420, row_height * len(samples) + 28), (245, 246, 242))
+    draw = ImageDraw.Draw(sheet)
+    draw.text((164, 7), "VANILLA", fill=(20, 20, 20))
+    draw.text((290, 7), "SIMPLIFIED", fill=(20, 20, 20))
+    for row, (label, resource) in enumerate(samples.items()):
+        source = assets.texture(resource)[2]
+        if source is None:
+            continue
+        block_id = "grass_block" if label == "grass_block_top" else label
+        digest = hashlib.sha1(resource.encode("utf-8")).hexdigest()[:8]
+        folder = pack / f"assets/andy_vision/textures/block/{block_id}"
+        matches = sorted(folder.glob(f"*_{digest}.png"))
+        if not matches:
+            continue
+        simplified = Image.open(matches[0]).convert("RGBA")
+        y = 32 + row * row_height
+        draw.text((8, y + 38), label, fill=(20, 20, 20))
+        for x, image in ((155, source), (285, simplified)):
+            resized = image.resize((80, 80), Image.Resampling.NEAREST)
+            sheet.paste(resized, (x, y), resized)
+    draw.text((8, row_height * len(samples) + 7), "Base textures; grass and leaves receive biome tint in game.", fill=(45, 45, 45))
+    sheet.save(site / "common-textures-before-after.png")
 
 
 def write_site(site: Path, manifest: dict[str, Any]) -> None:
@@ -476,7 +453,7 @@ def write_site(site: Path, manifest: dict[str, Any]) -> None:
     <header>
       <p class="eyebrow">MINECRAFT 1.21.11 · ANDY BODY</p>
       <h1>ND Vision Palette</h1>
-      <p class="lede">The deterministic association between rendered color and block registry ID.</p>
+      <p class="lede">Representative material colors from vanilla textures. Similar blocks may share colors; lighting and biome tint affect the scene.</p>
     </header>
     <section class="controls" aria-label="Palette controls">
       <label><span>Find a block</span><input id="search" type="search" placeholder="oak, ore, #AABBCC…" autofocus></label>
@@ -484,7 +461,6 @@ def write_site(site: Path, manifest: dict[str, Any]) -> None:
       <output id="count"></output>
     </section>
     <aside class="legend">
-      <span><i style="--color:#000"></i>Boundary / motif</span>
       <span><i style="--color:#1689D4"></i>Water · alpha 0.68</span>
       <span><i style="--color:#FF5A00"></i>Lava</span>
     </aside>
@@ -511,7 +487,7 @@ def write_site(site: Path, manifest: dict[str, Any]) -> None:
     for index, block in enumerate(manifest["blocks"]):
         x = (index % columns) * swatch
         y = (index // columns) * swatch
-        draw.rectangle((x + 3, y + 3, x + swatch - 4, y + swatch - 4), fill=tuple(block["rgb"]), outline=BLACK, width=3)
+        draw.rectangle((x + 3, y + 3, x + swatch - 4, y + swatch - 4), fill=tuple(block["rgb"]))
     sheet.save(site / "palette-contact-sheet.png")
 
 
@@ -555,6 +531,8 @@ def main() -> None:
     replace_generated(args.output, build)
     manifest = json.loads((args.output / "palette.json").read_text(encoding="utf-8"))
     replace_generated(args.site, lambda staging: write_site(staging, manifest))
+    common_count = write_common_reference(args.site, manifest)
+    write_texture_comparison(assets, args.output, args.site)
     if args.install:
         install_target = args.install.resolve() / PACK_FOLDER
         replace_generated(install_target, lambda staging: shutil.copytree(args.output, staging, dirs_exist_ok=True))
@@ -562,6 +540,7 @@ def main() -> None:
     print(f"Generated {len(generated_blocks)} block IDs at {args.output}")
     print("Render classes: " + ", ".join(f"{key}={counts[key]}" for key in sorted(counts)))
     print(f"Palette site: {args.site / 'index.html'}")
+    print(f"Common-block reference: {common_count} entries at {args.site / 'common-blocks.json'}")
     if args.install:
         print(f"Installed BODY-only pack: {args.install.resolve() / PACK_FOLDER}")
 

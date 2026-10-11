@@ -17,4 +17,29 @@ final class NativeTargetingPickupTest {
         assertFalse(NativeTargeting.itemWithinPickupReach(new Vec3d(2.0, 64.2, 0.5), feet));
         assertFalse(NativeTargeting.itemWithinPickupReach(new Vec3d(0.5, 67.0, 0.5), feet));
     }
+
+    @Test
+    void lastObservedLogPositionRejectsTheStaleAlreadyAtGoalStance() {
+        Vec3d observedDrop = new Vec3d(-397.291, 64.375, 212.484);
+
+        assertFalse(NativeTargeting.itemWithinPickupReach(
+            observedDrop,
+            new BlockPos(-396, 64, 212)
+        ));
+        assertTrue(NativeTargeting.itemWithinPickupReach(
+            observedDrop,
+            new BlockPos(-397, 64, 212)
+        ));
+    }
+
+    @Test
+    void starterStoneDropOutsideClearCorridorCanUseAHeadClearanceGoal() {
+        Vec3d observedDrop = new Vec3d(-408.72265625, 59, 188.875);
+        BlockPos corridor = new BlockPos(-409, 59, 187);
+        BlockPos clearable = new BlockPos(-409, 59, 188);
+
+        assertFalse(NativeTargeting.itemWithinPickupReach(observedDrop, corridor));
+        assertTrue(NativeTargeting.itemWithinPickupReach(observedDrop, clearable));
+        assertTrue(NativeTargeting.pickupRecoveryEndpointAllowed(true, true, false, true, false));
+    }
 }

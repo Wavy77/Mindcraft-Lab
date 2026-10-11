@@ -17,7 +17,7 @@ import net.minecraft.util.math.Vec3d;
  */
 public final class NativeWaterSafetyController {
     static final int TAKEOVER_AIR = 280;
-    static final int MANAGED_DIVE_EMERGENCY_AIR = 60;
+    static final int MANAGED_DIVE_EMERGENCY_AIR = 30; // One of ten bubbles at the normal 300-air capacity.
     static final int RELEASE_AIR = 299;
     private static final int BASE_HORIZONTAL_RADIUS = 16;
     private static final int BASE_VERTICAL_RADIUS = 24;
@@ -34,7 +34,14 @@ public final class NativeWaterSafetyController {
     private int searchAttempt;
     private int lastCandidateCount;
     private String detail = "idle";
-    private boolean taskManagedDive;
+    // Permissive by default: a new task does not have to register in a whitelist.
+    private boolean conservativeBreathing;
+    private BreathingGoalSearch.Search airSearch;
+    private List<BreathingGoalSearch.Candidate> airCandidates;
+    private BlockPos rememberedAir;
+    private boolean airScanComplete;
+
+    public boolean active() { return active; }
 
     public NativeWaterSafetyController(
         PlannerPort escapePlanner,
@@ -46,6 +53,7 @@ public final class NativeWaterSafetyController {
 
     public void tick(MinecraftClient client, MotorIntentBus bus, long nowNanos) {
         if (client.player == null || client.world == null) {
+            rememberedAir = null;
             release(client, bus, "body_not_in_world");
             return;
         }
@@ -53,9 +61,13 @@ public final class NativeWaterSafetyController {
             client.player.isSubmergedInWater(),
             client.player.getAir(),
             active,
-            taskManagedDive
+            !conservativeBreathing
         );
         if (!active) {
+            BlockPos feet = com.wavy.andynative.planner.NativeMotorPlanner.playerFeet(client);
+            MinecraftAirView view = new MinecraftAirView(client);
+            if (!client.player.isSubmergedInWater() && view.air(feet) && view.air(feet.up())
+                && view.solidSupport(feet.down())) rememberedAir = feet;
             release(client, bus, "breathing_recovered");
             return;
         }
@@ -64,8 +76,9 @@ public final class NativeWaterSafetyController {
             selectEscapeGoal(client);
         }
         if (escapeGoal == null) {
-            detail = "waiting_for_quality_air_route";
-            bus.submit(MotorSource.SAFETY, MotorSnapshot.NEUTRAL, nowNanos);
+            detail = escapePlanner.planningPending() ? "air_route_planning_pending" : "air_scan_pending";
+            // With one bubble left, don't spend the remaining air standing still during a scan.
+            bus.submit(MotorSource.SAFETY, emergencyBuoyancy(), nowNanos);
             return;
         }
 
@@ -74,12 +87,18 @@ public final class NativeWaterSafetyController {
         if ("failed".equals(plannerState) || "cancelled".equals(plannerState)) {
             detail = "escape_route_" + plannerState;
             escapeGoal = null;
+            airSearch = null;
+            airCandidates = null;
             searchAttempt++;
             nextSearchTick = client.world.getTime() + RETRY_TICKS;
-            bus.submit(MotorSource.SAFETY, MotorSnapshot.NEUTRAL, nowNanos);
+            bus.submit(MotorSource.SAFETY, emergencyBuoyancy(), nowNanos);
         } else if ("succeeded".equals(plannerState)) {
             detail = "at_quality_air_waiting_for_breath";
-            bus.submit(MotorSource.SAFETY, MotorSnapshot.NEUTRAL, nowNanos);
+            boolean surface = client.player.isSubmergedInWater()
+                && client.world.getBlockState(escapeGoal.up()).isAir();
+            bus.submit(MotorSource.SAFETY, surface ? new MotorSnapshot(
+                false, false, false, false, true, false, false, false, false, -1, 0, 0)
+                : MotorSnapshot.NEUTRAL, nowNanos);
         } else {
             detail = "routing_to_quality_air";
         }
@@ -99,18 +118,30 @@ public final class NativeWaterSafetyController {
             client.player.getY(),
             client.player.getZ()
         );
-        List<BreathingGoalSearch.Candidate> candidates = BreathingGoalSearch.find(
-            new MinecraftAirView(client),
-            origin,
-            horizontalRadius,
-            verticalRadius,
-            MAX_ROUTE_GOALS
-        );
+        if (airSearch == null) {
+            airSearch = new BreathingGoalSearch.Search(new MinecraftAirView(client), origin,
+                horizontalRadius, verticalRadius, MAX_ROUTE_GOALS, true);
+            airCandidates = null;
+            airScanComplete = false;
+            MinecraftAirView view = new MinecraftAirView(client);
+            if (rememberedAir != null && view.loaded(rememberedAir) && view.air(rememberedAir)
+                && view.air(rememberedAir.up()) && view.solidSupport(rememberedAir.down())) {
+                airCandidates = List.of(new BreathingGoalSearch.Candidate(rememberedAir, 2, 2,
+                    Math.sqrt(origin.getSquaredDistance(rememberedAir)), 0));
+            }
+        }
+        if (airCandidates == null) {
+            airScanComplete = airSearch.advance(4096, com.wavy.andynative.planner.PlanningBudget.deadline());
+            if (!airScanComplete && airSearch.candidates().isEmpty()) return;
+            airCandidates = airSearch.candidates();
+        }
+        List<BreathingGoalSearch.Candidate> candidates = airCandidates;
         lastCandidateCount = candidates.size();
-        Optional<BlockPos> selected = escapePlanner.findReachableGoal(
+        Optional<BlockPos> selected = escapePlanner.findReachableGoalWithoutDigging(
             client,
             candidates.stream().map(BreathingGoalSearch.Candidate::feet).toList()
         );
+        if (escapePlanner.planningPending()) return;
         rankingLogger.recordAirEscapeDecision(
             client.world.getTime(),
             origin,
@@ -120,21 +151,34 @@ public final class NativeWaterSafetyController {
             selected.orElse(null)
         );
         if (selected.isEmpty()) {
+            if (rememberedAir != null && candidates.size() == 1 && candidates.getFirst().feet().equals(rememberedAir)) {
+                rememberedAir = null;
+                airCandidates = null;
+                return;
+            }
+            if (!airScanComplete) {
+                airCandidates = null;
+                return;
+            }
             detail = candidates.isEmpty()
                 ? "no_quality_air_candidates"
                 : "no_reachable_quality_air";
             searchAttempt++;
+            airSearch = null;
+            airCandidates = null;
             nextSearchTick = client.world.getTime() + RETRY_TICKS;
             return;
         }
         escapeGoal = selected.get().toImmutable();
-        escapePlanner.goTo(Vec3d.ofBottomCenter(escapeGoal), MotorSource.SAFETY, 0.45);
+        escapePlanner.goToWithoutDigging(Vec3d.ofBottomCenter(escapeGoal), MotorSource.SAFETY, 0.45);
         detail = "escape_route_requested";
     }
 
     private void release(MinecraftClient client, MotorIntentBus bus, String reason) {
         if (active || escapeGoal != null) escapePlanner.cancel(client, reason);
         active = false;
+        airSearch = null;
+        airCandidates = null;
         escapeGoal = null;
         nextSearchTick = 0L;
         searchAttempt = 0;
@@ -144,7 +188,7 @@ public final class NativeWaterSafetyController {
     }
 
     static boolean shouldTakeOver(boolean submerged, int air, boolean alreadyActive) {
-        return shouldTakeOver(submerged, air, alreadyActive, false);
+        return shouldTakeOver(submerged, air, alreadyActive, true);
     }
 
     static boolean shouldTakeOver(
@@ -157,8 +201,13 @@ public final class NativeWaterSafetyController {
         return submerged && air <= (taskManagedDive ? MANAGED_DIVE_EMERGENCY_AIR : TAKEOVER_AIR);
     }
 
-    public void setTaskManagedDive(boolean taskManagedDive) {
-        this.taskManagedDive = taskManagedDive;
+    /** Explicit opt-out for a context that needs an early emergency retreat. */
+    public void setConservativeBreathing(boolean conservativeBreathing) {
+        this.conservativeBreathing = conservativeBreathing;
+    }
+
+    static MotorSnapshot emergencyBuoyancy() {
+        return new MotorSnapshot(false, false, false, false, true, false, false, false, false, -1, 0, 0);
     }
 
     public JsonObject status() {
@@ -168,7 +217,9 @@ public final class NativeWaterSafetyController {
         result.addProperty("detail", detail);
         result.addProperty("search_attempt", searchAttempt);
         result.addProperty("candidate_count", lastCandidateCount);
-        result.addProperty("task_managed_dive", taskManagedDive);
+        result.addProperty("task_managed_dive", !conservativeBreathing);
+        result.addProperty("conservative_breathing", conservativeBreathing);
+        result.addProperty("takeover_air", conservativeBreathing ? TAKEOVER_AIR : MANAGED_DIVE_EMERGENCY_AIR);
         if (escapeGoal != null) {
             JsonObject goal = new JsonObject();
             goal.addProperty("x", escapeGoal.getX());
@@ -202,6 +253,14 @@ public final class NativeWaterSafetyController {
             BlockState state = client.world.getBlockState(pos);
             return state.getFluidState().isEmpty()
                 && !state.getCollisionShape(client.world, pos).isEmpty();
+        }
+
+        @Override
+        public boolean openWater(BlockPos pos) {
+            if (client.world == null) return false;
+            BlockState state = client.world.getBlockState(pos);
+            return state.getFluidState().isIn(net.minecraft.registry.tag.FluidTags.WATER)
+                && state.getCollisionShape(client.world, pos).isEmpty();
         }
     }
 }

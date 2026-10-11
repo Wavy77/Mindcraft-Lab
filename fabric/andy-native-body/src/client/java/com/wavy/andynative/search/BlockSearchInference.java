@@ -28,6 +28,13 @@ public final class BlockSearchInference {
         BlockPos broken,
         String preferredPatchId
     ) {
+        return afterSuccessfulBreak(options, candidates, broken, preferredPatchId, null);
+    }
+
+    public static List<BlockSearch.Candidate> afterSuccessfulBreak(
+        BlockSearch.Options options, List<BlockSearch.Candidate> candidates, BlockPos broken,
+        String preferredPatchId, java.util.function.Predicate<BlockPos> observedAir
+    ) {
         List<BlockSearch.Candidate> inferred = new ArrayList<>();
         for (BlockSearch.Candidate candidate : candidates) {
             if (candidate.coord().equals(broken)) continue;
@@ -39,14 +46,17 @@ public final class BlockSearchInference {
             Map<String, String> metadata = new LinkedHashMap<>(candidate.metadata());
             int oldAir = integer(metadata, "air_neighbors");
             int oldSolid = integer(metadata, "solid_neighbors");
-            metadata.put("air_neighbors", Integer.toString(oldAir + 1));
+            int air = observedAir == null ? oldAir + 1 : (int) java.util.Arrays.stream(
+                net.minecraft.util.math.Direction.values()).filter(direction -> observedAir.test(candidate.coord().offset(direction))).count();
+            metadata.put("air_neighbors", Integer.toString(Math.min(6, air)));
             metadata.put("solid_neighbors", Integer.toString(Math.max(0, oldSolid - 1)));
             metadata.put("patch_frontier", "true");
             metadata.put("frontier_rank", "0");
 
             LinkedHashSet<String> reasons = new LinkedHashSet<>(candidate.reasons());
-            reasons.add("inferred_air_neighbor_after_break");
-            reasons.add("exposed");
+            reasons.add(observedAir == null ? "inferred_air_neighbor_after_break" : "observed_neighbors_after_break");
+            if (air > 0) reasons.add("exposed");
+            else reasons.remove("exposed");
             if (candidate.family() == BlockSearch.Family.LOG
                 && candidate.coord().getX() == broken.getX()
                 && candidate.coord().getZ() == broken.getZ()
@@ -55,7 +65,7 @@ public final class BlockSearchInference {
                 reasons.add("lower_trunk");
             }
             double knowledgeBias = decimal(metadata, "knowledge_bias");
-            if (oldAir == 0) {
+            if (oldAir == 0 && air > 0) {
                 switch (candidate.family()) {
                     case LOG -> {
                         knowledgeBias = Math.max(knowledgeBias, options.priorWeights().logExposed());
@@ -77,7 +87,7 @@ public final class BlockSearchInference {
                 }
             }
             metadata.put("knowledge_bias", format(knowledgeBias));
-            double score = score(options, metadata, true);
+            double score = score(options, metadata, air > 0);
             inferred.add(new BlockSearch.Candidate(
                 candidate.coord(),
                 candidate.blockName(),

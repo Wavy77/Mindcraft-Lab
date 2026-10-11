@@ -1,6 +1,6 @@
-# ND Vision Pack
+# Andy simplified vision pack
 
-This directory contains the reproducible generator, decoder manifest, and human palette browser for Andy's Minecraft 1.21.11 BODY client.
+The generator reads the Minecraft 1.21.11 client JAR and replaces block-model textures with flat material colors. It retains blockstates, model elements, face assignments, and the original transparency silhouette. F8 toggles the resource pack in Andy's BODY client only.
 
 Generate and install into the isolated BODY run directory:
 
@@ -16,8 +16,10 @@ python3 vision-pack/validate_vision_pack.py \
   --installed fabric/andy-native-body/run/andy/resourcepacks/nd-vision-1.21.11
 ```
 
-Open `vision-pack/site/index.html` to browse or search the complete block-to-color association. The page is self-contained and works from a local `file://` URL.
+The generator takes each source texture's visible pixels, removes the darkest and brightest 10% by luminance, and uses the median of each RGB channel. Every visible pixel in the generated texture gets that one color. Alpha becomes the original shape mask with a uniform visible alpha, so leaves and other cutouts retain their silhouette without internal texture or added outlines. Water and lava use solid blue and orange textures with no motifs; water remains translucent. Similar textures can produce identical colors.
 
-The generated pack is pinned to Minecraft 1.21.11/resource format 75. `#000000` is reserved for boundaries and fluid motifs. Water uses `#1689D4` at alpha 0.68, while lava uses opaque `#FF5A00`. Transparent water is decoded by its base color plus motif rather than by treating a composited screenshot pixel as an exact RGB identity.
+Vanilla lighting, face shading, and biome tint remain active. Ambient occlusion and biome blend are disabled by the existing F8 control while the pack is active; prior settings are restored when it turns off. The lookup records base texture colors; screen pixels can vary with lighting, tint, and water compositing. Chest, bed, sign, shulker-box, and banner artwork is flattened; banner pattern layers become transparent. Their rendered geometry remains intact. Other special block-entity renderers may retain vanilla artwork.
 
-Press **F8** in Andy's BODY window to toggle the pack for the current session. The binding is not registered in the OPERATOR client. Vision mode temporarily selects nearest filtering, zero mipmaps, zero biome blending, and disabled ambient occlusion, then restores Andy's prior settings when switched off. Special block-entity renderers are suppressed only while BODY vision mode is active; their generated block models provide deterministic colored markers.
+`vision-pack/site/common-blocks.json` is the machine-readable reference for common blocks. `vision-pack/site/index.html` browses the full manifest. Neither is read by Andy's concepts or behavior. `vision-pack/site/common-textures-before-after.png` compares representative source textures and generated flat textures side by side. The validator checks blockstate structure. For an in-world comparison, face the same terrain in Andy's BODY window and press F8 twice, capturing one frame in each mode. The operator client is unaffected.
+
+Generated files are installed only under `fabric/andy-native-body/run/andy/resourcepacks`. A running BODY client may need F8 off and on again to reload a newly generated pack.

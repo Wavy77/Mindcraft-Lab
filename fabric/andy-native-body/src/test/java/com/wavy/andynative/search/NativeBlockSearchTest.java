@@ -24,6 +24,17 @@ final class NativeBlockSearchTest {
     private static final BlockPos ORIGIN = new BlockPos(0, 64, 0);
 
     @Test
+    void dryGravelOutranksEquidistantFluidAdjacentGravel() {
+        FakeWorld world = new FakeWorld();
+        world.put(observation(3, 64, 0, "gravel", false, "", "", false, 0, 1, 5, 0, 0));
+        world.put(observation(-3, 64, 0, "gravel", false, "", "", false, 0, 1, 5, 0, 2));
+        Result result = run(new NativeBlockSearch(), Target.of("gravel", Set.of("gravel")), world, smallOptions(5));
+        assertEquals(new BlockPos(3, 64, 0), result.candidates().getFirst().coord());
+        assertTrue(result.candidates().getFirst().reasons().contains("dry_gravel"));
+        assertTrue(result.candidates().stream().noneMatch(candidate -> candidate.reasons().contains("fluid_nearby")));
+    }
+
+    @Test
     void genericSearchFindsMatchingNearbyBlocksThroughThePublicApi() {
         FakeWorld world = new FakeWorld();
         world.put(block(2, 64, 0, "dirt"));
@@ -155,6 +166,21 @@ final class NativeBlockSearchTest {
             assertTrue(result.candidates().getFirst().reasons().contains("source_like"));
             assertTrue(result.candidates().stream().anyMatch(candidate -> candidate.reasons().contains("flowing")));
         }
+    }
+
+    @Test
+    void sourceWaterQueryUsesTheSharedIncrementalScanWithoutRetainingFlow() {
+        FakeWorld world = new FakeWorld();
+        world.put(fluid(1, 64, 0, "water", false, 4));
+        world.put(fluid(2, 64, 0, "water", true, 8));
+
+        Result result = run(new NativeBlockSearch(), Target.of("water_source", Set.of()),
+            world, smallOptions(4));
+
+        assertEquals("found", result.status());
+        assertEquals(List.of(new BlockPos(2, 64, 0)),
+            result.rankedReservoir().stream().map(Candidate::coord).toList());
+        assertTrue(result.candidates().getFirst().reasons().contains("source_like"));
     }
 
     @Test

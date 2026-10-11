@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { expandNativeProcedures } from './procedural_chains.js';
 import path from 'node:path';
 import { NativeRunLogger, formatNativeRunResult } from './run_logger.js';
 import { inventoryItemCount, planNativeChain } from './chain_preflight.js';
@@ -48,6 +49,17 @@ function composedChildren(entry, entries, active = new Set()) {
 }
 
 function entrySatisfiedByState(entry, state) {
+    const evidence = entry?.preflight?.completion_evidence;
+    if (evidence) {
+        const inventory = Array.isArray(evidence.inventory) ? evidence.inventory : [];
+        const status = Array.isArray(evidence.status) ? evidence.status : [];
+        return inventory.every(({ key, count = 1 }) => stateItemCount(state, key) >= Number(count))
+            && status.every(({ path, equals }) => {
+                const value = String(path || '').split('.').filter(Boolean)
+                    .reduce((current, key) => current?.[key], state);
+                return value === equals;
+            });
+    }
     const targets = entryTargets(entry);
     return targets.length > 0 && targets.every((target) => (
         stateItemCount(state, target.key) >= Number(target.count ?? 1)
@@ -122,6 +134,19 @@ function captureBindings(result, bindings) {
         'portal_anchor_y',
         'portal_anchor_z',
         'portal_anchor_rot',
+        'portal_anchor_support_x',
+        'portal_anchor_support_y',
+        'portal_anchor_support_z',
+        'portal_anchor_support_required',
+        'portal_anchor_clearance_required',
+        'portal_anchor_geometric_windows',
+        'portal_anchor_edge_depth',
+        'portal_anchor_candidate_sides',
+        'portal_anchor_surface_candidate_sides',
+        'portal_anchor_selection_pass',
+        'portal_anchor_selection_strategy',
+        'portal_anchor_surface',
+        'portal_anchor_rejected_candidate_layers',
         'portal_replay_path',
         'portal_replay_action_count',
         'portal_symbolic_plan_path',
@@ -267,12 +292,11 @@ export class NativeChainRunner {
         this.onConcise = options.onConcise;
         this.chainFiles = options.chainFiles ?? [
             path.join(this.rootDir, 'bots', this.agentName, 'native_chains.json'),
-            path.join(this.rootDir, 'bots', this.agentName, 'task_memories.json'),
         ];
     }
 
     isRunChain(input) {
-        return /^\/?andy\s+!runChain\(/i.test(String(input).trim())
+        return /^\/?(?:andy|nd)\s+!runChain\(/i.test(String(input).trim())
             || /^!runChain\(/i.test(String(input).trim());
     }
 
@@ -285,7 +309,7 @@ export class NativeChainRunner {
                 if (error.code !== 'ENOENT') throw error;
             }
         }
-        return entries;
+        return expandNativeProcedures(entries);
     }
 
     async resolve(instruction) {
@@ -306,7 +330,7 @@ export class NativeChainRunner {
     }
 
     async run(input, options = {}) {
-        const normalizedLine = String(input).trim().replace(/^\/andy\s+/, '');
+        const normalizedLine = String(input).trim().replace(/^\/(?:andy|nd)\s+/i, '');
         const requested = runChainTarget(normalizedLine);
         const resolvedEntry = options._resolvedEntry ?? await this.resolve(requested);
         const label = resolvedEntry?.instruction || requested;
@@ -330,6 +354,7 @@ export class NativeChainRunner {
         }
 
         const entries = options._entries ?? await this.loadEntries();
+        logger.chainId = resolvedEntry.id || label;
         if (resolvedEntry.compose_entries?.length) {
             return this.#runComposedEntry(resolvedEntry, entries, options, logger, ownsLogger);
         }
@@ -388,6 +413,7 @@ export class NativeChainRunner {
 
         logger.signal(label, nodes[0].label, true);
         for (let nodeIndex = 0; nodeIndex < nodes.length; nodeIndex++) {
+            logger.chainId = entry.id || label;
             const node = nodes[nodeIndex];
             for (const template of node.commands) {
                 let command;
@@ -404,7 +430,7 @@ export class NativeChainRunner {
                         const reason = error?.message || String(error);
                         if (error?.status) logger.output(error.status);
                         else logger.output(reason);
-                        const repair = repairAttempts < 4
+                        const repair = !options.signal?.aborted && repairAttempts < 4
                             ? await this.#repairMissingMaterial({
                                 node,
                                 error,
@@ -415,10 +441,12 @@ export class NativeChainRunner {
                             })
                             : { repaired: false };
                         if (repair.repaired) {
+                            logger.chainId = entry.id || label;
                             repairAttempts++;
                             continue;
                         }
                         if (logger.currentNode !== node.label) {
+                            logger.chainId = entry.id || label;
                             logger.beginNode(node.label, command || template);
                             if (error?.status) logger.output(error.status);
                             else logger.output(reason);
@@ -452,6 +480,7 @@ export class NativeChainRunner {
     }
 
     async #repairMissingMaterial({ node, error, entries, options, logger, sourceEntry }) {
+        if (options.signal?.aborted) return { repaired: false, reason: 'Stopped by operator' };
         let state;
         try {
             state = await this.router.execute('!state', {
@@ -597,6 +626,7 @@ export class NativeChainRunner {
                 _activeCompositions: active,
                 _continuationLabel: continuation,
             });
+            logger.chainId = entry.id || entry.instruction;
             if (!/^\[RUN_CHAIN\] state=success$/m.test(result)) {
                 const reason = result.match(/^\[RUN_CHAIN\] reason=(.+)$/m)?.[1]
                     || `child chain ${child.instruction || child.id} failed`;
@@ -616,11 +646,19 @@ export class NativeChainRunner {
     }
 
     async #executeNodeCommand(node, command, options, logger) {
-        const execute = () => this.router.execute(command, {
-            waitForCompletion: true,
-            timeoutMs: options.timeoutMs,
-            onStatus: (event, payload) => logger.status(event, payload),
-        });
+        const execute = async (repeatUntil = null) => {
+            options.signal?.throwIfAborted();
+            const result = await this.router.execute(command, {
+                signal: options.signal,
+                waitForCompletion: true,
+                timeoutMs: options.timeoutMs,
+                onStatus: (event, payload) => logger.status(event, payload),
+                ...(options.conceptApproachTrial ? { conceptApproachTrial: options.conceptApproachTrial } : {}),
+                ...(repeatUntil ? { repeatUntil } : {}),
+            });
+            options.signal?.throwIfAborted();
+            return result;
+        };
         const repeat = node.repeat_until;
         if (!repeat?.key) return execute();
         const desired = Number(repeat.count ?? 1);
@@ -641,8 +679,30 @@ export class NativeChainRunner {
         if (stateItemCount(state, repeat.key) >= desired) {
             return { state: 'succeeded', repeat_until: repeat.key, attempts: 0, observed: desired };
         }
+        const persistentCollection = /^!collectBlocks\(/i.test(command);
         let result;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        let firstAttempt = 1;
+        if (persistentCollection) {
+            result = await execute({ key: repeat.key, count: desired, maxAttempts });
+            state = await readState();
+            const observed = stateItemCount(state, repeat.key);
+            if (observed >= desired) {
+                return typeof result === 'object' && result !== null
+                    ? { ...result, repeat_until: repeat.key,
+                        attempts: Number(result.attempts ?? 1), observed }
+                    : { result, repeat_until: repeat.key, attempts: 1, observed };
+            }
+            // A stale BODY ignores the optional repeat fields and completes one
+            // block. Retain the old loop as a compatibility fallback until BODY
+            // is restarted with the persistent collector.
+            if (result?.repeat_until === repeat.key) {
+                throw new Error(
+                    `${node.id} did not obtain ${repeat.key} x${desired} after ${maxAttempts} attempts`
+                );
+            }
+            firstAttempt = 2;
+        }
+        for (let attempt = firstAttempt; attempt <= maxAttempts; attempt++) {
             result = await execute();
             state = await readState();
             const observed = stateItemCount(state, repeat.key);

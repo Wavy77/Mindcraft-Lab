@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Andy GraphML Visualizer</title>
     <link rel="stylesheet" href="./styles.css?v=20260819-1">
+    <link rel="stylesheet" href="./primitive-motor.css?v=20261011-1">
   </head>
   <body>
     <main class="app-shell">
@@ -54,6 +55,7 @@
             <div class="view-tabs" role="tablist" aria-label="Visualizer view">
               <button id="graphViewTab" type="button" class="active" role="tab" aria-selected="true" aria-controls="cy">Graph</button>
               <button id="conceptViewTab" type="button" role="tab" aria-selected="false" aria-controls="conceptWebView">Concept Web</button>
+              <button id="motorViewTab" type="button" role="tab" aria-selected="false" aria-controls="primitiveMotorView">Primitive Motor</button>
             </div>
             <label class="field-label" for="layoutMode">Layout</label>
             <select id="layoutMode">
@@ -293,6 +295,7 @@
         </header>
         <div id="cy"></div>
         <div id="conceptWebView" class="concept-web-view" hidden></div>
+        <div id="primitiveMotorView" class="primitive-motor-view" hidden></div>
         <div id="signalLayer" class="signal-layer" aria-hidden="true"></div>
       </section>
     </main>
@@ -301,6 +304,6 @@
     <script src="/vendor/cose-base.js"></script>
     <script src="/vendor/cytoscape.min.js"></script>
     <script src="/vendor/cytoscape-fcose.js"></script>
-    <script src="./app.js?v=20260819-1"></script>
+    <script src="./app.js?v=20261011-1"></script>
   </body>
 </html>

@@ -11,6 +11,7 @@ export const AGENT_LOG_FOLDERS = Object.freeze({
     trajectory: 'motion trajectory log',
     ranking: 'ranking log',
     pathPlan: 'path-plan log',
+    routeFunction: 'function log',
 });
 
 export function agentLogDirectory(agentDir, kind = 'instruction') {

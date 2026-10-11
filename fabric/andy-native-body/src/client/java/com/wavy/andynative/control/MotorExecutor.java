@@ -25,10 +25,35 @@ public final class MotorExecutor {
         MotorIntentBus.ResolvedIntent resolved = bus.drain(System.nanoTime());
         MotorSnapshot requested = client.currentScreen == null ? resolved.snapshot() : MotorSnapshot.NEUTRAL;
         apply(client, requested);
-        recorder.recordApplied(client, clientTick, resolved.source(), requested);
-        keystrokeHistory.record(clientTick, requested);
-        last = requested.withoutMouseDelta();
-        lastSource = resolved.source();
+        observe(client, clientTick, resolved.source(), requested);
+    }
+
+    /**
+     * Observes vanilla input without writing any key state back to Minecraft.
+     * This is the critical boundary for focused, direct BODY teleoperation.
+     */
+    public void tickDirect(MinecraftClient client, long clientTick, double mouseDx, double mouseDy) {
+        int hotbarSlot = client.player == null ? -1 : client.player.getInventory().getSelectedSlot();
+        MotorSnapshot physical = client.currentScreen == null
+            ? new MotorSnapshot(
+                client.options.forwardKey.isPressed(),
+                client.options.backKey.isPressed(),
+                client.options.leftKey.isPressed(),
+                client.options.rightKey.isPressed(),
+                client.options.jumpKey.isPressed(),
+                client.options.sprintKey.isPressed(),
+                client.options.sneakKey.isPressed(),
+                client.options.attackKey.isPressed(),
+                client.options.useKey.isPressed(),
+                hotbarSlot,
+                mouseDx,
+                mouseDy
+            )
+            : new MotorSnapshot(
+                false, false, false, false, false, false, false, false, false,
+                hotbarSlot, 0.0, 0.0
+            );
+        observe(client, clientTick, MotorSource.TELEOP, physical);
     }
 
     public void neutralize(MinecraftClient client) {
@@ -43,6 +68,13 @@ public final class MotorExecutor {
 
     public MotorSource lastSource() {
         return lastSource;
+    }
+
+    private void observe(MinecraftClient client, long clientTick, MotorSource source, MotorSnapshot snapshot) {
+        recorder.recordApplied(client, clientTick, source, snapshot);
+        keystrokeHistory.record(clientTick, snapshot);
+        last = snapshot.withoutMouseDelta();
+        lastSource = source;
     }
 
     private void apply(MinecraftClient client, MotorSnapshot state) {

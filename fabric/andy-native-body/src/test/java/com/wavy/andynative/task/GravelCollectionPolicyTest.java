@@ -58,13 +58,6 @@ final class GravelCollectionPolicyTest {
         ));
     }
 
-    @Test
-    void retreatBudgetIsDistanceAwareAndBounded() {
-        assertEquals(80, GravelCollectionPolicy.retreatAirThreshold(0));
-        assertEquals(130, GravelCollectionPolicy.retreatAirThreshold(5));
-        assertEquals(260, GravelCollectionPolicy.retreatAirThreshold(100));
-    }
-
     private static BlockSearch.Candidate candidate(int patchRank, boolean frontier) {
         return new BlockSearch.Candidate(
             new BlockPos(patchRank, 0, 0),

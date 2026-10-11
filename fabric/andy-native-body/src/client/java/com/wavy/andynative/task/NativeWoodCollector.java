@@ -20,6 +20,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class NativeWoodCollector {
+    /** Safety owns the motor this tick; task deadlines must not consume its time. */
+    public synchronized void pauseForSafety(long elapsedNanos) {
+        if (phaseStartedNanos > 0) phaseStartedNanos += Math.max(0L, elapsedNanos);
+        if (targetStartedNanos > 0) targetStartedNanos += Math.max(0L, elapsedNanos);
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/collect_wood");
     private static final int SEARCH_RADIUS = 16;
     private static final int SEARCH_VERTICAL_RADIUS = 8;

@@ -23,6 +23,8 @@ public final class NativePortalAnchorTask {
     private String reason = "";
     private int radius = DEFAULT_RADIUS;
     private PortalAnchorSelector.Selection selection;
+    private PortalAnchorSelector.Scan scan;
+    private PortalAnchorSelector.Candidate selectedCandidate;
     private boolean statusChanged;
 
     public synchronized void start(int requestedRadius) {
@@ -32,6 +34,8 @@ public final class NativePortalAnchorTask {
         cancelPendingSearch();
         radius = requestedRadius;
         selection = null;
+        scan = null;
+        selectedCandidate = null;
         reason = "";
         state = "running";
         setPhase("searching_source_lava");
@@ -44,7 +48,7 @@ public final class NativePortalAnchorTask {
             return;
         }
         blockSearch.tick();
-        if (pendingSearch == null) {
+        if (scan == null && pendingSearch == null) {
             BlockSearch.Options options = BlockSearch.Options.defaults().withRadius(radius).withLimit(256);
             pendingSearch = blockSearch.findCandidates(
                 BlockSearch.Target.of("lava", Set.of("lava")),
@@ -54,31 +58,52 @@ public final class NativePortalAnchorTask {
             statusChanged = true;
             return;
         }
-        if (!pendingSearch.isDone()) return;
-        BlockSearch.Result result;
-        try {
-            result = pendingSearch.join();
-        } catch (CompletionException error) {
+        if (scan == null) {
+            if (!pendingSearch.isDone()) return;
+            BlockSearch.Result result;
+            try {
+                result = pendingSearch.join();
+            } catch (CompletionException error) {
+                pendingSearch = null;
+                fail("PORTAL_LAVA_SEARCH_FAILED:" + rootMessage(error));
+                return;
+            }
             pendingSearch = null;
-            fail("PORTAL_LAVA_SEARCH_FAILED:" + rootMessage(error));
+            if (result.candidates().isEmpty()) {
+                fail("NO_SOURCE_LAVA_IN_LOADED_RADIUS");
+                return;
+            }
+            setPhase("scanning_four_source_windows_edge_inward");
+            List<BlockPos> seeds = result.candidates().stream().map(BlockSearch.Candidate::coord).toList();
+            scan = PortalAnchorSelector.scan(new MinecraftWorldView(client), seeds, MAX_POOL_BLOCKS);
+            if (scan.geometricWindows() == 0) {
+                selection = PortalAnchorSelector.select(new MinecraftWorldView(client), seeds, MAX_POOL_BLOCKS);
+                fail(selection.reason());
+                return;
+            }
+            // Strip recognition is geometry only. Travel is deliberately a
+            // later task, so an expensive or temporarily unreachable stance
+            // cannot turn an observed four-source line into "no strip".
+            selectedCandidate = scan.selectionCandidates().getFirst();
+            selection = PortalAnchorSelector.selection(
+                selectedCandidate, scan.poolSize(), scan.geometricWindows());
+            state = "succeeded";
+            reason = selection.reason();
+            setPhase("complete");
+            statusChanged = true;
             return;
         }
-        pendingSearch = null;
-        if (result.candidates().isEmpty()) {
-            fail("NO_SOURCE_LAVA_IN_LOADED_RADIUS");
-            return;
-        }
-        setPhase("selecting_four_source_line");
-        List<BlockPos> seeds = result.candidates().stream().map(BlockSearch.Candidate::coord).toList();
-        selection = PortalAnchorSelector.select(new MinecraftWorldView(client), seeds, MAX_POOL_BLOCKS);
-        if (!selection.found()) {
-            fail(selection.reason());
-            return;
-        }
-        state = "succeeded";
-        reason = selection.reason();
-        setPhase("complete");
-        statusChanged = true;
+    }
+
+    /** The exact selected source strip, retained across the following support command. */
+    public synchronized Set<BlockPos> selectedLavaStrip() {
+        return selectedCandidate == null ? Set.of() : Set.copyOf(selectedCandidate.lavaStrip());
+    }
+
+    /** Ordered candidates from the active pass. Buried strips are excluded
+     * whenever at least one surface strip exists. */
+    public synchronized List<PortalAnchorSelector.Candidate> orderedCandidates() {
+        return scan == null ? List.of() : scan.selectionCandidates();
     }
 
     public synchronized void cancel(String why) {
@@ -93,7 +118,7 @@ public final class NativePortalAnchorTask {
 
     public synchronized JsonObject status() {
         JsonObject status = new JsonObject();
-        status.addProperty("schema", "native_portal_anchor_status_v1");
+        status.addProperty("schema", "native_portal_anchor_status_v2");
         status.addProperty("task", "find_portal_anchor");
         status.addProperty("state", state);
         status.addProperty("phase", phase);
@@ -101,7 +126,10 @@ public final class NativePortalAnchorTask {
         status.addProperty("radius", radius);
         if (selection != null) {
             status.addProperty("lava_pool_blocks", selection.poolSize());
-            status.addProperty("anchor_fallback", selection.fallback());
+            status.addProperty("portal_anchor_geometric_windows", selection.geometricWindows());
+            status.addProperty("portal_anchor_edge_depth", selection.edgeDepth());
+            status.addProperty("portal_anchor_support_required", selection.supportRequired());
+            status.addProperty("portal_anchor_clearance_required", selection.clearanceRequired());
             if (selection.pin() != null) {
                 status.addProperty("portal_anchor_x", selection.pin().getX());
                 status.addProperty("portal_anchor_y", selection.pin().getY());
@@ -113,6 +141,23 @@ public final class NativePortalAnchorTask {
                 pin.addProperty("z", selection.pin().getZ());
                 status.add("portal_anchor_pin", pin);
             }
+            if (selection.support() != null) {
+                status.addProperty("portal_anchor_support_x", selection.support().getX());
+                status.addProperty("portal_anchor_support_y", selection.support().getY());
+                status.addProperty("portal_anchor_support_z", selection.support().getZ());
+                JsonObject support = new JsonObject();
+                support.addProperty("x", selection.support().getX());
+                support.addProperty("y", selection.support().getY());
+                support.addProperty("z", selection.support().getZ());
+                status.add("portal_anchor_support", support);
+            }
+        }
+        if (scan != null) {
+            status.addProperty("portal_anchor_candidate_sides", scan.candidates().size());
+            status.addProperty("portal_anchor_surface_candidate_sides", scan.surfaceCandidateSides());
+            status.addProperty("portal_anchor_selection_pass",
+                scan.surfaceCandidateSides() > 0 ? "surface" : "buried_fallback");
+            status.addProperty("portal_anchor_selection_strategy", "surface_then_edge_inward");
         }
         return status;
     }
@@ -160,6 +205,12 @@ public final class NativePortalAnchorTask {
             if (!loaded(position)) return false;
             var fluid = client.world.getBlockState(position).getFluidState();
             return fluid.isIn(FluidTags.LAVA) && fluid.isStill();
+        }
+
+        @Override
+        public boolean lava(BlockPos position) {
+            if (!loaded(position)) return false;
+            return client.world.getBlockState(position).getFluidState().isIn(FluidTags.LAVA);
         }
 
         @Override

@@ -15,11 +15,12 @@ public abstract class MouseMixin {
 
     @Inject(method = "updateMouse", at = @At("HEAD"), cancellable = true)
     private void andyNativeBody$captureTeleopMouse(double timeDelta, CallbackInfo callback) {
-        if (!AndyNativeBodyClient.captureOperatorMouse(cursorDeltaX, cursorDeltaY)) {
+        if (AndyNativeBodyClient.captureOperatorMouse(cursorDeltaX, cursorDeltaY)) {
+            cursorDeltaX = 0.0;
+            cursorDeltaY = 0.0;
+            callback.cancel();
             return;
         }
-        cursorDeltaX = 0.0;
-        cursorDeltaY = 0.0;
-        callback.cancel();
+        AndyNativeBodyClient.observeBodyMouse(cursorDeltaX, cursorDeltaY);
     }
 }

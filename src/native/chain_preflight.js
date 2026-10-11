@@ -132,6 +132,9 @@ export function planNativeChain(entry, state = {}) {
     const targets = Array.isArray(entry?.preflight?.targets)
         ? entry.preflight.targets
         : (entry?.preflight?.target ? [entry.preflight.target] : []);
+    const bootstrap = Array.isArray(entry?.preflight?.bootstrap)
+        ? entry.preflight.bootstrap
+        : (entry?.preflight?.bootstrap ? [entry.preflight.bootstrap] : []);
     if (!targets.length || !nodes.length) return null;
     const byId = new Map(nodes.map((node) => [node.id || node.key, node]));
     const inventory = new InventoryModel(state);
@@ -190,6 +193,12 @@ export function planNativeChain(entry, state = {}) {
         active.delete(id);
     };
 
+    const finalTargetAlreadySatisfied = targets.every((target) => (
+        inventory.count(target.key) >= positiveInteger(target.count ?? 1, `requirement ${target.key} count`)
+    ));
+    if (!finalTargetAlreadySatisfied && !resumeRule) {
+        for (const requirement of bootstrap) ensure(requirement);
+    }
     for (const target of targets) ensure(target);
     const plannedExecutions = new Map();
     for (const node of planned) {

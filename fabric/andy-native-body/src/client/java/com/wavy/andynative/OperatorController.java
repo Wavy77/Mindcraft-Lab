@@ -3,9 +3,11 @@ package com.wavy.andynative;
 import com.google.gson.JsonObject;
 import com.wavy.andynative.config.AndyConfig;
 import com.wavy.andynative.control.MotorSnapshot;
+import com.wavy.andynative.control.HeldMotorAction;
 import com.wavy.andynative.hud.MotorHudState;
 import com.wavy.andynative.hud.MotorHudStateProvider;
 import com.wavy.andynative.hud.OperatorBodyTelemetry;
+import com.wavy.andynative.hud.MacroPlanOverlay;
 import com.wavy.andynative.ipc.LocalIpcClient;
 import com.wavy.andynative.protocol.ProtocolEnvelope;
 import java.io.Closeable;
@@ -21,25 +23,35 @@ import org.lwjgl.glfw.GLFW;
 public final class OperatorController implements Closeable, MotorHudStateProvider {
     private static final long RECONNECT_INTERVAL_NANOS = 2_000_000_000L;
     private static final long HEARTBEAT_INTERVAL_NANOS = 250_000_000L;
+    private static final long HELD_MOTOR_SIGNAL_HEARTBEAT_NANOS = 250_000_000L;
 
     private final LocalIpcClient client;
     private final AndyConfig config;
     private final OperatorBodyTelemetry bodyTelemetry = new OperatorBodyTelemetry();
+    private final com.wavy.andynative.hud.ConceptActivationTelemetry conceptTelemetry =
+        new com.wavy.andynative.hud.ConceptActivationTelemetry();
     private final ArrayBlockingQueue<String> traceFeedback = new ArrayBlockingQueue<>(256);
     private volatile boolean motorHudVisible;
-    private boolean teleopActive;
-    private boolean recording;
+    private volatile boolean teleopActive;
+    private volatile boolean recording;
     private long lastConnectAttempt;
     private long lastStateSent;
     private MotorSnapshot previous = MotorSnapshot.NEUTRAL;
     private int preservedLocalHotbar = -1;
     private int teleopHotbarSlot = -1;
+    private HeldMotorAction heldMotorAction;
+    private HeldMotorAction latchedHeldMotorAction = HeldMotorAction.NONE;
+    private boolean desiredHeldMotorSignal;
+    private boolean sentHeldMotorSignal;
+    private boolean heldMotorSignalWasSent;
+    private long lastHeldMotorSignalSent;
 
     public OperatorController(AndyConfig config) throws IOException {
         this.config = config;
         this.client = new LocalIpcClient(config.socketPath(), config.readOrCreateSharedSecret(), "TELEOP");
         this.client.setMessageListener(this::acceptMessage);
         this.motorHudVisible = config.showMotorHud();
+        this.heldMotorAction = config.heldMotorAction();
     }
 
     public void tick(MinecraftClient minecraft) {
@@ -52,6 +64,7 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
             }
         }
         drainTraceFeedback(minecraft);
+        flushHeldMotorSignal(now);
 
         if (!teleopActive) {
             return;
@@ -146,8 +159,58 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         return client.send("local.instruction", payload);
     }
 
+    public void setHeldMotorSignal(boolean active) {
+        if (active && !desiredHeldMotorSignal) latchedHeldMotorAction = heldMotorAction;
+        desiredHeldMotorSignal = active;
+    }
+
+    public HeldMotorAction heldMotorAction() {
+        return heldMotorAction;
+    }
+
+    public void setHeldMotorAction(HeldMotorAction action) {
+        if (desiredHeldMotorSignal) {
+            throw new IllegalStateException("Release the held motor key before changing its action");
+        }
+        heldMotorAction = action;
+        config.saveHeldMotorAction(action);
+    }
+
+    public com.wavy.andynative.hud.ConceptHudState conceptHudState() {
+        return conceptTelemetry.snapshot(client.isConnected() && bodyTelemetry.snapshot(true).connected());
+    }
+
     private void acceptMessage(ProtocolEnvelope envelope) {
+        conceptTelemetry.accept(envelope);
         bodyTelemetry.accept(envelope);
+        if ("planner.route_nodes".equals(envelope.type())) {
+            JsonObject graph = envelope.payload().deepCopy();
+            MinecraftClient minecraft = MinecraftClient.getInstance();
+            minecraft.execute(() -> MacroPlanOverlay.showGraph(minecraft, graph, "A* route"));
+            return;
+        }
+        if ("planner.macroplan".equals(envelope.type())) {
+            JsonObject preview = envelope.payload().deepCopy();
+            MinecraftClient minecraft = MinecraftClient.getInstance();
+            minecraft.execute(() -> MacroPlanOverlay.show(minecraft, preview));
+            return;
+        }
+        if ("planner.conceptgrow".equals(envelope.type())) {
+            JsonObject preview = envelope.payload().deepCopy();
+            MinecraftClient minecraft = MinecraftClient.getInstance();
+            minecraft.execute(() -> com.wavy.andynative.hud.ConceptGrowHud.accept(minecraft, preview));
+            return;
+        }
+        if ("planner.conceptplan".equals(envelope.type())) {
+            JsonObject graph = envelope.payload().getAsJsonObject("graph").deepCopy();
+            MinecraftClient minecraft = MinecraftClient.getInstance();
+            minecraft.execute(() -> MacroPlanOverlay.showGraph(minecraft, graph, "Conceptplan"));
+            return;
+        }
+        if ("teleop.status".equals(envelope.type())) {
+            acceptTeleoperationStatus(envelope.payload());
+            return;
+        }
         if (!"local.trace".equals(envelope.type())) return;
         JsonObject payload = envelope.payload();
         if (!payload.has("line") || payload.get("line").isJsonNull()) return;
@@ -156,6 +219,22 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         if (!traceFeedback.offer(line)) {
             traceFeedback.poll();
             traceFeedback.offer(line);
+        }
+    }
+
+    private void acceptTeleoperationStatus(JsonObject payload) {
+        String owner = payload.has("owner") ? payload.get("owner").getAsString() : "NONE";
+        if (!"BODY_LOCAL".equals(owner) || !teleopActive) {
+            return;
+        }
+        teleopActive = false;
+        recording = false;
+        previous = MotorSnapshot.NEUTRAL;
+        preservedLocalHotbar = -1;
+        teleopHotbarSlot = -1;
+        if (!traceFeedback.offer("Direct control was enabled in Andy's window; remote teleoperation released.")) {
+            traceFeedback.poll();
+            traceFeedback.offer("Direct control was enabled in Andy's window; remote teleoperation released.");
         }
     }
 
@@ -212,6 +291,25 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         client.send("motor.state", payload);
     }
 
+    private void flushHeldMotorSignal(long nowNanos) {
+        if (!client.isConnected()) return;
+        boolean effectiveSignal = desiredHeldMotorSignal && !teleopActive
+            && latchedHeldMotorAction != HeldMotorAction.NONE;
+        boolean heartbeatDue = effectiveSignal
+            && nowNanos - lastHeldMotorSignalSent >= HELD_MOTOR_SIGNAL_HEARTBEAT_NANOS;
+        if (heldMotorSignalWasSent && effectiveSignal == sentHeldMotorSignal && !heartbeatDue) return;
+
+        JsonObject payload = new JsonObject();
+        payload.addProperty("active", effectiveSignal);
+        payload.addProperty("action", latchedHeldMotorAction.id());
+        if (client.send("held_motor.signal", payload)) {
+            sentHeldMotorSignal = effectiveSignal;
+            heldMotorSignalWasSent = true;
+            lastHeldMotorSignalSent = nowNanos;
+            if (!effectiveSignal) latchedHeldMotorAction = HeldMotorAction.NONE;
+        }
+    }
+
     private void suppressLocal(MinecraftClient minecraft) {
         minecraft.options.forwardKey.setPressed(false);
         minecraft.options.backKey.setPressed(false);
@@ -258,6 +356,12 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
 
     @Override
     public void close() {
+        if (client.isConnected()) {
+            JsonObject signal = new JsonObject();
+            signal.addProperty("active", false);
+            signal.addProperty("action", latchedHeldMotorAction.id());
+            client.send("held_motor.signal", signal);
+        }
         if (teleopActive) {
             if (recording) {
                 client.send("record.stop", new JsonObject());

@@ -38,6 +38,12 @@ test('portal ACTION migration prepends air guards and preserves the Action-3 cob
     const program = compileActionLines(built.log, { failStop: true });
     assert.equal(program.actions.length, 18);
     assert.equal(program.actions.filter((action) => action.condition?.value === 'air').length, 11);
+    for (const clearance of program.actions.slice(0, 11)) {
+        assert.equal(clearance.fields.clicked_face, undefined);
+        assert.equal(clearance.fields.verification, 'exact_air');
+    }
+    assert.equal(program.actions[11].fields.clicked_face, 'up');
+    assert.equal(program.actions[12].fields.clicked_face, 'south');
     assert.deepEqual(program.actions[11].fields.player_pos, { x: 31.5, y: 71, z: -4.5 });
     assert.deepEqual(program.actions[13].failure_edge, {
         when: program.actions[14].condition,
@@ -102,6 +108,19 @@ class PortalBody extends EventEmitter {
                 portal_anchor_y: 64,
                 portal_anchor_z: 30,
                 portal_anchor_rot: 0,
+                portal_anchor_support_x: 20,
+                portal_anchor_support_y: 64,
+                portal_anchor_support_z: 29,
+                portal_anchor_support_required: false,
+                portal_anchor_clearance_required: false,
+            }));
+        } else if (type === 'task.prepare_portal_support') {
+            queueMicrotask(() => this.emit('task.status', {
+                task: 'prepare_portal_support',
+                state: 'succeeded',
+                reason: payload.required
+                    ? 'constructible_pin_stance_reached'
+                    : 'original_pin_stance_already_standable',
             }));
         } else if (type === 'replay.start') {
             queueMicrotask(() => this.emit('replay.status', {
@@ -126,6 +145,11 @@ test('/andy make portal executes only the isolated anchor-to-portal native chain
         instruction_chain_nodes: [
             { id: 'anchor', label: 'find anchor', command: '!findPortalLavaAnchor()' },
             {
+                id: 'support',
+                label: 'prepare pin support',
+                command: '!preparePortalAnchorSupport({{portal_anchor_support_x}}, {{portal_anchor_support_y}}, {{portal_anchor_support_z}}, {{portal_anchor_support_required}})',
+            },
+            {
                 id: 'generate',
                 label: 'generate log',
                 command: '!generatePortalActionLog("portal_rot", "portal_native_replay.txt", {{portal_anchor_x}}, {{portal_anchor_y}}, {{portal_anchor_z}}, {{portal_anchor_rot}})',
@@ -149,7 +173,7 @@ test('/andy make portal executes only the isolated anchor-to-portal native chain
     assert.equal(loaded.payload.program.actions[11].fields.result_coord.x, 20);
     assert.deepEqual(
         body.requests.filter(({ type }) => type.startsWith('task.')).map(({ type }) => type),
-        ['task.find_portal_anchor'],
+        ['task.find_portal_anchor', 'task.prepare_portal_support'],
     );
 });
 
@@ -164,8 +188,20 @@ test('portal symbolic plan uses strict state nodes with separate ordered motor m
     assert.equal(program.symbolic_schema, 'portal_symbolic_plan_v1');
     assert.equal(program.symbolic_authority, 'central_planner');
     assert.equal(program.motor_prior_policy, 'ordered_modes_no_averaging');
+    assert.equal(program.scaffold_scope, 'portal_build');
+    assert.deepEqual(program.scaffold_requirement, {
+        solid_support: true,
+        allow_gravity: false,
+        allow_flammable: false,
+    });
     assert.equal(program.actions.length, 78);
     assert.equal(program.actions[0].id, 'portal_preflight');
+    assert.deepEqual(program.actions[0].fields.requirements, {
+        water_bucket: 1,
+        flint_and_steel: 1,
+        dirt: 1,
+    });
+    assert.equal(program.actions[0].fields.required_scaffold_blocks, 6);
     assert.equal(program.actions.at(-1).id, 'validate_portal_06');
     assert.equal(program.actions.filter((action) => action.fields?.intermediate_block === 'lava').length, 8);
     assert.equal(program.actions.filter((action) => action.id.includes('repair_wrong_cooling_result')).length, 8);
@@ -197,6 +233,22 @@ test('portal symbolic plan uses strict state nodes with separate ordered motor m
     assert.equal(firstPlacement.fields.motor_priors.length, 2);
     assert.notEqual(firstPlacement.fields.motor_priors[0].episode, firstPlacement.fields.motor_priors[1].episode);
     assert.deepEqual(firstPlacement.fields.player_pos, firstPlacement.fields.motor_priors[0].player_pos);
+    for (const action of program.actions.filter((a) => a.fields?.motor_priors)) {
+        assert.deepEqual(action.fields.standing_on, action.fields.motor_priors[0].standing_on);
+        for (const prior of action.fields.motor_priors) {
+            assert.deepEqual(prior.standing_on, {
+                x: Math.floor(prior.player_pos.x),
+                y: Math.floor(prior.player_pos.y - 0.01),
+                z: Math.floor(prior.player_pos.z),
+            });
+        }
+    }
+    const scaffoldActions = program.actions.filter((action) => action.fields?.result_predicate === 'scaffold_requirement');
+    assert.equal(scaffoldActions.length, 6);
+    assert.ok(scaffoldActions.every((action) => !('item' in action.fields)));
+    assert.ok(scaffoldActions.every((action) => action.fields.completion_mode === 'ensure_state'));
+    assert.ok(scaffoldActions.every((action) => action.fields.scaffold_requirement.allow_gravity === false));
+    assert.ok(scaffoldActions.every((action) => action.fields.scaffold_requirement.allow_flammable === false));
     const identifiers = new Set(program.actions.map((action) => action.id));
     for (const action of program.actions) {
         assert.ok(action.success_edge === 'complete' || identifiers.has(action.success_edge));
@@ -227,6 +279,11 @@ test('/andy make portal loads the symbolic plan rather than the legacy linear ac
         instruction: 'build nether portal from lava pool',
         instruction_chain_nodes: [
             { id: 'anchor', label: 'find anchor', command: '!findPortalLavaAnchor()' },
+            {
+                id: 'support',
+                label: 'prepare pin support',
+                command: '!preparePortalAnchorSupport({{portal_anchor_support_x}}, {{portal_anchor_support_y}}, {{portal_anchor_support_z}}, {{portal_anchor_support_required}})',
+            },
             { id: 'plan', label: 'compile plan', command: '!generatePortalSymbolicPlan("portal_rot", {{portal_anchor_x}}, {{portal_anchor_y}}, {{portal_anchor_z}}, {{portal_anchor_rot}})' },
             { id: 'execute', label: 'execute plan', command: '!replayMotorProgram {{portal_symbolic_plan_path}}' },
         ],

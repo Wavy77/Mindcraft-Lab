@@ -56,6 +56,7 @@ async function fixture(options = {}) {
             return '[RUN_CHAIN] state=success\n[RUN_CHAIN] log=/tmp/run.txt\n[RUN_CHAIN] debug_log=/tmp/debug.txt';
         },
     };
+    instructions.cancel ??= () => router.execute('!cancel', { waitForCompletion: false });
     const gateway = new NativeControlGateway({
         instructions,
         router,

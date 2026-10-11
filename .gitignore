@@ -49,6 +49,9 @@ bots/andy/ranking log/*
 !bots/andy/path-plan log/
 bots/andy/path-plan log/*
 !bots/andy/path-plan log/README.md
+!bots/andy/function log/
+bots/andy/function log/*
+!bots/andy/function log/README.md
 !bots/andy/motor memory/
 bots/andy/motor memory/*
 !bots/andy/motor memory/README.md

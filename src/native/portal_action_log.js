@@ -86,7 +86,7 @@ function absoluteOffset(anchor, offset, rotation) {
 
 function clearanceLine(coord) {
     const text = formatCoord(coord);
-    return `IF coord=${text} isn't block=air ACTION break_block with_tool=pickaxe item=pickaxe verification=exact_air result_block=air result_coord=${text} clicked_block=${text} clicked_face=up`;
+    return `IF coord=${text} isn't block=air ACTION break_block with_tool=pickaxe item=pickaxe verification=exact_air result_block=air result_coord=${text} clicked_block=${text}`;
 }
 
 function actionThreeSolidRepair(anchor, block) {

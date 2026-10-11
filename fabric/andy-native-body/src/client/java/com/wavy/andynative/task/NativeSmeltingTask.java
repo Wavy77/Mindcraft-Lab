@@ -22,6 +22,12 @@ import org.slf4j.LoggerFactory;
 
 /** Native compatibility implementation for legacy !smeltItem(input, count). */
 public final class NativeSmeltingTask {
+    /** Safety owns the motor this tick; task deadlines must not consume its time. */
+    public synchronized void pauseForSafety(long elapsedNanos) {
+        if (startedNanos > 0) startedNanos += Math.max(0L, elapsedNanos);
+        if (phaseStartedNanos > 0) phaseStartedNanos += Math.max(0L, elapsedNanos);
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/smelt_item");
     private static final long TASK_TIMEOUT = Duration.ofMinutes(4).toNanos();
     private static final long SCREEN_TIMEOUT = Duration.ofSeconds(15).toNanos();
@@ -189,6 +195,7 @@ public final class NativeSmeltingTask {
             planner,
             NativeTargeting.findBlockCandidates(client, Set.of("furnace"), 16, 8, 12, Set.of())
         ).orElse(null);
+        if (planner.planningPending()) return;
         if (found == null) {
             fail(client, planner, replay, bus, "FURNACE_REQUIRED", nowNanos);
             return;

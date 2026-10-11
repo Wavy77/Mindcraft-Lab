@@ -25,8 +25,9 @@ final class QuantizedStanceGoalTest {
 
         assertEquals(new BlockPos(-405, 64, 219), goal.feet());
         assertEquals(recorded, goal.demonstratedPoint());
-        assertEquals(-404.92, goal.navigationPoint().x, 0.0001);
-        assertEquals(219.08, goal.navigationPoint().z, 0.0001);
+        assertEquals(-404.69, goal.navigationPoint().x, 0.0001);
+        assertEquals(219.31, goal.navigationPoint().z, 0.0001);
+        assertFalse(goal.replayRecordedSneakOnFinalApproach());
     }
 
     @Test
@@ -54,6 +55,39 @@ final class QuantizedStanceGoalTest {
             geometricallyFlooredFeet,
             false,
             Optional.of(new BlockPos(-405, 63, 219))
+        ));
+    }
+
+    @Test
+    void preservesRecordingDerivedSneakAsPartOfTheStanceGoal() {
+        QuantizedStanceGoal goal = QuantizedStanceGoal.aboveSupport(
+            new BlockPos(-405, 63, 219),
+            new Vec3d(-405.2997, 64.0, 218.9305),
+            0.18,
+            true,
+            true,
+            true
+        );
+
+        assertTrue(goal.replayRecordedSneakOnFinalApproach());
+    }
+
+    @Test
+    void holdsAnAcceptedStanceBySupportAndFeetAfterLeavingTheNavigationRadius() {
+        BlockPos support = new BlockPos(158, 64, 111);
+        QuantizedStanceGoal goal = QuantizedStanceGoal.aboveSupport(
+            support,
+            new Vec3d(158.08, 65.0, 111.08),
+            0.18,
+            true,
+            true
+        );
+
+        assertTrue(goal.horizontalDistance(158.37, 111.08) > goal.arrivalRadius());
+        assertTrue(goal.hasRequiredDiscreteStance(
+            support.up(),
+            true,
+            Optional.of(support)
         ));
     }
 }

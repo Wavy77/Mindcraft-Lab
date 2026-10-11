@@ -40,7 +40,7 @@ public interface BlockSearch {
             Family family;
             if (Set.of("any_log", "any_logs", "log", "logs").contains(normalized)) {
                 family = Family.LOG;
-            } else if ("water".equals(normalized)) {
+            } else if ("water".equals(normalized) || "water_source".equals(normalized)) {
                 family = Family.WATER;
             } else if ("lava".equals(normalized)) {
                 family = Family.LAVA;
@@ -63,7 +63,8 @@ public interface BlockSearch {
 
         boolean matches(Observation observation) {
             return switch (family) {
-                case WATER -> "water".equals(observation.fluidName());
+                case WATER -> "water".equals(observation.fluidName())
+                    && (!"water_source".equals(query) || observation.sourceFluid());
                 case LAVA -> "lava".equals(observation.fluidName());
                 case LOG -> acceptedBlockNames.isEmpty()
                     ? observation.log()
@@ -134,6 +135,10 @@ public interface BlockSearch {
         public Options withScanBudgetPerTick(int value) {
             return new Options(radius, limit, value, maxRetainedCandidates, weights, priorWeights);
         }
+
+        public Options withMaxRetainedCandidates(int value) {
+            return new Options(radius, limit, scanBudgetPerTick, value, weights, priorWeights);
+        }
     }
 
     /** Centralized V1 scoring terms; callers may replace them without changing the API. */
@@ -159,12 +164,12 @@ public interface BlockSearch {
         double oreStoneMaximum,
         double oreExposed,
         double gravelExposed,
-        double gravelFluidNearby,
+        double gravelDry,
         double sourceFluid
     ) {
         public PriorWeights {
             if (stoneBelow < 0 || logExposed < 0 || oreStonePerNeighbor < 0 || oreStoneMaximum < 0
-                || oreExposed < 0 || gravelExposed < 0 || gravelFluidNearby < 0 || sourceFluid < 0) {
+                || oreExposed < 0 || gravelExposed < 0 || gravelDry < 0 || sourceFluid < 0) {
                 throw new IllegalArgumentException("prior weights cannot be negative");
             }
         }
@@ -260,8 +265,15 @@ public interface BlockSearch {
         int ticks,
         String strategy,
         List<Candidate> candidates,
-        List<Patch> patches
+        List<Patch> patches,
+        List<Candidate> rankedReservoir
     ) {
+        public Result(String status, Target target, int radius, int rawCount, int retainedCount,
+            int scannedCount, int skippedUnloaded, int ticks, String strategy,
+            List<Candidate> candidates, List<Patch> patches) {
+            this(status, target, radius, rawCount, retainedCount, scannedCount, skippedUnloaded,
+                ticks, strategy, candidates, patches, candidates);
+        }
         public Result(
             String status,
             Target target,
@@ -283,6 +295,7 @@ public interface BlockSearch {
         public Result {
             candidates = List.copyOf(candidates);
             patches = List.copyOf(patches);
+            rankedReservoir = List.copyOf(rankedReservoir);
         }
     }
 }

@@ -61,6 +61,13 @@ public final class NativeBlockSearch implements BlockSearch {
         }
     }
 
+    /** A supplied resource block enters the ordinary search-result pipeline. */
+    public CompletableFuture<Result> findPinnedCandidate(Target target, Context context, Options options, BlockPos pinned) {
+        CompletableFuture<Result> future = new CompletableFuture<>();
+        jobs.add(new QueuedJob(new BlockSearchEngine.Job(target, context, options, pinned), future));
+        return future;
+    }
+
     public static Context context(MinecraftClient client) {
         if (client.player == null || client.world == null) {
             throw new IllegalStateException("BODY_NOT_IN_WORLD");

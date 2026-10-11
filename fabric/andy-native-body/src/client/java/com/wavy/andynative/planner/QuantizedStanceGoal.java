@@ -19,9 +19,13 @@ public record QuantizedStanceGoal(
     Vec3d navigationPoint,
     double arrivalRadius,
     boolean requireOnGround,
-    boolean forbidSprintJump
+    boolean forbidSprintJump,
+    boolean replayRecordedSneakOnFinalApproach
 ) {
-    private static final double COLUMN_INTERIOR_MARGIN = 0.08;
+    // A standing player is 0.6 blocks wide. Keep the requested center far
+    // enough inside the selected support column that a solid neighbor cannot
+    // make the nominal sub-block goal physically impossible.
+    private static final double COLUMN_INTERIOR_MARGIN = 0.31;
 
     public QuantizedStanceGoal {
         feet = feet.toImmutable();
@@ -40,6 +44,24 @@ public record QuantizedStanceGoal(
         double arrivalRadius,
         boolean requireOnGround,
         boolean forbidSprintJump
+    ) {
+        return aboveSupport(
+            support,
+            demonstratedPoint,
+            arrivalRadius,
+            requireOnGround,
+            forbidSprintJump,
+            false
+        );
+    }
+
+    public static QuantizedStanceGoal aboveSupport(
+        BlockPos support,
+        Vec3d demonstratedPoint,
+        double arrivalRadius,
+        boolean requireOnGround,
+        boolean forbidSprintJump,
+        boolean replayRecordedSneakOnFinalApproach
     ) {
         BlockPos feet = support.up();
         Vec3d preferred = demonstratedPoint == null
@@ -65,7 +87,8 @@ public record QuantizedStanceGoal(
             projected,
             arrivalRadius,
             requireOnGround,
-            forbidSprintJump
+            forbidSprintJump,
+            replayRecordedSneakOnFinalApproach
         );
     }
 

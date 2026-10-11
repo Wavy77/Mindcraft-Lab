@@ -51,6 +51,7 @@ final class BlockSearchEngine {
         private int ticks;
         private List<RawCandidate> enrichmentCandidates;
         private int enrichmentCursor;
+        private BlockPos pinned;
 
         Job(Target target, Context context, Options options) {
             this.target = target;
@@ -64,8 +65,33 @@ final class BlockSearchEngine {
             );
         }
 
+        /** Known resource entry; reuse enrichment, priors, patching and ranking. */
+        Job(Target target, Context context, Options options, BlockPos pinned) {
+            this(target, context, options);
+            this.pinned = pinned.toImmutable();
+        }
+
         Result step() {
             ticks++;
+            if (pinned != null && cursor == 0) {
+                // Only discovery is replaced. Keep connected patch context for the
+                // ordinary resource approach policy, with a bounded member count.
+                java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
+                Set<BlockPos> visited = new HashSet<>();
+                queue.add(pinned);
+                while (!queue.isEmpty() && retained.size() < Math.min(128, options.maxRetainedCandidates())) {
+                    BlockPos p = queue.removeFirst();
+                    if (!visited.add(p) || !context.world().isLoaded(p)) continue;
+                    scannedCount++;
+                    Observation observation = context.world().observe(p);
+                    if (observation == null || !target.matches(observation)) continue;
+                    rawCount++;
+                    retained.add(new RawCandidate(observation, squaredDistance(context.origin(), p)));
+                    for (BlockPos d : NEIGHBORS) queue.addLast(p.add(d));
+                }
+                cursor = totalPositions;
+                return null;
+            }
             int considered = 0;
             int radius = options.radius();
             long radiusSquared = (long) radius * radius;
@@ -131,7 +157,8 @@ final class BlockSearchEngine {
                 ticks,
                 structural.strategy(),
                 ranked,
-                patchRanking.patches()
+                patchRanking.patches(),
+                patchRanking.candidates()
             );
         }
     }
@@ -328,9 +355,9 @@ final class BlockSearchEngine {
                             bias += priors.gravelExposed();
                             reasons.add("surface_like");
                         }
-                        if (observation.fluidNeighborCount() > 0) {
-                            bias += priors.gravelFluidNearby();
-                            reasons.add("fluid_nearby");
+                        if (observation.fluidNeighborCount() == 0) {
+                            bias += priors.gravelDry();
+                            reasons.add("dry_gravel");
                         }
                     }
                     case WATER, LAVA -> {

@@ -35,6 +35,8 @@ export class NativeRunLogger {
         this.logPath = path.join(botLogDirectory(agentName, 'instruction', rootDir), fileName);
         this.debugLogPath = path.join(botLogDirectory(agentName, 'debug', rootDir), fileName);
         this.onConcise = options.onConcise ?? (() => {});
+        this.signalGraphPath = path.join(rootDir, 'bots', agentName, 'native-signals.jsonl');
+        this.chainId = null;
         this.currentNode = null;
         this.currentCommand = null;
         this.currentOutput = null;
@@ -68,6 +70,9 @@ export class NativeRunLogger {
     }
 
     signal(source, target, ok = true, reason = '') {
+        if (this.chainId) appendFileSync(this.signalGraphPath, `${JSON.stringify({
+            chain_id: this.chainId, source, target, ok, reason,
+        })}\n`, 'utf8');
         const suffix = reason ? ` reason=${quoted(reason)}` : '';
         this.append(`[SIGNAL] ${quoted(source)} → ${quoted(target)} ${ok ? '✔' : '✘'}${suffix}`, { concise: true });
     }
@@ -105,6 +110,11 @@ export class NativeRunLogger {
         this.detachBodyTelemetry();
         if (!body?.on) return;
         this.telemetryBody = body;
+        this.conceptListener = payload => this.debug(`[CONCEPT_ACTIVATION] ${JSON.stringify(payload)}`);
+        body.on('concept.activation', this.conceptListener);
+        if (body.conceptActivationSnapshot) {
+            this.debug(`[CONCEPT_SNAPSHOT] ${JSON.stringify(body.conceptActivationSnapshot)}`);
+        }
         this.telemetryListener = (payload, envelope = {}) => {
             this.debug(`[BODY_STATE] ${JSON.stringify({
                 received_at: new Date().toISOString(),
@@ -118,6 +128,10 @@ export class NativeRunLogger {
     }
 
     detachBodyTelemetry() {
+        if (this.telemetryBody && this.conceptListener) {
+            this.telemetryBody.off('concept.activation', this.conceptListener);
+        }
+        this.conceptListener = null;
         if (this.telemetryBody && this.telemetryListener) {
             this.telemetryBody.off('state.telemetry', this.telemetryListener);
         }

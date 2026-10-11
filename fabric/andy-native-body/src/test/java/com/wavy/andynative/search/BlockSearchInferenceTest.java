@@ -9,6 +9,14 @@ import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 final class BlockSearchInferenceTest {
+    @Test void fluidReplacingMinedNeighborDoesNotBecomeInferredAir() {
+        var ore = candidate(BlockPos.ORIGIN.east(), BlockSearch.Family.ORE, 0.5, 2,
+            List.of(), Map.of("air_neighbors", "0", "solid_neighbors", "6"));
+        var ranked = BlockSearchInference.afterSuccessfulBreak(BlockSearch.Options.defaults(),
+            List.of(ore), BlockPos.ORIGIN, "", pos -> false);
+        assertEquals("0", ranked.getFirst().metadata().get("air_neighbors"));
+        assertTrue(!ranked.getFirst().reasons().contains("exposed"));
+    }
     @Test
     void newlyExposedUpperLogOvertakesRemoteOriginallyExposedLog() {
         BlockSearch.Candidate upper = candidate(

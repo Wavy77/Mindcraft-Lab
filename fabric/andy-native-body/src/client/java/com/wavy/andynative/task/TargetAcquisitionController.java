@@ -82,7 +82,7 @@ public final class TargetAcquisitionController {
         Direction expectedFace
     ) {
         ensureTarget(nextTarget);
-        Optional<NativeTargeting.InteractionStance> result = NativeTargeting.findWaterCapableInteractionStance(
+        Optional<NativeTargeting.InteractionStance> result = NativeTargeting.findResourceInteractionStance(
             client,
             nextTarget,
             preferredFeet,
@@ -108,6 +108,7 @@ public final class TargetAcquisitionController {
             client,
             nextTarget,
             preferredAimPoint,
+            preferredAimPoint,
             expectedFace,
             recordedPlayerPos,
             recordedSupport,
@@ -120,6 +121,7 @@ public final class TargetAcquisitionController {
         MinecraftClient client,
         BlockPos nextTarget,
         Vec3d preferredAimPoint,
+        Vec3d geometricAimPoint,
         Direction expectedFace,
         Vec3d recordedPlayerPos,
         BlockPos recordedSupport,
@@ -132,6 +134,7 @@ public final class TargetAcquisitionController {
                 client,
                 nextTarget,
                 preferredAimPoint,
+                geometricAimPoint,
                 expectedFace,
                 recordedPlayerPos,
                 recordedSupport,

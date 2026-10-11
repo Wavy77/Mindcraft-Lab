@@ -7,9 +7,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonObject;
 import java.util.Optional;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class NativeMotorPlannerSteeringTest {
+    @Test void onlySameColumnOneLayerDigUsesDigDownFunction() {
+        BlockPos from = new BlockPos(0, 64, 0);
+        var vertical = new VoxelRoutePlanner.RouteStep(from.down(), VoxelRoutePlanner.Move.DIG_DOWN,
+            java.util.List.of(from.down()), java.util.List.of());
+        assertTrue(NativeMotorPlanner.isStraightDownStep(from, vertical));
+        var stair = new VoxelRoutePlanner.RouteStep(from.east().down(), VoxelRoutePlanner.Move.DIG_DOWN,
+            java.util.List.of(from.east().down(), from.east()), java.util.List.of());
+        assertFalse(NativeMotorPlanner.isStraightDownStep(from, stair));
+        var drop = new VoxelRoutePlanner.RouteStep(from.down(), VoxelRoutePlanner.Move.DROP,
+            java.util.List.of(), java.util.List.of());
+        assertFalse(NativeMotorPlanner.isStraightDownStep(from, drop));
+    }
+
     @Test
     void plannerCanCloseItsRaycastChannelWithoutMutatingPriorObservations() {
         NativeMotorPlanner planner = new NativeMotorPlanner();
@@ -81,6 +95,22 @@ final class NativeMotorPlannerSteeringTest {
     }
 
     @Test
+    void replaysDemonstratedSneakOnlyOnTheFinalRouteSegment() {
+        QuantizedStanceGoal stance = QuantizedStanceGoal.aboveSupport(
+            new BlockPos(-405, 63, 219),
+            new Vec3d(-405.2997, 64.0, 218.9305),
+            0.18,
+            true,
+            true,
+            true
+        );
+
+        assertFalse(NativeMotorPlanner.shouldReplayRecordedSneak(stance, 2, 4));
+        assertTrue(NativeMotorPlanner.shouldReplayRecordedSneak(stance, 3, 4));
+        assertFalse(NativeMotorPlanner.shouldReplayRecordedSneak(null, 3, 4));
+    }
+
+    @Test
     void preservesSwimControlsAcrossTheFirstNominalDryWaypoint() {
         assertTrue(NativeMotorPlanner.shouldMaintainSwimControls(false, true, false, false));
         assertTrue(NativeMotorPlanner.shouldMaintainSwimControls(false, false, true, false));
@@ -111,6 +141,21 @@ final class NativeMotorPlannerSteeringTest {
         assertFalse(NativeMotorPlanner.passedWaypointPlane(1.20, 0.46));
     }
 
+    @Test void downhillTraceCanAdvanceToTheNextLowerCellWithoutClimbingBackButCannotSkipEditsOrFinalStance() {
+        var drop = new VoxelRoutePlanner.RouteStep(new BlockPos(1034, 100, 955),
+            VoxelRoutePlanner.Move.DROP, java.util.List.of(), java.util.List.of());
+        var next = new VoxelRoutePlanner.RouteStep(new BlockPos(1035, 99, 955),
+            VoxelRoutePlanner.Move.DROP, java.util.List.of(), java.util.List.of());
+        assertTrue(NativeMotorPlanner.passedDescendingWaypoint(drop, next, next.feet(), 99, 1.7, .02));
+        assertFalse(NativeMotorPlanner.passedDescendingWaypoint(drop, null, next.feet(), 99, 1.7, .02));
+        assertFalse(NativeMotorPlanner.passedDescendingWaypoint(drop, next, next.feet(), 101, 1.7, .02));
+        assertFalse(NativeMotorPlanner.passedDescendingWaypoint(drop, next, next.feet().south(), 99, 1.7, .02));
+        assertFalse(NativeMotorPlanner.passedDescendingWaypoint(drop, next, next.feet(), 99, 1.7, .46));
+        var edit = new VoxelRoutePlanner.RouteStep(next.feet(), VoxelRoutePlanner.Move.DIG_DOWN,
+            java.util.List.of(next.feet()), java.util.List.of());
+        assertFalse(NativeMotorPlanner.passedDescendingWaypoint(drop, edit, next.feet(), 99, 1.7, .02));
+    }
+
     @Test
     void looksPastACloseVerticalWaypointInsteadOfTurningBackTowardItsCenter() {
         assertTrue(NativeMotorPlanner.shouldLookPastVerticalWaypoint(
@@ -136,6 +181,104 @@ final class NativeMotorPlannerSteeringTest {
             0.50,
             -0.77,
             true
+        ));
+    }
+
+    @Test
+    void waterFineApproachEscalatesOnlyForObservedDisturbance() {
+        assertTrue(NativeMotorPlanner.sprintForWaterFineApproach(
+            true, true, false, true, true));
+        assertFalse(NativeMotorPlanner.sprintForWaterFineApproach(
+            true, true, false, true, false));
+        assertFalse(NativeMotorPlanner.sprintForWaterFineApproach(
+            false, true, false, true, true));
+        assertFalse(NativeMotorPlanner.sprintForWaterFineApproach(
+            true, false, false, true, true));
+        assertFalse(NativeMotorPlanner.sprintForWaterFineApproach(
+            true, true, true, true, true));
+        assertFalse(NativeMotorPlanner.sprintForWaterFineApproach(
+            true, true, false, false, true));
+    }
+
+    @Test
+    void tacticalExcavationUsesFeetCellAndUsableContinuation() {
+        BlockPos requested = new BlockPos(212, 55, 115);
+
+        assertTrue(NativeMotorPlanner.tacticalStepSatisfied(requested, requested, true));
+        assertFalse(NativeMotorPlanner.tacticalStepSatisfied(requested, requested, false));
+        assertFalse(NativeMotorPlanner.tacticalStepSatisfied(
+            requested.south(), requested, true));
+    }
+
+    @Test
+    void flowingTunnelDoesNotRequireTheCellCenter() {
+        BlockPos requested = new BlockPos(212, 55, 115);
+        double distanceFromCenter = Math.hypot(212.5 - 212.5, 115.5 - 115.30);
+
+        assertFalse(NativeMotorPlanner.precisePositionSatisfied(distanceFromCenter, 0.18));
+        assertTrue(NativeMotorPlanner.tacticalStepSatisfied(requested, requested, true));
+    }
+
+    @Test
+    void reproducedWaterDriftTraceCompletesBeforeTheOldRadiusOscillation() {
+        double[] observedZ = {115.300, 115.305, 115.328, 115.308, 115.300};
+        boolean previousPrecise = NativeMotorPlanner.precisePositionSatisfied(
+            Math.abs(115.5 - observedZ[0]), 0.18);
+        int oldPrecisionTransitions = 0;
+        for (int index = 1; index < observedZ.length; index++) {
+            boolean precise = NativeMotorPlanner.precisePositionSatisfied(
+                Math.abs(115.5 - observedZ[index]), 0.18);
+            if (precise != previousPrecise) oldPrecisionTransitions++;
+            previousPrecise = precise;
+        }
+
+        assertTrue(oldPrecisionTransitions >= 2);
+        assertTrue(NativeMotorPlanner.tacticalStepSatisfied(
+            new BlockPos(212, 55, (int) Math.floor(observedZ[0])),
+            new BlockPos(212, 55, 115),
+            true
+        ));
+    }
+
+    @Test
+    void tacticalRouteSeparatesSprintJumpTransitionsFromWaterThrust() {
+        NativeMotorPlanner planner = new NativeMotorPlanner();
+        planner.goToTacticalStepPreserving(
+            new PlannerPort.TacticalStepGoal(new BlockPos(4, 64, 9), java.util.List.of()),
+            com.wavy.andynative.control.MotorSource.AUTONOMOUS,
+            java.util.Set.of()
+        );
+
+        JsonObject status = planner.status();
+        assertFalse(status.get("allow_sprint_jump_transition").getAsBoolean());
+        assertTrue(status.get("allow_water_thrust").getAsBoolean());
+        assertEquals("feet_cell_and_continuation", status.get("goal_completion").getAsString());
+    }
+
+    @Test
+    void ordinaryPointGoalRetainsItsRequestedPrecision() {
+        assertTrue(NativeMotorPlanner.precisePositionSatisfied(0.18, 0.18));
+        assertFalse(NativeMotorPlanner.precisePositionSatisfied(0.181, 0.18));
+    }
+
+    @Test
+    void placeUpCompletesOnActualSupportContactWithoutCenterRequirement() {
+        BlockPos placed = new BlockPos(160, 65, 111);
+
+        assertTrue(NativeMotorPlanner.placeUpLandingSatisfied(
+            true,
+            Optional.of(placed),
+            placed
+        ));
+        assertFalse(NativeMotorPlanner.placeUpLandingSatisfied(
+            false,
+            Optional.of(placed),
+            placed
+        ));
+        assertFalse(NativeMotorPlanner.placeUpLandingSatisfied(
+            true,
+            Optional.of(placed.east()),
+            placed
         ));
     }
 }

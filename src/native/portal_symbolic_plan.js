@@ -46,6 +46,19 @@ const SYMBOLIC_ACTIONS = Object.freeze([
 const UPPER_CASTS = new Set([13, 15, 17, 19, 21, 23]);
 const ALL_CASTS = new Set([...UPPER_CASTS, 29, 31]);
 const WATER_PICKUPS = new Set([10, 24, 32]);
+const STRUCTURAL_SCAFFOLD_ACTIONS = new Set([
+    'place_scaffold_left_low',
+    'place_scaffold_left_mid',
+    'tower_jump_place_scaffold_left_high',
+    'place_scaffold_top_support',
+    'place_scaffold_right_low',
+    'place_scaffold_right_inner',
+]);
+const PORTAL_SCAFFOLD_REQUIREMENT = Object.freeze({
+    solid_support: true,
+    allow_gravity: false,
+    allow_flammable: false,
+});
 const SERVER_BLOCK_SETTLE_TIMEOUT_MS = 8_000;
 
 function rotate({ x, y, z }, degrees) {
@@ -104,13 +117,21 @@ async function recordingPriors(rootDir, anchor, rotation) {
         }
         all.push(recording.interactionMap.map((oneBasedIndex) => {
             const sample = interactions[oneBasedIndex - 1];
+            const playerPosition = transformPosition(sample.pose, recording, anchor, rotation);
             return {
                 episode: recording.file,
                 sha256: recording.sha256,
                 source_rotation: recording.rotation,
                 control: sample.control,
                 source_time_nanos: sample.event.monotonic_nanos - header.monotonic_nanos,
-                player_pos: transformPosition(sample.pose, recording, anchor, rotation),
+                player_pos: playerPosition,
+                // Keep each recording's support with its own transformed pose.
+                // The legacy template support can belong to another viewpoint.
+                standing_on: {
+                    x: Math.floor(playerPosition.x),
+                    y: Math.floor(playerPosition.y - 0.01),
+                    z: Math.floor(playerPosition.z),
+                },
                 yaw: sample.pose.yaw + (rotation - recording.rotation),
                 pitch: sample.pose.pitch,
                 sneaking: Boolean(sample.event.motor?.sneak),
@@ -181,8 +202,9 @@ function enrichProgram(program, priors, episodePaths) {
         type: 'assert_inventory',
         fields: {
             symbolic_node: 'portal_preflight',
-            symbolic_goal: 'water bucket, flint and steel, dirt, a usable pickaxe, and eight source-lava blocks are available',
-            requirements: { water_bucket: 1, flint_and_steel: 1, dirt: 7 },
+            symbolic_goal: 'water bucket, flint and steel, one temporary-plug dirt, six safe scaffold blocks, a usable pickaxe, and eight source-lava blocks are available',
+            requirements: { water_bucket: 1, flint_and_steel: 1, dirt: 1 },
+            required_scaffold_blocks: STRUCTURAL_SCAFFOLD_ACTIONS.size,
             require_pickaxe: true,
             portal_anchor: program.portal_anchor,
             source_search_radius: 8,
@@ -217,10 +239,22 @@ function enrichProgram(program, priors, episodePaths) {
         action.fields.symbolic_node = action.id;
         action.fields.motor_priors = priors.map((recording) => recording[index]);
         action.fields.player_pos = priors[0][index].player_pos;
+        action.fields.standing_on = priors[0][index].standing_on;
         action.fields.preferred_yaw = priors[0][index].yaw;
         action.fields.preferred_pitch = priors[0][index].pitch;
         action.fields.require_sneak = priors[0][index].sneaking;
         action.fields.sprint_forbidden = true;
+        if (STRUCTURAL_SCAFFOLD_ACTIONS.has(action.id)) {
+            delete action.fields.item;
+            delete action.fields.result_block;
+            action.fields.result_predicate = 'scaffold_requirement';
+            action.fields.scaffold_requirement = { ...PORTAL_SCAFFOLD_REQUIREMENT };
+            action.fields.completion_mode = 'ensure_state';
+            action.fields.symbolic_goal = 'a safe nonflammable non-gravity scaffold block exists at the target';
+            action.source_text = action.source_text
+                .replace(/item=dirt/g, 'item=scaffold')
+                .replace(/result_block=dirt/g, 'result_block=scaffold_requirement');
+        }
         if (action.type === 'use_bucket') {
             action.fields.raycast_mode = 'source_fluid';
             action.fields.require_source_fluid = true;
@@ -344,6 +378,8 @@ function enrichProgram(program, priors, episodePaths) {
     program.symbolic_schema = 'portal_symbolic_plan_v1';
     program.symbolic_authority = 'central_planner';
     program.motor_prior_policy = 'ordered_modes_no_averaging';
+    program.scaffold_scope = 'portal_build';
+    program.scaffold_requirement = { ...PORTAL_SCAFFOLD_REQUIREMENT };
     program.preferred_motor_episode = episodePaths[0];
     program.fallback_motor_episodes = episodePaths.slice(1);
     return program;

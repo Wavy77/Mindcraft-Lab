@@ -30,6 +30,12 @@ import org.slf4j.LoggerFactory;
 
 /** Compatibility implementation for legacy !craftRecipe(item, recipeApplications). */
 public final class NativeCraftingTask {
+    /** Safety owns the motor this tick; task deadlines must not consume its time. */
+    public synchronized void pauseForSafety(long elapsedNanos) {
+        if (startedNanos > 0) startedNanos += Math.max(0L, elapsedNanos);
+        if (phaseStartedNanos > 0) phaseStartedNanos += Math.max(0L, elapsedNanos);
+    }
+
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/craft_recipe");
     private static final long TASK_TIMEOUT = Duration.ofMinutes(3).toNanos();
     private static final long SCREEN_TIMEOUT = Duration.ofSeconds(12).toNanos();
@@ -131,7 +137,12 @@ public final class NativeCraftingTask {
         inventoryBefore = countItem(client, item);
         inventoryObserved = inventoryBefore;
         if (recipe.requiresTable()) {
-            setPhase("finding_crafting_table", nowNanos);
+            // A preceding strict symbolic node may already have placed and
+            // opened the starter-pack table. Preserve that performed action
+            // instead of closing/reopening the same utility screen.
+            setPhase(client.currentScreen instanceof CraftingScreen
+                ? "selecting_recipe"
+                : "finding_crafting_table", nowNanos);
         } else {
             setPhase("opening_inventory", nowNanos);
         }
@@ -167,6 +178,7 @@ public final class NativeCraftingTask {
             planner,
             NativeTargeting.findBlockCandidates(client, Set.of("crafting_table"), 16, 8, 12, Set.of())
         ).orElse(null);
+        if (planner.planningPending()) return;
         if (found == null) {
             fail(client, planner, replay, bus, "CRAFTING_TABLE_REQUIRED", nowNanos);
             return;

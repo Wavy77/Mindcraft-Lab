@@ -50,16 +50,18 @@ scripts/install-native-body.sh "/path/to/operator-game-dir" "/path/to/andy-body-
 
 The installer refuses a shared directory and refuses to overwrite an existing jar. It writes reviewable `.json.new` role files; rename them only after inspection. The default role is `DISABLED`.
 
-## Operator controls
+## Human controls
 
 In Minecraft's normal Controls → Key Binds screen, category “Andy Native Body” contains:
 
 - F5 — Toggle Andy Teleoperation
 - F6 — Toggle Andy Motor Recording
 
-These are ordinary persistent Minecraft keybindings and can be rebound. When teleoperation is still bound to F5, that press is drained from the vanilla perspective binding without rewriting the vanilla binding. F6 works only during teleoperation. Leaving teleoperation finalizes an active recording, sends a neutral snapshot, releases BODY inputs, and restores local control.
+These are ordinary persistent Minecraft keybindings and can be rebound. In the OPERATOR client, F5/F6 retain the remote-control behavior: gameplay input is forwarded over the local socket to Andy. In the focused BODY client, F5 explicitly acquires direct local control and F5 again releases it. While direct control is active, native tasks, replay, safety input, and remote teleoperation cannot overwrite the BODY's vanilla keyboard, mouse, inventory, crafting, or chat/command UI. A BODY-local acquisition preempts a remote operator session; remote acquisition cannot preempt local BODY control.
 
-The client-local command `/andy <instruction>` forwards text over IPC to the native gateway.
+The BODY keyboard hook consumes the configured F5/F6 bindings even while an inventory, crafting table, container, or chat screen is open. F6 works only while that client's teleoperation path owns Andy. Leaving teleoperation finalizes an active recording and neutralizes executor-owned input. Direct recordings retain motor and pose data, including mouse deltas, and add screen transitions, inventory slot actions, recipe selections, completed crafting outputs, dropped items, submitted commands, and ordinary inventory/hotbar changes.
+
+The client-local commands `/andy <instruction>` and `/nd <instruction>` forward text over IPC to the native gateway.
 
 ## Native cognition commands
 
@@ -71,8 +73,16 @@ npm run start:native-andy
 
 It accepts stdin and `/andy` forwarded instructions. Current compatibility commands are:
 
-- `/andy make portal` (runs only the native symbolic lava-anchor-to-portal-completion chain; the central planner uses the 02:14 motor episode as its preferred transformed viewpoint mode, falls back to the distinct 02:07 mode without averaging, quantizes recorded `standing_on` support into an authoritative A* feet goal, verifies every symbolic postcondition, and follows explicit stone/cobblestone repair edges)
+- `/nd starter pack` or `/nd startup pack`: shared deterministic starter procedure, including return to the exact dig-start position after grounded settlement; nine post-tool logs preserve the three-log / twenty-four-plank reserve contract.
+- `/nd starter pack with furnace`: same procedure with eight extra cobblestone, furnace crafting, and furnace verification.
+- `/nd construct nether`: furnace starter kit → portal supplies → existing anchor-to-ignition portal procedure. `/andy make portal` still invokes only the latter.
+- `/andy make portal` (runs only the native symbolic lava-anchor-to-portal-completion chain; the anchor scan emits every sliding four-source window, first keeps only windows whose four sources have no lava directly above them, and orders that surface pass from the pool edge inward and upper layer downward. Buried windows become the fallback pass only when no surface window exists. Travel then reuses the buried-resource hierarchy: one broad route to an upper staging marker, bounded adjacent excavation without incidental scaffold placement, and an exact stance A* only within the local target region. An invalid or exhausted stance advances to the next ordered candidate; the successful candidate replaces the anchor and rotation used by plan generation. The final exact transition may excavate its body column and place only the named final support while preserving the selected four lava sources. Portal structure requests a nonflammable, non-gravity solid scaffold profile rather than dirt; one shared selector chooses a sticky inventory material before A* expands routes, and replay accepts existing blocks that satisfy the same predicate. The central planner then uses the 02:14 motor episode as its preferred transformed viewpoint mode, falls back to the distinct 02:07 mode without averaging, quantizes recorded `standing_on` support into an authoritative A* feet goal, verifies every symbolic postcondition, and follows explicit stone/cobblestone repair edges.)
 - `!goToCoordinates(x, y, z, range)` or space-separated coordinates
+- `getto(x, y, z)` or `getto([x, y, z])` — approach a loaded ore or gravel block at the supplied coordinate using the existing resource collector, then stop at `ready_to_mine` before attacking it. Access excavation may still occur. In Minecraft use `/andy getto(12, 64, -7)`. Writes one `time_getto.txt` function duty log across approach stages.
+- `/andy gettownodes(x,y,z)` — shared block approach geometry for any loaded block or empty location, without resource-type or target mining-tool checks. Success is `block_approach_acquired` after live reach/visibility verification. Selected navigation routes are displayed through the optional operator `nodes_and_edges` mod. The final route node is a stance or staging destination. Replans replace the graph; the portion beyond the next terrain edit is dimmed. Writes a `time_gettownodes.txt` duty log. See `BOT_COMMANDS.md` for semantics and the color legend.
+- `/andy gettownodeslegacy(x,y,z)` — legacy direct-coordinate navigator with the route overlay; literal feet coordinates, standalone bounded A* and existing any-angle walking, without resource approach/stance selection. Success is arrival and settlement. Writes `time_gettownodeslegacy.txt`.
+- `/andy macroplan(x,y,z)` — read-only preview of up to five macro nodes, including start/target; prints coordinates and whole skill commands in operator chat and, when the updated optional `nodes_and_edges` mod is installed there, renders every node and directed edge. Uses bounded goal-relative macro search, not a compressed voxel route. Motor/material boundaries are explicit, and unfinished skill adapters are labelled pending. See `BOT_COMMANDS.md` for bounds and examples.
+- `/andy conceptplan(x,y,z)` — independent V1 concept/skill pathfinding preview with chat coordinates, hypothetical SURFACE/CAVE activations and node/edge visualization. Uses sparse probes and a bounded five-edge beam, with arbitrary horizontal bearings. No movement, A* calls or changes to existing collection/navigation. Coordinates are destination feet blocks. See `BOT_COMMANDS.md`.
 - `!collectBlocks("block", count)`
 - `!craftRecipe("item", recipeApplications)`
 - `!smeltItem("input_item", count)`
@@ -102,13 +112,15 @@ Baritone 1.21.11 is pinned at `bc3dcde2fdb7568ec3a1aade475f1a8ebe574e09`. `scrip
 
 The BODY continuously samples two eye rays at Minecraft's 20 Hz tick rate: the ordinary block crosshair and a visual-fluid ray that stops at flowing or source water/lava. Sampling faster than 20 Hz would duplicate the same server-visible tick state. A rolling seven-second local buffer is retained even when delivery is disabled. The planner/IPC channel is enabled by default and can be toggled with `perception.raycast.configure`; `perception.raycast.status` and `perception.raycast.history` expose the channel and recent samples. This visual stream complements, but does not replace, exact-coordinate symbolic postcondition checks.
 
+The shared `environment_perception` stream also carries a 7×7 eye-ray grid sampled every 500 ms, with up to 49 unique block/fluid hits and 32-block reach. Lava hits trigger a bounded, explicitly privileged same-layer patch measurement using the portal scanner's shared flood-fill helper. Cognition scores LAVA_POOL alongside SURFACE/CAVE, with independent lava freshness. The three operator meters sit just above the hearts. BODY-only F10 cycles the observation overlay and filtered world view; F8 retains simplified textures. Details and remaining live checks are in `fabric/andy-native-body/src/client/java/com/wavy/andynative/perception/README.md`.
+
 `!collectBlocks` scans Andy's loaded Fabric world, ranks multiple raycast-valid candidates, asks A* to prove each route, breaks through held attack input, and counts only confirmed inventory gains. After a break it first checks for an immediate pickup, then identifies the newly created or enlarged matching item entity, waits briefly for gravity, and routes to the entity's live position. If entity evidence is unavailable, it searches downward from the original block for a planner-reachable ground-level pickup stance and may retarget until the shared pickup deadline. Block identifiers are case-insensitive at this compatibility boundary. `!craftRecipe` resolves recipes from Andy's recipe book, opens the inventory or physically uses a planner-reachable crafting table, clicks one recipe application at a time, and verifies each output delta. Three-by-three crafting requires a reachable table or a crafting table in Andy's inventory; an automatically placed table remains in the world for reuse.
 
 `!smeltItem` finds a reachable furnace or physically places one from Andy's inventory, aims and right-clicks to open it, moves the requested input and enough ordinary fuel with visible native GUI clicks, waits for vanilla cooking, takes the output, and succeeds only after the expected inventory gain. The first slice requires the requested input and selected fuel each to be available in a single inventory stack and refuses incompatible pre-existing furnace contents. `!useOn("bucket", "water")` finds reachable source water with a dry stance, selects or moves the empty bucket into Andy's hotbar, aims, right-clicks, and requires the empty-bucket-to-water-bucket inventory transition. These compatibility tasks use native client raycasts and server-authoritative world state, not Mineflayer objects or a Node Minecraft connection.
 
 ## Recording and learning artifacts
 
-The BODY records crash-recoverable `.partial.jsonl` spools and atomically finalizes `raw_motor_episode_v1` files. Episodes include sparse applied motor transitions, raw ingress timestamps, body receipt times, mouse trajectories, sensitivity, per-tick pose/velocity/collision/vitals, raycast/block/fluid changes, inventory/hotbar changes, identity/version metadata, termination reason, and SHA-256.
+The BODY records crash-recoverable `.partial.jsonl` spools and atomically finalizes backward-compatible `raw_motor_episode_v1` files. Episodes include sparse applied motor transitions, raw ingress timestamps, body receipt times, mouse trajectories, sensitivity, per-tick pose/velocity/collision/vitals, raycast/block/fluid changes, inventory/hotbar changes, screen transitions, inventory slot actions, recipe selections, completed crafting outputs, dropped items, submitted commands, identity/version metadata, termination reason, and SHA-256. The header's `semantic_event_version` marks the added semantic stream without breaking existing v1 importers, which ignore unknown event types.
 
 The native gateway verifies the checksum and imports a file once into `bots/andy/motor-episodes/raw/`; it never overwrites or deletes raw evidence. `proposeProcedure()` requires at least two compatible episodes and produces an unapproved `procedural_memory_candidate_v1`; it does not mutate the graph or bypass hippocampal review.
 
@@ -124,3 +136,18 @@ The 2026-08-21 two-player session live-verified separate player connections, F5/
 - asynchronous/chunk-streamed planning beyond the current bounded loaded-terrain A* search
 - smithing and arbitrary container organization beyond the new furnace compatibility slice
 - long routes beyond the current 72-block horizontal and 40-block vertical planning bounds
+
+
+- Animated, independent concept search: `conceptgrow(x,y,z)` (feet-block template;
+  optional fourth argument is the proposal seed). Preview only; no A* or motor
+  requests. `conceptgrowstop()` retains it and `conceptgrowclear()` clears its own
+  overlay. Updated nodes_and_edges supports its isolated channel and OPERATOR HUD.
+  Growing travel hypotheses now permit variable-height RUN and ASCENDING (sprint +
+  W + jump intent) without clearance/support/safe-step validation. DOWNHILL, UPHILL,
+  GOINGUP and other concepts co-activate; only the largest active concept cost is
+  charged per segment, alongside physical work. This remains a preview.
+
+- Conceptgrow universal decision boundaries: every registered concept participates
+  in the same activation/hysteresis rule, independently of dominant cost. Ordered
+  phases and motor associations preserve hillside transitions in nodes/edges and
+  JSONL telemetry. GOINGUP is a concept; ASCENDING is its associated motor intent.

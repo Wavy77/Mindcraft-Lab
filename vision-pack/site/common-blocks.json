@@ -1,0 +1,587 @@
+{
+  "blocks": [
+    {
+      "block_id": "minecraft:oak_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#745A36",
+      "source_texture": "minecraft:block/oak_log"
+    },
+    {
+      "block_id": "minecraft:spruce_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#3B2713",
+      "source_texture": "minecraft:block/spruce_log"
+    },
+    {
+      "block_id": "minecraft:birch_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#EEEEEA",
+      "source_texture": "minecraft:block/birch_log"
+    },
+    {
+      "block_id": "minecraft:jungle_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#59461A",
+      "source_texture": "minecraft:block/jungle_log"
+    },
+    {
+      "block_id": "minecraft:acacia_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#696259",
+      "source_texture": "minecraft:block/acacia_log"
+    },
+    {
+      "block_id": "minecraft:dark_oak_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#3F311D",
+      "source_texture": "minecraft:block/dark_oak_log"
+    },
+    {
+      "block_id": "minecraft:mangrove_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#4E3F27",
+      "source_texture": "minecraft:block/mangrove_log"
+    },
+    {
+      "block_id": "minecraft:cherry_log",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#301D29",
+      "source_texture": "minecraft:block/cherry_log"
+    },
+    {
+      "block_id": "minecraft:oak_wood",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#745A36",
+      "source_texture": "minecraft:block/oak_log"
+    },
+    {
+      "block_id": "minecraft:spruce_wood",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#3B2713",
+      "source_texture": "minecraft:block/spruce_log"
+    },
+    {
+      "block_id": "minecraft:birch_wood",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#EEEEEA",
+      "source_texture": "minecraft:block/birch_log"
+    },
+    {
+      "block_id": "minecraft:oak_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#989998",
+      "source_texture": "minecraft:block/oak_leaves"
+    },
+    {
+      "block_id": "minecraft:spruce_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#8A8A8A",
+      "source_texture": "minecraft:block/spruce_leaves"
+    },
+    {
+      "block_id": "minecraft:birch_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#888787",
+      "source_texture": "minecraft:block/birch_leaves"
+    },
+    {
+      "block_id": "minecraft:jungle_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#989998",
+      "source_texture": "minecraft:block/jungle_leaves"
+    },
+    {
+      "block_id": "minecraft:acacia_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#9E9E9E",
+      "source_texture": "minecraft:block/acacia_leaves"
+    },
+    {
+      "block_id": "minecraft:dark_oak_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#989998",
+      "source_texture": "minecraft:block/dark_oak_leaves"
+    },
+    {
+      "block_id": "minecraft:mangrove_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#888787",
+      "source_texture": "minecraft:block/mangrove_leaves"
+    },
+    {
+      "block_id": "minecraft:cherry_leaves",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#F5A7D4",
+      "source_texture": "minecraft:block/cherry_leaves"
+    },
+    {
+      "block_id": "minecraft:grass_block",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#919191",
+      "source_texture": "block/grass_block_top"
+    },
+    {
+      "block_id": "minecraft:dirt",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#79553A",
+      "source_texture": "minecraft:block/dirt"
+    },
+    {
+      "block_id": "minecraft:coarse_dirt",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#79553A",
+      "source_texture": "minecraft:block/coarse_dirt"
+    },
+    {
+      "block_id": "minecraft:podzol",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#919191",
+      "source_texture": "minecraft:block/grass_block_top"
+    },
+    {
+      "block_id": "minecraft:stone",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/stone"
+    },
+    {
+      "block_id": "minecraft:cobblestone",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#888788",
+      "source_texture": "minecraft:block/cobblestone"
+    },
+    {
+      "block_id": "minecraft:deepslate",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#515151",
+      "source_texture": "minecraft:block/deepslate"
+    },
+    {
+      "block_id": "minecraft:cobbled_deepslate",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#4A4A4F",
+      "source_texture": "minecraft:block/cobbled_deepslate"
+    },
+    {
+      "block_id": "minecraft:granite",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#9F6B58",
+      "source_texture": "minecraft:block/granite"
+    },
+    {
+      "block_id": "minecraft:diorite",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#BEBFC1",
+      "source_texture": "minecraft:block/diorite"
+    },
+    {
+      "block_id": "minecraft:andesite",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#8A8A8E",
+      "source_texture": "minecraft:block/andesite"
+    },
+    {
+      "block_id": "minecraft:sand",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#DACFA3",
+      "source_texture": "minecraft:block/sand"
+    },
+    {
+      "block_id": "minecraft:red_sand",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#BF6721",
+      "source_texture": "minecraft:block/red_sand"
+    },
+    {
+      "block_id": "minecraft:gravel",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#817F7F",
+      "source_texture": "minecraft:block/gravel"
+    },
+    {
+      "block_id": "minecraft:clay",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#A1A7B1",
+      "source_texture": "minecraft:block/clay"
+    },
+    {
+      "block_id": "minecraft:mud",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#3A383D",
+      "source_texture": "minecraft:block/mud"
+    },
+    {
+      "block_id": "minecraft:water",
+      "method_used_to_compute_color": "fixed_fluid_material_color",
+      "render_class": "fluid",
+      "representative_rgb": "#1689D4",
+      "source_texture": "block/water_still"
+    },
+    {
+      "block_id": "minecraft:lava",
+      "method_used_to_compute_color": "fixed_fluid_material_color",
+      "render_class": "fluid",
+      "representative_rgb": "#FF5A00",
+      "source_texture": "block/lava_still"
+    },
+    {
+      "block_id": "minecraft:obsidian",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#06030B",
+      "source_texture": "minecraft:block/obsidian"
+    },
+    {
+      "block_id": "minecraft:crafting_table",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#9F844D",
+      "source_texture": "minecraft:block/crafting_table_front"
+    },
+    {
+      "block_id": "minecraft:furnace",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#777777",
+      "source_texture": "minecraft:block/furnace_side"
+    },
+    {
+      "block_id": "minecraft:blast_furnace",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#686868",
+      "source_texture": "minecraft:block/blast_furnace_side"
+    },
+    {
+      "block_id": "minecraft:smoker",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#675B41",
+      "source_texture": "minecraft:block/smoker_side"
+    },
+    {
+      "block_id": "minecraft:coal_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#747474",
+      "source_texture": "minecraft:block/coal_ore"
+    },
+    {
+      "block_id": "minecraft:iron_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/iron_ore"
+    },
+    {
+      "block_id": "minecraft:copper_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/copper_ore"
+    },
+    {
+      "block_id": "minecraft:gold_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/gold_ore"
+    },
+    {
+      "block_id": "minecraft:redstone_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/redstone_ore"
+    },
+    {
+      "block_id": "minecraft:lapis_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#747F7F",
+      "source_texture": "minecraft:block/lapis_ore"
+    },
+    {
+      "block_id": "minecraft:diamond_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/diamond_ore"
+    },
+    {
+      "block_id": "minecraft:emerald_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7F7F7F",
+      "source_texture": "minecraft:block/emerald_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_coal_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#515151",
+      "source_texture": "minecraft:block/deepslate_coal_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_iron_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#646455",
+      "source_texture": "minecraft:block/deepslate_iron_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_copper_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#516458",
+      "source_texture": "minecraft:block/deepslate_copper_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_gold_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#646451",
+      "source_texture": "minecraft:block/deepslate_gold_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_redstone_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#515151",
+      "source_texture": "minecraft:block/deepslate_redstone_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_lapis_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#515964",
+      "source_texture": "minecraft:block/deepslate_lapis_ore"
+    },
+    {
+      "block_id": "minecraft:deepslate_diamond_ore",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#516464",
+      "source_texture": "minecraft:block/deepslate_diamond_ore"
+    },
+    {
+      "block_id": "minecraft:oak_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#AF8F55",
+      "source_texture": "minecraft:block/oak_planks"
+    },
+    {
+      "block_id": "minecraft:spruce_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#7A5A34",
+      "source_texture": "minecraft:block/spruce_planks"
+    },
+    {
+      "block_id": "minecraft:birch_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#C8B77A",
+      "source_texture": "minecraft:block/birch_planks"
+    },
+    {
+      "block_id": "minecraft:jungle_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#AA7954",
+      "source_texture": "minecraft:block/jungle_planks"
+    },
+    {
+      "block_id": "minecraft:acacia_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#AD5D32",
+      "source_texture": "minecraft:block/acacia_planks"
+    },
+    {
+      "block_id": "minecraft:dark_oak_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#492F17",
+      "source_texture": "minecraft:block/dark_oak_planks"
+    },
+    {
+      "block_id": "minecraft:mangrove_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#773934",
+      "source_texture": "minecraft:block/mangrove_planks"
+    },
+    {
+      "block_id": "minecraft:cherry_planks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#E7BAB4",
+      "source_texture": "minecraft:block/cherry_planks"
+    },
+    {
+      "block_id": "minecraft:bedrock",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#575757",
+      "source_texture": "minecraft:block/bedrock"
+    },
+    {
+      "block_id": "minecraft:netherrack",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#652828",
+      "source_texture": "minecraft:block/netherrack"
+    },
+    {
+      "block_id": "minecraft:nether_bricks",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#30181C",
+      "source_texture": "minecraft:block/nether_bricks"
+    },
+    {
+      "block_id": "minecraft:basalt",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#4F4B4F",
+      "source_texture": "minecraft:block/basalt_side"
+    },
+    {
+      "block_id": "minecraft:blackstone",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#27221C",
+      "source_texture": "minecraft:block/blackstone"
+    },
+    {
+      "block_id": "minecraft:glowstone",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#886839",
+      "source_texture": "minecraft:block/glowstone"
+    },
+    {
+      "block_id": "minecraft:torch",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#957536",
+      "source_texture": "minecraft:block/torch"
+    },
+    {
+      "block_id": "minecraft:glass",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#A8D0D9",
+      "source_texture": "minecraft:block/glass"
+    },
+    {
+      "block_id": "minecraft:snow",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#F7FEFE",
+      "source_texture": "minecraft:block/snow"
+    },
+    {
+      "block_id": "minecraft:ice",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#92B9FE",
+      "source_texture": "minecraft:block/ice"
+    },
+    {
+      "block_id": "minecraft:short_grass",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#919191",
+      "source_texture": "minecraft:block/short_grass"
+    },
+    {
+      "block_id": "minecraft:tall_grass",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#838183",
+      "source_texture": "minecraft:block/tall_grass_bottom"
+    },
+    {
+      "block_id": "minecraft:fern",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#7C7E7C",
+      "source_texture": "minecraft:block/fern"
+    },
+    {
+      "block_id": "minecraft:moss_block",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "opaque_model",
+      "representative_rgb": "#50692C",
+      "source_texture": "minecraft:block/moss_block"
+    },
+    {
+      "block_id": "minecraft:oak_sapling",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#57612E",
+      "source_texture": "minecraft:block/oak_sapling"
+    },
+    {
+      "block_id": "minecraft:wheat",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#087606",
+      "source_texture": "minecraft:block/wheat_stage0"
+    },
+    {
+      "block_id": "minecraft:cactus",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#5B8C2B",
+      "source_texture": "block/cactus_side"
+    },
+    {
+      "block_id": "minecraft:sugar_cane",
+      "method_used_to_compute_color": "trimmed_luminance_channel_median",
+      "render_class": "cutout_or_translucent",
+      "representative_rgb": "#82C159",
+      "source_texture": "minecraft:block/sugar_cane"
+    }
+  ],
+  "description": "Base texture colors for inspection only; biome tint and lighting can alter screenshot pixels.",
+  "minecraft_version": "1.21.11"
+}

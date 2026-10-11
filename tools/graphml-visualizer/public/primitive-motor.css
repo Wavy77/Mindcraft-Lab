@@ -1,0 +1,47 @@
+.motor-mode #cy { opacity: 0; pointer-events: none; }
+.primitive-motor-view { position: absolute; inset: 0; z-index: 6; overflow: auto; background: radial-gradient(ellipse at 50% 20%, #1d283b 0%, #10171d 65%); padding: 86px clamp(16px, 3vw, 36px) 30px; }
+.primitive-motor-view[hidden] { display: none; }
+.motor-shell { max-width: 1120px; margin: 0 auto; display: grid; gap: 18px; }
+.motor-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.motor-header h2 { font-size: 26px; margin: 5px 0 8px; }
+.motor-header p, .motor-help, .motor-footer { color: var(--muted); font-size: 12px; margin: 0; line-height: 1.6; }
+.motor-badge { color: #a5b5ff; background: #252f48; padding: 8px 12px; border: 1px solid #3c4f71; border-radius: 22px; font-size: 12px; white-space: nowrap; }
+.motor-load { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.motor-load .file-control { margin: 0; }
+.motor-load > span { color: var(--muted); font-size: 11px; }
+.motor-notice { background: #1c2632; border-left: 3px solid #8192ef; padding: 12px 15px; margin: 0; color: #bdcbe0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.motor-network { background: #101923a8; border: 1px solid #2b3b4e; border-radius: 18px; overflow: hidden; }
+.motor-network svg { display: block; width: 100%; max-height: 450px; }
+.motor-links path { fill: none; stroke: #344254; stroke-width: 1.5; }
+.motor-links path.held { stroke: #7cdbd2; stroke-width: 3; }
+.motor-root rect { fill: #1e293a; stroke: #43556f; stroke-width: 1.5; }
+.motor-root.held rect { stroke: #8599f5; }
+.motor-root text, .motor-node text { fill: #e3ecfa; font: 600 16px system-ui, sans-serif; pointer-events: none; }
+.motor-root .motor-subtext, .motor-node .motor-subtext { fill: #9dafc7; font: 10px system-ui, sans-serif; letter-spacing: 0.5px; }
+.motor-node { outline: none; --motor-color: #69b8ef; }
+.motor-node[data-control=jump] { --motor-color: #9aabff; }
+.motor-node[data-control=use] { --motor-color: #54e5c1; }
+.motor-disc { fill: #192536; stroke: #455b76; stroke-width: 1.5; }
+.motor-halo { fill: transparent; stroke: transparent; stroke-width: 4; }
+.motor-node.held .motor-disc { fill: var(--motor-color); stroke: var(--motor-color); filter: drop-shadow(0 0 12px var(--motor-color)); }
+.motor-node.held .motor-halo { stroke: var(--motor-color); opacity: 0.22; }
+.motor-node.held text { fill: #0d1c2d; }
+.motor-node:focus-visible .motor-halo { stroke: #ffe082; }
+.motor-inspect { min-height: 40px; border-top: 1px solid #29384a; padding: 12px 18px; color: #aebed2; font: 11px ui-monospace, monospace; }
+.motor-transport, .motor-timeline-section { border: 1px solid #2b3b4e; border-radius: 12px; padding: 16px; background: #141e29; }
+.motor-buttons, .motor-readout, .motor-timeline-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.motor-buttons label, .motor-timeline-header label { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.motor-buttons select, .motor-timeline-header select { width: auto; }
+.motor-readout { justify-content: space-between; margin: 16px 0 8px; color: #b4c5d8; font: 12px ui-monospace, monospace; }
+.motor-readout strong { color: #e5effd; }
+.motor-transport input[type=range] { padding: 0; accent-color: #93a5ff; }
+.motor-timeline-header { justify-content: space-between; margin-bottom: 12px; }
+.motor-timeline-header h3 { margin: 0; font-size: 13px; }
+.motor-timeline-header > span { color: var(--muted); font: 10px ui-monospace, monospace; }
+.motor-timeline { position: relative; width: 100%; height: 280px; overflow: hidden; cursor: crosshair; touch-action: none; }
+.motor-timeline canvas { display: block; width: 100%; height: 280px; }
+.motor-playhead { position: absolute; top: 22px; bottom: 0; width: 1px; background: #f3f7ff; box-shadow: 0 0 5px #f3f7ff; pointer-events: none; }
+.motor-help { margin-top: 10px; }
+.motor-footer { overflow-wrap: anywhere; }
+.view-tabs #motorViewTab { grid-column: 1 / -1; }
+@media (max-width: 650px) { .motor-header { flex-direction: column; } .motor-transport, .motor-timeline-section { padding: 10px; } .motor-buttons button { font-size: 11px; padding: 8px; } }
