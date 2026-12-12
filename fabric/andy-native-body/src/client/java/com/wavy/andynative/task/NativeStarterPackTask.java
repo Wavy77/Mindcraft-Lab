@@ -6,14 +6,13 @@ import com.wavy.andynative.concept.StarterStoneConcept;
 import com.wavy.andynative.control.MotorIntentBus;
 import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.NativeLookController;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.replay.MotorProgramReplay;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
@@ -37,6 +36,11 @@ public final class NativeStarterPackTask {
     public synchronized void pauseForSafety(long elapsedNanos) {
         if (startedNanos > 0) startedNanos += Math.max(0L, elapsedNanos);
         if (phaseStartedNanos > 0) phaseStartedNanos += Math.max(0L, elapsedNanos);
+        tablePickupRecovery.pause(Math.max(0L, elapsedNanos));
+        if ("dig_down_until_stoneish".equals(operation) && digDown != null) {
+            digDown.pauseForSafety(elapsedNanos);
+            digAlignment.pauseForSafety(elapsedNanos);
+        }
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/starter_pack");
@@ -60,8 +64,13 @@ public final class NativeStarterPackTask {
     private BlockPos stoneStance;
     private BlockPos workspaceTarget;
     private BlockPos tableTarget;
+    private BlockPos tableRecoveryStance;
+    private boolean tableRecoveryReturnStarted;
     private BlockPos actionTarget;
     private DigDownUntilStoneish digDown;
+    private NativeDigDownTask digMotor = new NativeDigDownTask();
+    private final NativeAlignTask digAlignment = new NativeAlignTask();
+    private boolean digAlignmentStarted;
     private String skillOutcome = "";
     private final List<BlockPos> workspaceClearance = new ArrayList<>();
     private int probeDepth;
@@ -69,6 +78,7 @@ public final class NativeStarterPackTask {
     private long startedNanos;
     private long phaseStartedNanos;
     private boolean pickupNavigationStarted;
+    private final PickupArrivalRecovery tablePickupRecovery = new PickupArrivalRecovery();
     private boolean statusChanged;
 
     /** Compatibility entry point for callers of the former worksite search. */
@@ -90,9 +100,11 @@ public final class NativeStarterPackTask {
         stoneStance = null;
         workspaceTarget = null;
         tableTarget = null;
+        tableRecoveryStance = null;
         workspaceClearance.clear();
         probeDepth = 0;
         digDown = skill;
+        digAlignmentStarted = false;
         skill.start(surfaceAnchor, startedNanos);
         setPhase("dig_down_observe", startedNanos);
     }
@@ -105,6 +117,7 @@ public final class NativeStarterPackTask {
     ) {
         requireWorld(client);
         begin("ensure_crafting_workspace", planner, replay, bus);
+        workspaceTarget = null;
         workspaceClearance.clear();
         setPhase("evaluating_crafting_workspace", startedNanos);
     }
@@ -113,23 +126,34 @@ public final class NativeStarterPackTask {
         MinecraftClient client,
         PlannerPort planner,
         MotorProgramReplay replay,
-        MotorIntentBus bus
+        MotorIntentBus bus,
+        boolean requirePreparedWorkspace
     ) {
         requireWorld(client);
         begin("place_crafting_table", planner, replay, bus);
         NativeCommandPrograms.PlacementProgram placement;
         try {
-            placement = NativeCommandPrograms.placeNearPlayer(
-                client,
-                "crafting_table",
-                "starter pack place crafting table"
-            );
+            String source = "starter pack place crafting table";
+            if (requirePreparedWorkspace) {
+                Vec3d aim = workspacePlacementAim(client).orElse(null);
+                if (aim == null) {
+                    fail(planner, replay, bus, "PREPARED_CRAFTING_WORKSPACE_CHANGED", startedNanos);
+                    return;
+                }
+                placement = NativeCommandPrograms.currentEyeFloorPlacementProgram(
+                    "crafting_table", source, workspaceTarget, aim, client.player.getEntityPos(),
+                    client.player.getBlockPos().down()
+                );
+            } else {
+                placement = NativeCommandPrograms.placeNearPlayer(client, "crafting_table", source);
+            }
         } catch (RuntimeException error) {
             fail(planner, replay, bus, "CRAFTING_TABLE_PLACEMENT_NOT_GROUNDED:" + error.getMessage(), startedNanos);
             return;
         }
         workspaceTarget = placement.target();
         tableTarget = placement.target();
+        tableRecoveryStance = null;
         actionTarget = placement.target();
         replay.load(placement.program());
         replay.start(bus);
@@ -149,6 +173,7 @@ public final class NativeStarterPackTask {
             return;
         }
         if (!isBlock(client, tableTarget, "crafting_table")) {
+            tableRecoveryStance = null;
             tableTarget = NativeTargeting.findBlockCandidates(
                 client, Set.of("crafting_table"), 8, 6, 8, Set.of()
             ).stream().map(NativeTargeting.InteractionTarget::block).findFirst().orElse(null);
@@ -167,11 +192,13 @@ public final class NativeStarterPackTask {
         MinecraftClient client,
         PlannerPort planner,
         MotorProgramReplay replay,
-        MotorIntentBus bus
+        MotorIntentBus bus,
+        boolean requireBoundTable
     ) {
         requireWorld(client);
         begin("recover_crafting_table", planner, replay, bus);
-        if (!isBlock(client, tableTarget, "crafting_table")) {
+        if (!requireBoundTable && !isBlock(client, tableTarget, "crafting_table")) {
+            tableRecoveryStance = null;
             tableTarget = NativeTargeting.findBlockCandidates(
                 client, Set.of("crafting_table"), 10, 8, 12, Set.of()
             ).stream().map(NativeTargeting.InteractionTarget::block).findFirst().orElse(null);
@@ -182,9 +209,12 @@ public final class NativeStarterPackTask {
         }
         inventoryBefore = countItem(client, "crafting_table");
         actionTarget = tableTarget;
-        replay.load(NativeCommandPrograms.breakBlock(tableTarget, "starter pack recover crafting table"));
-        replay.start(bus);
-        setPhase("breaking_crafting_table", startedNanos);
+        tableRecoveryReturnStarted = false;
+        if (tableRecoveryStance != null && !hasTableRecoveryRay(client)) {
+            approachTableRecoveryStance(planner, replay, bus, startedNanos);
+        } else {
+            beginTableBreak(client, replay, bus, startedNanos);
+        }
     }
 
     public synchronized void startReturnSurface(
@@ -262,7 +292,7 @@ public final class NativeStarterPackTask {
             return;
         }
         switch (phase) {
-            case "dig_down_observe", "dig_down_break", "dig_down_settle" ->
+            case "dig_down_align", "dig_down_observe", "dig_down_break", "dig_down_settle" ->
                 tickDigDown(client, planner, replay, bus, nowNanos);
             case "navigating_to_surface", "settling_at_dig_start" ->
                 monitorNavigation(client, planner, replay, bus, nowNanos);
@@ -270,7 +300,7 @@ public final class NativeStarterPackTask {
             case "clearing_crafting_workspace" -> monitorWorkspaceClearance(client, planner, replay, bus, nowNanos);
             case "placing_crafting_table" -> monitorTablePlacement(client, planner, replay, bus, nowNanos);
             case "opening_crafting_table" -> monitorTableOpening(client, planner, replay, bus, nowNanos);
-            case "breaking_crafting_table", "collecting_crafting_table" ->
+            case "approaching_crafting_table_recovery", "breaking_crafting_table", "collecting_crafting_table" ->
                 monitorTableRecovery(client, planner, replay, bus, nowNanos);
             default -> fail(planner, replay, bus, "INVALID_STARTER_PACK_PHASE", nowNanos);
         }
@@ -282,8 +312,25 @@ public final class NativeStarterPackTask {
         digDown.tick(new DigDownUntilStoneish.Port() {
             public BlockPos feet() { return client.player.getBlockPos(); }
             public boolean grounded() { return client.player.isOnGround(); }
+            public void recordInitialLanding(BlockPos feet) {
+                surfaceAnchor = feet;
+                digStartPosition = client.player.getEntityPos();
+                digAlignment.cancel(bus, "dig_start_landing");
+                digAlignmentStarted = false;
+            }
             public boolean immersed() {
                 return client.player.isTouchingWater() || client.player.isInLava();
+            }
+            public boolean isAligned(BlockPos column) {
+                return NativeAlignTask.isAligned(client);
+            }
+            public boolean align(BlockPos column) {
+                if (!digAlignmentStarted) {
+                    digAlignment.start(client);
+                    digAlignmentStarted = true;
+                }
+                digAlignment.tick(client, bus, nowNanos);
+                return "succeeded".equals(digAlignment.status().get("state").getAsString());
             }
             public DigDownUntilStoneish.Cell observe(BlockPos position) {
                 if (!client.world.isChunkLoaded(position.getX() >> 4, position.getZ() >> 4)) {
@@ -299,19 +346,15 @@ public final class NativeStarterPackTask {
             }
             public void attackDown(BlockPos target) {
                 if (client.currentScreen != null) { release(); return; }
-                // Aim vertically under the current player, with no stance search or movement.
-                Vec3d point = new Vec3d(client.player.getX(), target.getY() + 0.99, client.player.getZ());
-                NativeLookController.Aim aim = NativeLookController.aimAt(client, point);
-                boolean hit = client.crosshairTarget instanceof BlockHitResult blockHit
-                    && blockHit.getType() == HitResult.Type.BLOCK
-                    && DigDownUntilStoneish.canAttackDownHit(
-                        target, blockHit.getBlockPos(), observe(blockHit.getBlockPos()));
-                bus.submit(MotorSource.AUTONOMOUS, new MotorSnapshot(
-                    false, false, false, false, false, false, true,
-                    hit && aim.aligned(2.5), false, -1, aim.mouseDx(), aim.mouseDy()
-                ), nowNanos);
+                // The shared raw motor does not veto plants such as leaf litter.
+                // Material classification and stopping stay in the outer supervisor.
+                if (beginDigDownMotor(digMotor, () -> digDown.outcome() == DigDownUntilStoneish.Outcome.RUNNING
+                    && digDown.phase() == DigDownUntilStoneish.Phase.BREAK)) digMotor.tick(client, bus);
             }
-            public void release() { bus.release(MotorSource.AUTONOMOUS); }
+            public void release() {
+                digMotor.cancel(bus, "stoneish_supervisor_released");
+                bus.release(MotorSource.AUTONOMOUS);
+            }
             public boolean overlapsColumnEdge(BlockPos column) {
                 var bounds = client.player.getBoundingBox();
                 return bounds.minX < column.getX() || bounds.maxX > column.getX() + 1
@@ -334,6 +377,12 @@ public final class NativeStarterPackTask {
         probeDepth = digDown.depth();
         actionTarget = digDown.target();
         evidence = List.of(digDown.detail());
+        if ("failed".equals(digMotor.status().get("state").getAsString())) {
+            skillOutcome = "BLOCKED";
+            blockers = List.of(digMotor.status().get("reason").getAsString());
+            fail(planner, replay, bus, "DIGDOWN_MOTOR_FAILED:" + blockers.getFirst(), nowNanos);
+            return;
+        }
         skillOutcome = digDown.outcome().name();
         conceptSituation = skillOutcome;
         if (digDown.outcome() == DigDownUntilStoneish.Outcome.FOUND_STONE) {
@@ -382,17 +431,29 @@ public final class NativeStarterPackTask {
         MotorIntentBus bus,
         long nowNanos
     ) {
+        if (!client.player.isOnGround()) return;
+        NativeCommandPrograms.PlacementProgram placement = null;
         try {
-            workspaceTarget = NativeCommandPrograms.placeNearPlayer(
+            placement = NativeCommandPrograms.placeNearPlayer(
                 client, "crafting_table", "starter pack inspect crafting workspace"
-            ).target();
+            );
+        } catch (IllegalStateException unavailable) {
+            // Try the starter's local clearance fallback when no placement plan was found.
+        }
+        if (placement != null) {
+            workspaceTarget = placement.target();
+            var clearance = placement.clearanceProgram();
+            if (clearance.isPresent()) {
+                replay.load(clearance.get());
+                replay.start(bus);
+                setPhase("clearing_crafting_workspace", nowNanos);
+                return;
+            }
             conceptStatus = "SATISFIED";
             conceptSituation = "CRAFTING_WORKSPACE_AVAILABLE";
             evidence = List.of("an air cell, clear head cell, solid support, and interaction stance are grounded");
             succeed("crafting_workspace_available", nowNanos);
             return;
-        } catch (RuntimeException ignored) {
-            // The concept controller may reveal one bounded two-high alcove.
         }
         if (workspaceClearance.isEmpty()) {
             workspaceClearance.addAll(findWorkspaceClearance(client));
@@ -446,6 +507,7 @@ public final class NativeStarterPackTask {
     ) {
         String replayState = replayState(replay);
         if ("succeeded".equals(replayState) && isBlock(client, tableTarget, "crafting_table")) {
+            if (hasTableRecoveryRay(client)) tableRecoveryStance = client.player.getBlockPos().toImmutable();
             succeed("crafting_table_placed", nowNanos);
         } else if (terminalFailure(replayState) || nowNanos - phaseStartedNanos > ACTION_TIMEOUT) {
             fail(planner, replay, bus, "CRAFTING_TABLE_PLACEMENT_FAILED:" + replayReason(replay), nowNanos);
@@ -461,6 +523,7 @@ public final class NativeStarterPackTask {
     ) {
         if (client.currentScreen instanceof CraftingScreen) {
             replay.cancel(bus, planner, "starter_crafting_table_screen_opened");
+            if (hasTableRecoveryRay(client)) tableRecoveryStance = client.player.getBlockPos().toImmutable();
             succeed("crafting_table_screen_open", nowNanos);
         } else {
             String replayState = replayState(replay);
@@ -468,6 +531,29 @@ public final class NativeStarterPackTask {
                 fail(planner, replay, bus, "CRAFTING_TABLE_OPEN_FAILED:" + replayReason(replay), nowNanos);
             }
         }
+    }
+
+    private boolean hasTableRecoveryRay(MinecraftClient client) {
+        return client.player.isOnGround() && isBlock(client, tableTarget, "crafting_table")
+            && NativeTargeting.findVisibleAimPointFromCurrentEye(client, tableTarget, null, null).isPresent();
+    }
+
+    private void approachTableRecoveryStance(
+        PlannerPort planner, MotorProgramReplay replay, MotorIntentBus bus, long nowNanos
+    ) {
+        replay.cancel(bus, planner, "returning_to_crafting_table");
+        planner.goToPreserving(Vec3d.ofBottomCenter(tableRecoveryStance), MotorSource.AUTONOMOUS, 0.35, Set.of(tableTarget));
+        tableRecoveryReturnStarted = true;
+        setPhase("approaching_crafting_table_recovery", nowNanos);
+    }
+
+    private void beginTableBreak(MinecraftClient client, MotorProgramReplay replay, MotorIntentBus bus, long nowNanos) {
+        String description = "starter pack recover crafting table";
+        var aim = NativeTargeting.findVisibleAimPointFromCurrentEye(client, tableTarget, null, null);
+        replay.load(aim.map(point -> NativeCommandPrograms.breakBlockFromCurrentPosition(tableTarget, point, description))
+            .orElseGet(() -> NativeCommandPrograms.breakBlock(tableTarget, description)));
+        replay.start(bus);
+        setPhase("breaking_crafting_table", nowNanos);
     }
 
     private void monitorTableRecovery(
@@ -481,7 +567,19 @@ public final class NativeStarterPackTask {
             planner.cancel("crafting_table_pickup_confirmed");
             bus.release(MotorSource.AUTONOMOUS);
             tableTarget = null;
+            tableRecoveryStance = null;
             succeed("crafting_table_recovered", nowNanos);
+            return;
+        }
+        if ("approaching_crafting_table_recovery".equals(phase)) {
+            String route = plannerState(planner);
+            if ("succeeded".equals(route) && client.player.isOnGround()) {
+                planner.cancel("crafting_table_recovery_arrived");
+                if (isBlock(client, tableTarget, "crafting_table")) beginTableBreak(client, replay, bus, nowNanos);
+                else fail(planner, replay, bus, "PLACED_CRAFTING_TABLE_NOT_FOUND", nowNanos);
+            } else if ("failed".equals(route) || "cancelled".equals(route)) {
+                fail(planner, replay, bus, "CRAFTING_TABLE_RETURN_FAILED:" + route, nowNanos);
+            }
             return;
         }
         if ("breaking_crafting_table".equals(phase)) {
@@ -490,6 +588,9 @@ public final class NativeStarterPackTask {
                 planner.cancel("locating_crafting_table_drop");
                 pickupNavigationStarted = false;
                 setPhase("collecting_crafting_table", nowNanos);
+            } else if (terminalFailure(replayState) && tableRecoveryStance != null && !tableRecoveryReturnStarted
+                && !tableRecoveryStance.equals(client.player.getBlockPos())) {
+                approachTableRecoveryStance(planner, replay, bus, nowNanos);
             } else if (terminalFailure(replayState) || nowNanos - phaseStartedNanos > ACTION_TIMEOUT) {
                 fail(planner, replay, bus, "CRAFTING_TABLE_BREAK_FAILED:" + replayReason(replay), nowNanos);
             }
@@ -507,11 +608,13 @@ public final class NativeStarterPackTask {
             new net.minecraft.util.math.Box(actionTarget).expand(8, 16, 8),
             item -> !item.isRemoved() && item.getStack().isOf(net.minecraft.item.Items.CRAFTING_TABLE))
             .stream().min(java.util.Comparator.comparingDouble(item -> item.squaredDistanceTo(Vec3d.ofCenter(actionTarget))));
+        if (tablePickupRecovery.tick(client, drop.orElse(null), planner, bus, nowNanos)) return;
         var pickup = drop.isPresent()
             ? NativeTargeting.findPlannerReachablePickupStance(client, planner, drop.get().getEntityPos(), true)
             : NativeTargeting.findPlannerReachableFallenDropStance(client, planner, actionTarget, 12);
         if (planner.planningPending() || pickup.isEmpty()) return;
         BlockPos itemVoxel = drop.isPresent() ? BlockPos.ofFloored(drop.get().getEntityPos()) : actionTarget;
+        tablePickupRecovery.reset();
         planner.goToPreserving(Vec3d.ofBottomCenter(pickup.get()), MotorSource.AUTONOMOUS, 0.35, Set.of(itemVoxel));
         pickupNavigationStarted = true;
     }
@@ -535,7 +638,19 @@ public final class NativeStarterPackTask {
         return List.of();
     }
 
+    /** Invoke the shared primitive without changing its keys, aiming, tools or hit policy. */
+    static boolean beginDigDownMotor(NativeDigDownTask motor, java.util.function.BooleanSupplier keepDigging) {
+        String current = motor.status().get("state").getAsString();
+        if ("failed".equals(current)) return false;
+        if (!"running".equals(current)) motor.startWhile(keepDigging);
+        return true;
+    }
+
     private void begin(String requestedOperation, PlannerPort planner, MotorProgramReplay replay, MotorIntentBus bus) {
+        digMotor.cancel(bus, "starter_pack_node_started");
+        digMotor = new NativeDigDownTask();
+        tablePickupRecovery.reset();
+        digAlignment.cancel(bus, "starter_pack_node_started");
         planner.cancel("starter_pack_node_started");
         replay.cancel(bus, planner, "starter_pack_node_started");
         bus.release(MotorSource.AUTONOMOUS);
@@ -563,6 +678,8 @@ public final class NativeStarterPackTask {
         String why
     ) {
         if (!"running".equals(state)) return;
+        digMotor.cancel(bus, why);
+        digAlignment.cancel(bus, why);
         planner.cancel(why);
         replay.cancel(bus, planner, why);
         bus.release(MotorSource.AUTONOMOUS);
@@ -584,6 +701,8 @@ public final class NativeStarterPackTask {
         String why,
         long nowNanos
     ) {
+        digMotor.cancel(bus, why);
+        digAlignment.cancel(bus, why);
         planner.cancel(why);
         replay.cancel(bus, planner, why);
         bus.release(MotorSource.AUTONOMOUS);
@@ -621,6 +740,8 @@ public final class NativeStarterPackTask {
         result.addProperty("probe_depth", probeDepth);
         if (!skillOutcome.isEmpty()) result.addProperty("outcome", skillOutcome);
         if ("dig_down_until_stoneish".equals(operation) && digDown != null) {
+            result.addProperty("primitive_motor", "digdown");
+            result.add("digdown_motor", digMotor.status());
             result.addProperty("max_depth", digDown.maxDepth());
             result.addProperty("skill_detail", digDown.detail());
         }
@@ -643,6 +764,28 @@ public final class NativeStarterPackTask {
         blockers.forEach(blockersJson::add);
         result.add("blockers", blockersJson);
         return result;
+    }
+
+    public synchronized JsonObject needEvidence(MinecraftClient client) {
+        JsonObject result = new JsonObject();
+        if (client.player == null || client.world == null) return result;
+        boolean tablePresent = tableTarget != null && client.world.isChunkLoaded(tableTarget)
+            && isBlock(client, tableTarget, "crafting_table");
+        result.addProperty("bound_table_present", tablePresent);
+        result.addProperty("bound_table_nearby", tablePresent
+            && client.player.squaredDistanceTo(Vec3d.ofCenter(tableTarget)) <= 25);
+        result.addProperty("workspace_available", "ensure_crafting_workspace".equals(operation)
+            && "succeeded".equals(state) && workspacePlacementAim(client).isPresent());
+        if (stoneStance != null) {
+            result.addProperty("at_stone_worksite", client.player.isOnGround()
+                && client.player.squaredDistanceTo(Vec3d.ofCenter(stoneStance)) <= 16);
+        }
+        return result;
+    }
+
+    private Optional<Vec3d> workspacePlacementAim(MinecraftClient client) {
+        if (workspaceTarget == null || !client.player.isOnGround()) return Optional.empty();
+        return NativeCommandPrograms.clearFloorPlacementAim(client, workspaceTarget);
     }
 
     private static boolean breakable(MinecraftClient client, BlockPos position) {

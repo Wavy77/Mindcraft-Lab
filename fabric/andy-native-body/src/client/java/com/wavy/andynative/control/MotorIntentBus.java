@@ -43,8 +43,14 @@ public final class MotorIntentBus {
         }
     }
 
-    public synchronized void release(MotorSource source) {
+    /** Stop a child motor's inputs without ending its parent's replay/teleop ownership. */
+    public synchronized void clearIntent(MotorSource source) {
         intents.remove(source);
+    }
+
+    /** End ownership as well as inputs; only the owning task/session should call this. */
+    public synchronized void release(MotorSource source) {
+        clearIntent(source);
         if (source == MotorSource.TELEOP) {
             teleopActive = false;
         } else if (source == MotorSource.REPLAY) {

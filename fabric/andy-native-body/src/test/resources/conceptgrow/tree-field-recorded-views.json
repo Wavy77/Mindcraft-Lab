@@ -1,0 +1,1877 @@
+{
+  "far": {
+    "eye": {
+      "x": 949.7697225930353,
+      "y": 109.62000000476837,
+      "z": 758.4892166632076
+    },
+    "yaw": -26.415049,
+    "pitch": 0.4499988,
+    "vertical_fov": 90.0,
+    "aspect": 1.7791666666666666,
+    "coverage": 1.0,
+    "ray_count": 49,
+    "features": {
+      "coverage": 1.0,
+      "tree_coverage": 1.0,
+      "sky": 0.7619047619047619,
+      "neighbor_sky": 0.7619047619047619,
+      "terrain": 0.19047619047619047,
+      "burial": 0.23809523809523814,
+      "enclosure": 0.0,
+      "geology": 0.0,
+      "submerged": 0,
+      "log": 0.65,
+      "leaves": 0.65,
+      "water": 0.0,
+      "lava_pool_known": 1,
+      "lava_pool_coverage": 1.0,
+      "lava_pool_area": 0.0,
+      "lava_pool_breadth": 0.0
+    },
+    "sample_id": 1,
+    "blocks": [
+      {
+        "x": 943,
+        "y": 121,
+        "z": 777,
+        "block": "minecraft:oak_leaves",
+        "distance": 22.74841663981457,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 939,
+        "y": 119,
+        "z": 777,
+        "block": "minecraft:oak_leaves",
+        "distance": 23.607024373347468,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 118,
+        "z": 778,
+        "block": "minecraft:oak_leaves",
+        "distance": 22.844158202349952,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 936,
+        "y": 118,
+        "z": 782,
+        "block": "minecraft:oak_leaves",
+        "distance": 28.472844807457868,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 967,
+        "y": 115,
+        "z": 772,
+        "block": "minecraft:oak_leaves",
+        "distance": 23.293512827668945,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 965,
+        "y": 109,
+        "z": 760,
+        "block": "minecraft:short_grass",
+        "distance": 15.465445534566488,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 968,
+        "y": 109,
+        "z": 764,
+        "block": "minecraft:short_grass",
+        "distance": 19.312317825988178,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 968,
+        "y": 109,
+        "z": 772,
+        "block": "minecraft:oak_log",
+        "distance": 22.71976962273335,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 961,
+        "y": 109,
+        "z": 781,
+        "block": "minecraft:short_grass",
+        "distance": 25.525697189151177,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 949,
+        "y": 109,
+        "z": 774,
+        "block": "minecraft:short_grass",
+        "distance": 15.636839130116005,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 939,
+        "y": 109,
+        "z": 787,
+        "block": "minecraft:oak_leaves",
+        "distance": 30.16482527796859,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 109,
+        "z": 779,
+        "block": "minecraft:oak_leaves",
+        "distance": 23.763785032915653,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 955,
+        "y": 108,
+        "z": 759,
+        "block": "minecraft:short_grass",
+        "distance": 5.462508179975545,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 953,
+        "y": 108,
+        "z": 759,
+        "block": "minecraft:short_grass",
+        "distance": 4.000615586384214,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 952,
+        "y": 108,
+        "z": 760,
+        "block": "minecraft:short_grass",
+        "distance": 3.1842323601443394,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 952,
+        "y": 108,
+        "z": 763,
+        "block": "minecraft:short_grass",
+        "distance": 5.518708975373458,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 949,
+        "y": 108,
+        "z": 761,
+        "block": "minecraft:short_grass",
+        "distance": 3.184232360144314,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 947,
+        "y": 107,
+        "z": 765,
+        "block": "minecraft:grass_block",
+        "distance": 8.026002762536198,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 108,
+        "z": 767,
+        "block": "minecraft:short_grass",
+        "distance": 10.14041710638824,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 954,
+        "y": 107,
+        "z": 759,
+        "block": "minecraft:grass_block",
+        "distance": 5.3445666046848315,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 951,
+        "y": 108,
+        "z": 759,
+        "block": "minecraft:short_grass",
+        "distance": 2.223583950963374,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 950,
+        "y": 108,
+        "z": 760,
+        "block": "minecraft:short_grass",
+        "distance": 2.1131956566588843,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 949,
+        "y": 108,
+        "z": 760,
+        "block": "minecraft:short_grass",
+        "distance": 1.8425095977622294,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 948,
+        "y": 107,
+        "z": 762,
+        "block": "minecraft:grass_block",
+        "distance": 4.2964216666520265,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 948,
+        "y": 108,
+        "z": 760,
+        "block": "minecraft:short_grass",
+        "distance": 2.664035522262201,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 953,
+        "y": 107,
+        "z": 758,
+        "block": "minecraft:grass_block",
+        "distance": 3.7739304384677905,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 949,
+        "y": 108,
+        "z": 759,
+        "block": "minecraft:short_grass",
+        "distance": 1.3179699783851324,
+        "fluid": "empty",
+        "source_fluid": false
+      }
+    ],
+    "rays": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {
+        "block": {
+          "x": 943,
+          "y": 121,
+          "z": 777
+        }
+      },
+      {
+        "block": {
+          "x": 939,
+          "y": 119,
+          "z": 777
+        }
+      },
+      {},
+      {},
+      {},
+      {},
+      {},
+      {
+        "block": {
+          "x": 942,
+          "y": 118,
+          "z": 778
+        }
+      },
+      {
+        "block": {
+          "x": 936,
+          "y": 118,
+          "z": 782
+        }
+      },
+      {},
+      {},
+      {
+        "block": {
+          "x": 967,
+          "y": 115,
+          "z": 772
+        }
+      },
+      {},
+      {},
+      {},
+      {},
+      {
+        "block": {
+          "x": 965,
+          "y": 109,
+          "z": 760
+        }
+      },
+      {
+        "block": {
+          "x": 968,
+          "y": 109,
+          "z": 764
+        }
+      },
+      {
+        "block": {
+          "x": 968,
+          "y": 109,
+          "z": 772
+        }
+      },
+      {
+        "block": {
+          "x": 961,
+          "y": 109,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 949,
+          "y": 109,
+          "z": 774
+        }
+      },
+      {
+        "block": {
+          "x": 939,
+          "y": 109,
+          "z": 787
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 109,
+          "z": 779
+        }
+      },
+      {
+        "block": {
+          "x": 955,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 953,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 952,
+          "y": 108,
+          "z": 760
+        }
+      },
+      {
+        "block": {
+          "x": 952,
+          "y": 108,
+          "z": 763
+        }
+      },
+      {
+        "block": {
+          "x": 949,
+          "y": 108,
+          "z": 761
+        }
+      },
+      {
+        "block": {
+          "x": 947,
+          "y": 107,
+          "z": 765
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 767
+        }
+      },
+      {
+        "block": {
+          "x": 954,
+          "y": 107,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 951,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 951,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 950,
+          "y": 108,
+          "z": 760
+        }
+      },
+      {
+        "block": {
+          "x": 949,
+          "y": 108,
+          "z": 760
+        }
+      },
+      {
+        "block": {
+          "x": 948,
+          "y": 107,
+          "z": 762
+        }
+      },
+      {
+        "block": {
+          "x": 948,
+          "y": 108,
+          "z": 760
+        }
+      },
+      {
+        "block": {
+          "x": 953,
+          "y": 107,
+          "z": 758
+        }
+      },
+      {
+        "block": {
+          "x": 951,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 951,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 950,
+          "y": 108,
+          "z": 760
+        }
+      },
+      {
+        "block": {
+          "x": 949,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 949,
+          "y": 108,
+          "z": 759
+        }
+      },
+      {
+        "block": {
+          "x": 948,
+          "y": 108,
+          "z": 760
+        }
+      }
+    ]
+  },
+  "near": {
+    "eye": {
+      "x": 943.5,
+      "y": 109.62000000476837,
+      "z": 780.5
+    },
+    "yaw": 14.036243,
+    "pitch": 0.0,
+    "vertical_fov": 90.0,
+    "aspect": 1.7791666666666666,
+    "coverage": 1.0,
+    "ray_count": 49,
+    "features": {
+      "coverage": 1.0,
+      "tree_coverage": 1.0,
+      "sky": 0.14285714285714285,
+      "neighbor_sky": 0.14285714285714285,
+      "terrain": 0.6666666666666666,
+      "burial": 0.8571428571428572,
+      "enclosure": 0.5,
+      "geology": 0.0,
+      "submerged": 0,
+      "log": 0.65,
+      "leaves": 0.65,
+      "water": 0.0,
+      "lava_pool_known": 1,
+      "lava_pool_coverage": 1.0,
+      "lava_pool_area": 0.0,
+      "lava_pool_breadth": 0.0
+    },
+    "sample_id": 178,
+    "blocks": [
+      {
+        "x": 946,
+        "y": 111,
+        "z": 783,
+        "block": "minecraft:oak_leaves",
+        "distance": 4.072624449457383,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 113,
+        "z": 785,
+        "block": "minecraft:oak_leaves",
+        "distance": 6.561006333166529,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 119,
+        "z": 793,
+        "block": "minecraft:oak_leaves",
+        "distance": 16.139223463191446,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 111,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.7152254067859056,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 110,
+        "z": 783,
+        "block": "minecraft:oak_leaves",
+        "distance": 3.8625038910081106,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 111,
+        "z": 784,
+        "block": "minecraft:oak_leaves",
+        "distance": 5.163770565732107,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 945,
+        "y": 115,
+        "z": 791,
+        "block": "minecraft:oak_leaves",
+        "distance": 12.08935827051316,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 110,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.374395738926281,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 933,
+        "y": 112,
+        "z": 784,
+        "block": "minecraft:oak_leaves",
+        "distance": 11.142738487555574,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 110,
+        "z": 784,
+        "block": "minecraft:oak_leaves",
+        "distance": 4.8885280117244,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 945,
+        "y": 112,
+        "z": 789,
+        "block": "minecraft:oak_leaves",
+        "distance": 9.642799600445741,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 925,
+        "y": 113,
+        "z": 791,
+        "block": "minecraft:birch_leaves",
+        "distance": 21.105332108046554,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 933,
+        "y": 111,
+        "z": 783,
+        "block": "minecraft:oak_leaves",
+        "distance": 10.183385981633114,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 954,
+        "y": 109,
+        "z": 791,
+        "block": "minecraft:grass_block",
+        "distance": 15.480330252786391,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 948,
+        "y": 109,
+        "z": 787,
+        "block": "minecraft:oak_log",
+        "distance": 8.627885133249336,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 109,
+        "z": 791,
+        "block": "minecraft:oak_log",
+        "distance": 11.190097315439118,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 109,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.0615528170121853,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 934,
+        "y": 109,
+        "z": 785,
+        "block": "minecraft:oak_leaves",
+        "distance": 9.864044125514814,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 109,
+        "z": 782,
+        "block": "minecraft:oak_leaves",
+        "distance": 5.824591065158964,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 947,
+        "y": 108,
+        "z": 784,
+        "block": "minecraft:grass_block",
+        "distance": 5.223057615250259,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 108,
+        "z": 786,
+        "block": "minecraft:grass_block",
+        "distance": 6.574339340241729,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 108,
+        "z": 786,
+        "block": "minecraft:leaf_litter",
+        "distance": 6.310361535195333,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 932,
+        "y": 107,
+        "z": 786,
+        "block": "minecraft:leaf_litter",
+        "distance": 13.018921982829502,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 108,
+        "z": 782,
+        "block": "minecraft:oak_leaves",
+        "distance": 5.895644515682334,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 108,
+        "z": 784,
+        "block": "minecraft:leaf_litter",
+        "distance": 5.208836699876979,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 945,
+        "y": 107,
+        "z": 783,
+        "block": "minecraft:grass_block",
+        "distance": 4.355340420009491,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 108,
+        "z": 783,
+        "block": "minecraft:leaf_litter",
+        "distance": 3.4314021004332864,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 108,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.374395738926281,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 938,
+        "y": 107,
+        "z": 783,
+        "block": "minecraft:leaf_litter",
+        "distance": 6.875792044540576,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 935,
+        "y": 106,
+        "z": 783,
+        "block": "minecraft:grass_block",
+        "distance": 8.762216460182248,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 108,
+        "z": 781,
+        "block": "minecraft:short_grass",
+        "distance": 1.8983198732771893,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 943,
+        "y": 107,
+        "z": 782,
+        "block": "minecraft:grass_block",
+        "distance": 2.668246728548869,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 941,
+        "y": 107,
+        "z": 781,
+        "block": "minecraft:grass_block",
+        "distance": 3.144624350890488,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 938,
+        "y": 106,
+        "z": 782,
+        "block": "minecraft:grass_block",
+        "distance": 6.159254548196287,
+        "fluid": "empty",
+        "source_fluid": false
+      }
+    ],
+    "rays": [
+      {
+        "block": {
+          "x": 946,
+          "y": 111,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 113,
+          "z": 785
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 119,
+          "z": 793
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 111,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 111,
+          "z": 782
+        }
+      },
+      {},
+      {},
+      {
+        "block": {
+          "x": 946,
+          "y": 110,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 111,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 945,
+          "y": 115,
+          "z": 791
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 110,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 110,
+          "z": 782
+        }
+      },
+      {},
+      {
+        "block": {
+          "x": 933,
+          "y": 112,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 110,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 110,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 945,
+          "y": 112,
+          "z": 789
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 110,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 110,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 925,
+          "y": 113,
+          "z": 791
+        }
+      },
+      {
+        "block": {
+          "x": 933,
+          "y": 111,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 954,
+          "y": 109,
+          "z": 791
+        }
+      },
+      {
+        "block": {
+          "x": 948,
+          "y": 109,
+          "z": 787
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 109,
+          "z": 791
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 934,
+          "y": 109,
+          "z": 785
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 947,
+          "y": 108,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 108,
+          "z": 786
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 786
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 932,
+          "y": 107,
+          "z": 786
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 108,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 945,
+          "y": 107,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 938,
+          "y": 107,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 935,
+          "y": 106,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 943,
+          "y": 107,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 943,
+          "y": 107,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 941,
+          "y": 107,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 938,
+          "y": 106,
+          "z": 782
+        }
+      }
+    ]
+  },
+  "canopy_stall": {
+    "eye": {
+      "x": 943.5,
+      "y": 109.62000000476837,
+      "z": 779.5
+    },
+    "yaw": 14.931417,
+    "pitch": 0.0,
+    "vertical_fov": 90.0,
+    "aspect": 1.7791666666666666,
+    "coverage": 1.0,
+    "ray_count": 49,
+    "features": {
+      "coverage": 1.0,
+      "tree_coverage": 1.0,
+      "sky": 0.23809523809523808,
+      "neighbor_sky": 0.23809523809523808,
+      "terrain": 0.7142857142857143,
+      "burial": 0.7619047619047619,
+      "enclosure": 0.39285714285714285,
+      "geology": 0.0,
+      "submerged": 0,
+      "log": 0.65,
+      "leaves": 0.65,
+      "water": 0.0,
+      "lava_pool_known": 1,
+      "lava_pool_coverage": 1.0,
+      "lava_pool_area": 0.0,
+      "lava_pool_breadth": 0.0
+    },
+    "sample_id": 61,
+    "blocks": [
+      {
+        "x": 946,
+        "y": 111,
+        "z": 783,
+        "block": "minecraft:oak_leaves",
+        "distance": 5.188886599744166,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 113,
+        "z": 785,
+        "block": "minecraft:oak_leaves",
+        "distance": 7.450808530116883,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 120,
+        "z": 794,
+        "block": "minecraft:oak_leaves",
+        "distance": 18.65696762088216,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 111,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 3.407757594432859,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 940,
+        "y": 113,
+        "z": 783,
+        "block": "minecraft:oak_log",
+        "distance": 5.915785262904821,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 945,
+        "y": 115,
+        "z": 791,
+        "block": "minecraft:oak_leaves",
+        "distance": 13.1950859414701,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 110,
+        "z": 783,
+        "block": "minecraft:oak_leaves",
+        "distance": 4.753315005349689,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 945,
+        "y": 112,
+        "z": 789,
+        "block": "minecraft:oak_leaves",
+        "distance": 10.02283593455708,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 110,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.690897568575313,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 927,
+        "y": 115,
+        "z": 797,
+        "block": "minecraft:oak_leaves",
+        "distance": 24.253608670803995,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 933,
+        "y": 111,
+        "z": 784,
+        "block": "minecraft:oak_leaves",
+        "distance": 11.142473328520555,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 936,
+        "y": 110,
+        "z": 781,
+        "block": "minecraft:oak_leaves",
+        "distance": 6.930680715736044,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 948,
+        "y": 109,
+        "z": 784,
+        "block": "minecraft:oak_log",
+        "distance": 6.74948622499326,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 948,
+        "y": 109,
+        "z": 787,
+        "block": "minecraft:oak_log",
+        "distance": 8.85528349496528,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 109,
+        "z": 791,
+        "block": "minecraft:oak_log",
+        "distance": 12.010203425156154,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 109,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.5873624528336276,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 109,
+        "z": 786,
+        "block": "minecraft:oak_leaves",
+        "distance": 8.72978137215402,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 109,
+        "z": 782,
+        "block": "minecraft:oak_leaves",
+        "distance": 6.32520242469282,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 109,
+        "z": 781,
+        "block": "minecraft:oak_leaves",
+        "distance": 5.793744981043985,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 947,
+        "y": 108,
+        "z": 783,
+        "block": "minecraft:grass_block",
+        "distance": 5.313639609226649,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 947,
+        "y": 108,
+        "z": 785,
+        "block": "minecraft:grass_block",
+        "distance": 7.024319522996841,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 107,
+        "z": 785,
+        "block": "minecraft:grass_block",
+        "distance": 6.563586315126117,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 108,
+        "z": 782,
+        "block": "minecraft:oak_log",
+        "distance": 2.690897568575313,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 936,
+        "y": 107,
+        "z": 787,
+        "block": "minecraft:leaf_litter",
+        "distance": 10.394403716058887,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 108,
+        "z": 782,
+        "block": "minecraft:oak_leaves",
+        "distance": 6.450905611248761,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 108,
+        "z": 781,
+        "block": "minecraft:oak_leaves",
+        "distance": 5.86442214408434,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 946,
+        "y": 108,
+        "z": 783,
+        "block": "minecraft:leaf_litter",
+        "distance": 5.208836699876983,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 108,
+        "z": 781,
+        "block": "minecraft:short_grass",
+        "distance": 2.1709490120825032,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 944,
+        "y": 108,
+        "z": 782,
+        "block": "minecraft:leaf_litter",
+        "distance": 3.431402100433286,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 941,
+        "y": 107,
+        "z": 781,
+        "block": "minecraft:grass_block",
+        "distance": 3.5690988135122645,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 937,
+        "y": 106,
+        "z": 782,
+        "block": "minecraft:grass_block",
+        "distance": 7.043822152842619,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 935,
+        "y": 106,
+        "z": 782,
+        "block": "minecraft:grass_block",
+        "distance": 8.762216460182255,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 945,
+        "y": 107,
+        "z": 782,
+        "block": "minecraft:grass_block",
+        "distance": 3.8083940378961048,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 943,
+        "y": 107,
+        "z": 781,
+        "block": "minecraft:grass_block",
+        "distance": 2.66824672854892,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 942,
+        "y": 107,
+        "z": 781,
+        "block": "minecraft:grass_block",
+        "distance": 2.6682467285488585,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 941,
+        "y": 108,
+        "z": 780,
+        "block": "minecraft:leaf_litter",
+        "distance": 3.02330396733975,
+        "fluid": "empty",
+        "source_fluid": false
+      },
+      {
+        "x": 938,
+        "y": 106,
+        "z": 781,
+        "block": "minecraft:grass_block",
+        "distance": 6.159254548196336,
+        "fluid": "empty",
+        "source_fluid": false
+      }
+    ],
+    "rays": [
+      {
+        "block": {
+          "x": 946,
+          "y": 111,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 113,
+          "z": 785
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 120,
+          "z": 794
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 111,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 940,
+          "y": 113,
+          "z": 783
+        }
+      },
+      {},
+      {},
+      {
+        "block": {
+          "x": 946,
+          "y": 111,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 111,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 945,
+          "y": 115,
+          "z": 791
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 111,
+          "z": 782
+        }
+      },
+      {},
+      {},
+      {},
+      {
+        "block": {
+          "x": 946,
+          "y": 110,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 110,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 945,
+          "y": 112,
+          "z": 789
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 110,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 927,
+          "y": 115,
+          "z": 797
+        }
+      },
+      {
+        "block": {
+          "x": 933,
+          "y": 111,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 936,
+          "y": 110,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 948,
+          "y": 109,
+          "z": 784
+        }
+      },
+      {
+        "block": {
+          "x": 948,
+          "y": 109,
+          "z": 787
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 109,
+          "z": 791
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 109,
+          "z": 786
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 109,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 109,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 947,
+          "y": 108,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 947,
+          "y": 108,
+          "z": 785
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 107,
+          "z": 785
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 936,
+          "y": 107,
+          "z": 787
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 108,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 946,
+          "y": 108,
+          "z": 783
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 108,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 941,
+          "y": 107,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 937,
+          "y": 106,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 935,
+          "y": 106,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 945,
+          "y": 107,
+          "z": 782
+        }
+      },
+      {
+        "block": {
+          "x": 944,
+          "y": 108,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 943,
+          "y": 107,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 943,
+          "y": 107,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 942,
+          "y": 107,
+          "z": 781
+        }
+      },
+      {
+        "block": {
+          "x": 941,
+          "y": 108,
+          "z": 780
+        }
+      },
+      {
+        "block": {
+          "x": 938,
+          "y": 106,
+          "z": 781
+        }
+      }
+    ]
+  }
+}

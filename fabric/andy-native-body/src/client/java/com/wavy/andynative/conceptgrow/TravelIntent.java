@@ -18,10 +18,17 @@ final class TravelIntent {
     static JsonObject json(GrowEdge edge) {
         JsonObject result=new JsonObject(); JsonArray held=new JsonArray();
         MotorAssociations.held(edge.skill()).forEach(held::add);
+        if(edge.skill()==GrowEdge.Skill.BRIDGE) {
+            result.add("held",held); result.addProperty("face","opposite travel bearing, pitch 80 degrees down");
+            result.addProperty("completion","grounded near endpoint with solid support; every placement verified");
+            result.addProperty("placement_ray_checked",true); result.addProperty("visit_intermediate_blocks",true);
+            return result;
+        }
         result.add("held",held); result.addProperty("face","horizontal target bearing");
         result.addProperty("completion","reach horizontal waypoint radius or pass it along intended bearing");
         result.addProperty("radius",.75); result.addProperty("stopped_without_arrival","stalled; replan");
         result.addProperty("visit_intermediate_blocks",false); result.addProperty("terrain_safety_checked",false);
+        result.addProperty("body_corridor_checked",true);
         return result;
     }
 }

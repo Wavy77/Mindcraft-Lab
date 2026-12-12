@@ -102,6 +102,9 @@ record InteractionStancePlan(
         boolean requireOnGround,
         boolean forbidSprintJump
     ) {
+        if (source == Source.RECORDED && replayRecordedSneak)
+            return QuantizedStanceGoal.recordedAboveSupport(requiredSupport, navigationPoint,
+                arrivalRadius, requireOnGround, forbidSprintJump);
         return QuantizedStanceGoal.aboveSupport(
             requiredSupport,
             navigationPoint,

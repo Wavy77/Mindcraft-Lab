@@ -15,6 +15,7 @@ import net.minecraft.util.math.BlockPos;
 /** Incremental native lava-pool scan that emits the portal pin and quarter-turn rotation. */
 public final class NativePortalAnchorTask {
     private static final int DEFAULT_RADIUS = 48;
+    private static final int DEFAULT_FALLBACK_RADIUS = 72;
     private static final int MAX_POOL_BLOCKS = 512;
     private final NativeBlockSearch blockSearch = new NativeBlockSearch();
     private CompletableFuture<BlockSearch.Result> pendingSearch;
@@ -70,6 +71,11 @@ public final class NativePortalAnchorTask {
             }
             pendingSearch = null;
             if (result.candidates().isEmpty()) {
+                if (radius == DEFAULT_RADIUS) {
+                    radius = DEFAULT_FALLBACK_RADIUS;
+                    setPhase("expanding_source_lava_search");
+                    return;
+                }
                 fail("NO_SOURCE_LAVA_IN_LOADED_RADIUS");
                 return;
             }

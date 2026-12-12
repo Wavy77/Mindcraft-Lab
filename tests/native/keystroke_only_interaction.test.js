@@ -54,7 +54,7 @@ test('background attack and use relax only vanilla cursor-lock gating', async ()
     assert.match(mixinConfig, /MinecraftClientInputMixin/);
 });
 
-test('focused BODY teleoperation observes vanilla input without executor writes', async () => {
+test('focused BODY teleoperation observes physical keys and overlays panel keys without writing physical state', async () => {
     const executor = await readFile(
         path.join(clientSource, 'com/wavy/andynative/control/MotorExecutor.java'),
         'utf8',
@@ -72,16 +72,20 @@ test('focused BODY teleoperation observes vanilla input without executor writes'
         'utf8',
     );
 
-    const directStart = executor.indexOf('public void tickDirect');
-    const directEnd = executor.indexOf('public void neutralize', directStart);
+    const directStart = executor.indexOf('public MotorSnapshot tickDirect');
+    const directEnd = executor.indexOf('public boolean directKeyHeld', directStart);
     const directMethod = executor.slice(directStart, directEnd);
     assert.match(directMethod, /options\.forwardKey\.isPressed\(\)/);
-    assert.match(directMethod, /observe\(client, clientTick, MotorSource\.TELEOP, physical\)/);
+    assert.match(directMethod, /physical\.withPanelInput\(panel\)/);
+    assert.match(directMethod, /applied\.extraKeysOver\(physical\)/);
+    assert.match(directMethod, /observe\(client, clientTick, MotorSource\.TELEOP, applied\)/);
+    assert.doesNotMatch(directMethod, /setPressed\(/);
     assert.equal(directMethod.includes('apply('), false);
     assert.match(body, /if \(!teleoperation\.isLocal\(\)\) \{[\s\S]*?woodCollector\.tick/u);
-    assert.match(body, /executor\.tickDirect\(client, clientTick, directMouseDx, directMouseDy\)/);
+    assert.match(body, /executor\.tickDirect\(client, clientTick, directMouseDx, directMouseDy, panel\)/);
     assert.match(keyboardMixin, /handleBodyKeyInput\(input, action\)/);
     assert.match(mixinConfig, /KeyboardMixin/);
+    assert.match(mixinConfig, /TeleopKeyBindingMixin/);
 });
 
 test('BODY recording registers GUI crafting and command semantic hooks', async () => {

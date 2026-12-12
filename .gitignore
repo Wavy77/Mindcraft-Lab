@@ -10,11 +10,16 @@ bots/*
 !bots/lintTemplate.js
 !bots/andy/
 bots/andy/*
+!bots/andy/memories/
+bots/andy/memories/**/*.tmp
 !bots/andy/task_memories.json
 !bots/andy/memory_graph_edits.json
 !bots/andy/short-term-memory/
 bots/andy/short-term-memory/*
 !bots/andy/short-term-memory/README.md
+!bots/andy/long-term-memory/
+bots/andy/long-term-memory/*
+!bots/andy/long-term-memory/README.md
 !bots/andy/hippocampal-proposals/
 bots/andy/hippocampal-proposals/*
 !bots/andy/hippocampal-proposals/README.md

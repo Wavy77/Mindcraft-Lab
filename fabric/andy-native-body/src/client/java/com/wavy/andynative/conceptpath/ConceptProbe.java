@@ -32,7 +32,9 @@ public final class ConceptProbe {
     }
     public static Sample score(BlockPos p, JsonObject features) {
         double sky = value(features, "sky"), burial = value(features, "burial");
-        double surfaceEvidence = .3 * sky + .4 * value(features, "neighbor_sky") + .3 * value(features, "terrain");
+        double nearby=value(features,"neighbor_sky");
+        double canopy=Math.min(value(features,"canopy"),1-Math.max(sky,nearby));
+        double surfaceEvidence = .3 * sky + .4 * nearby + .7 * canopy + .3 * value(features, "terrain");
         double surface = clamp(surfaceEvidence * (1 - .85 * burial) - .4 * value(features, "submerged"));
         double caveEvidence = value(features, "enclosure") * (.65 * burial + .35 * value(features, "geology"));
         double cave = clamp(caveEvidence * (1 - .8 * sky));

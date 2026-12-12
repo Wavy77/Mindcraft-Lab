@@ -8,7 +8,54 @@ import { compileActionLines } from '../../src/native/action_compiler.js';
 import { NativeCommandRouter } from '../../src/native/command_router.js';
 import { NativeInstructionRuntime } from '../../src/native/instruction_runtime.js';
 import { buildPortalActionLog, generatePortalActionLog } from '../../src/native/portal_action_log.js';
-import { buildPortalSymbolicPlan } from '../../src/native/portal_symbolic_plan.js';
+import { buildPortalSymbolicPlan, buildPortalSymbolicTopology, portalSymbolicInternals } from '../../src/native/portal_symbolic_plan.js';
+
+test('recorded portal poses keep their position inside the anchor block across every rotation', () => {
+    const anchor = { x: -405, y: 63, z: 225 };
+    const target = { x: 1049, y: 72, z: 959 };
+    // One physical point expressed in each rotated anchor block.
+    const poses = [
+        { x: 0.25, z: 0.75 },
+        { x: 0.25, z: 0.25 },
+        { x: 0.75, z: 0.25 },
+        { x: 0.75, z: 0.75 },
+    ];
+    for (let source = 0; source < 4; source++) {
+        const position = { x: anchor.x + poses[source].x, y: 64.25, z: anchor.z + poses[source].z };
+        for (let destination = 0; destination < 4; destination++) {
+            assert.deepEqual(portalSymbolicInternals.transformPosition(position,
+                { anchor, rotation: source * 90 }, target, destination * 90), {
+                x: target.x + poses[destination].x,
+                y: 73.25,
+                z: target.z + poses[destination].z,
+            });
+        }
+    }
+});
+
+test('preferred recording first-placement pose and head direction agree with the transformed attachment', () => {
+    const position = portalSymbolicInternals.transformPosition({
+        x: -404.2981335523581, y: 64, z: 224.42263005261358,
+    }, portalSymbolicInternals.RECORDINGS[0], { x: 1049, y: 72, z: 959 }, 0);
+    assert.ok(Math.abs(position.x - 1049.2981335523582) < 1e-9);
+    assert.equal(position.y, 73);
+    assert.ok(Math.abs(position.z - 960.5773699473864) < 1e-9);
+    const yaw = (-16.913643 - 180) * Math.PI / 180;
+    const pitch = 60.149982 * Math.PI / 180;
+    const direction = {
+        x: -Math.sin(yaw) * Math.cos(pitch),
+        y: -Math.sin(pitch),
+        z: Math.cos(yaw) * Math.cos(pitch),
+    };
+    // The recorded crouched ray must meet the EAST face of (1048,72,959)
+    // in front of the player, inside that face, and within interaction range.
+    const distance = (1049 - position.x) / direction.x;
+    const hitY = position.y + 1.27 + distance * direction.y;
+    const hitZ = position.z + distance * direction.z;
+    assert.ok(distance > 0 && distance < 4.5);
+    assert.ok(hitY > 72 && hitY < 73);
+    assert.ok(hitZ > 959 && hitZ < 960);
+});
 
 const MINI_ROTATED_TEMPLATE = [
     'ACTION place_block item=dirt result_block=dirt result_coord=[10,60,20] clicked_block=[10,59,20] clicked_face=up player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
@@ -16,6 +63,52 @@ const MINI_ROTATED_TEMPLATE = [
     'ACTION break_block item=bucket result_block=air result_coord=[10,60,20] clicked_block=[10,60,20] clicked_face=up player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
     'ACTION use_item_on_block item=flint_and_steel result_block=unknown result_coord=[10,61,20] clicked_block=[10,61,19] clicked_face=south player_pos=[11.5,61,20.5] standing_on=[11,60,20]',
 ].join('\n');
+
+test('bottom casting preserves each existing obsidian cell and casts only missing cells', async () => {
+    const template = await readFile('bots/andy/functional logs/portal_rot0.txt', 'utf8');
+    const program = buildPortalSymbolicTopology(template, {
+        anchor: { x: 1057, y: 72, z: 961 }, rotation: 0,
+    });
+    const actions = new Map(program.actions.map((action) => [action.id, action]));
+    assert.equal(actions.get('place_bottom_casting_water').success_edge, 'check_bottom_left_obsidian');
+    for (const left of ['obsidian', 'stone', 'cobblestone', 'air']) {
+        for (const right of ['obsidian', 'stone', 'cobblestone', 'water']) {
+            const initial = { left, right };
+            const world = { ...initial };
+            const executed = [];
+            let id = 'check_bottom_left_obsidian';
+            for (let ticks = 0; id !== 'recover_bottom_casting_water' && ticks < 30; ticks++) {
+                const action = actions.get(id);
+                assert.ok(action, `missing action ${id}`);
+                const side = id.includes('left') ? 'left' : 'right';
+                if (action.type === 'assert_block') {
+                    assert.deepEqual(action.fields.result_coord,
+                        actions.get(`clear_bottom_${side}`).fields.result_coord);
+                    id = world[side] === 'obsidian' ? action.success_edge : action.failure_edge;
+                    continue;
+                }
+                executed.push(id);
+                if (action.type === 'break_block') {
+                    assert.notEqual(world[side], 'obsidian', 'never mine finished frame obsidian');
+                    world[side] = 'air';
+                }
+                if (id.startsWith('cast_bottom_')) world[side] = 'obsidian';
+                id = action.success_edge;
+            }
+            assert.equal(id, 'recover_bottom_casting_water');
+            assert.deepEqual(world, { left: 'obsidian', right: 'obsidian' });
+            for (const side of ['left', 'right']) {
+                assert.equal(executed.includes(`clear_bottom_${side}`), initial[side] !== 'obsidian');
+                assert.equal(executed.includes(`acquire_lava_bottom_${side}`), initial[side] !== 'obsidian');
+                assert.equal(executed.includes(`cast_bottom_${side}`), initial[side] !== 'obsidian');
+                const cast = actions.get(`cast_bottom_${side}`);
+                assert.deepEqual(cast.failure_edge.cases.map(({ block }) => block), ['stone', 'cobblestone']);
+                const repair = actions.get(cast.failure_edge.cases[0].target);
+                assert.equal(repair.success_edge, `acquire_lava_bottom_${side}`);
+            }
+        }
+    }
+});
 
 test('portal ACTION migration prepends air guards and preserves the Action-3 cobblestone edge', () => {
     const built = buildPortalActionLog(MINI_ROTATED_TEMPLATE, {
@@ -194,7 +287,7 @@ test('portal symbolic plan uses strict state nodes with separate ordered motor m
         allow_gravity: false,
         allow_flammable: false,
     });
-    assert.equal(program.actions.length, 78);
+    assert.equal(program.actions.length, 84);
     assert.equal(program.actions[0].id, 'portal_preflight');
     assert.deepEqual(program.actions[0].fields.requirements, {
         water_bucket: 1,
@@ -203,6 +296,9 @@ test('portal symbolic plan uses strict state nodes with separate ordered motor m
     });
     assert.equal(program.actions[0].fields.required_scaffold_blocks, 6);
     assert.equal(program.actions.at(-1).id, 'validate_portal_06');
+    const interiorChecks = program.actions.filter((action) => action.id.startsWith('validate_interior_air_'));
+    assert.equal(interiorChecks.length, 6);
+    assert.ok(interiorChecks.every((action) => action.fields.block === 'air' && action.fields.timeout_ms >= 8_000));
     assert.equal(program.actions.filter((action) => action.fields?.intermediate_block === 'lava').length, 8);
     assert.equal(program.actions.filter((action) => action.id.includes('repair_wrong_cooling_result')).length, 8);
     const bucketActions = program.actions.filter((action) => action.type === 'use_bucket');
@@ -236,14 +332,11 @@ test('portal symbolic plan uses strict state nodes with separate ordered motor m
     for (const action of program.actions.filter((a) => a.fields?.motor_priors)) {
         assert.deepEqual(action.fields.standing_on, action.fields.motor_priors[0].standing_on);
         for (const prior of action.fields.motor_priors) {
-            assert.deepEqual(prior.standing_on, {
-                x: Math.floor(prior.player_pos.x),
-                y: Math.floor(prior.player_pos.y - 0.01),
-                z: Math.floor(prior.player_pos.z),
-            });
+            assert.equal(prior.standing_on, undefined, 'legacy recordings do not measure the supporting block');
+            assert.equal(prior.standing_on_source, 'resolve_body_footprint');
         }
     }
-    const scaffoldActions = program.actions.filter((action) => action.fields?.result_predicate === 'scaffold_requirement');
+    const scaffoldActions = program.actions.filter((action) => action.fields?.result_predicate === 'scaffold_requirement' && !action.fields.activation_gate);
     assert.equal(scaffoldActions.length, 6);
     assert.ok(scaffoldActions.every((action) => !('item' in action.fields)));
     assert.ok(scaffoldActions.every((action) => action.fields.completion_mode === 'ensure_state'));
@@ -296,5 +389,34 @@ test('/andy make portal loads the symbolic plan rather than the legacy linear ac
     const loaded = body.requests.find(({ type }) => type === 'replay.load');
     assert.equal(loaded.payload.program.symbolic_schema, 'portal_symbolic_plan_v1');
     assert.equal(loaded.payload.program.symbolic_authority, 'central_planner');
-    assert.equal(loaded.payload.program.actions.length, 78);
+    assert.equal(loaded.payload.program.actions.length, 84);
+});
+
+test('recorded support transforms as a block independently of an overhanging player center', () => {
+    const recording = portalSymbolicInternals.RECORDINGS[0];
+    const anchor = { x: 1049, y: 72, z: 959 };
+    const pose = { x: -404.2981335523581, y: 64, z: 224.42263005261358,
+        on_ground: true, supporting_block: { x: -404, y: 63, z: 224 } };
+    const result = portalSymbolicInternals.recordedSupportPrior(pose, recording, anchor, 0);
+    assert.deepEqual(result.standing_on, { x: 1048, y: 72, z: 960 });
+    assert.equal(result.standing_on_source, 'recorded_support');
+    const point = portalSymbolicInternals.transformPosition(pose, recording, anchor, 0);
+    assert.equal(Math.floor(point.x), 1049);
+    for (const rotation of [0, 90, 180, 270]) {
+        const transformed = portalSymbolicInternals.transformPosition(pose, recording, anchor, rotation);
+        const support = portalSymbolicInternals.recordedSupportPrior(pose, recording, anchor, rotation).standing_on;
+        assert.ok(transformed.x + .3 > support.x && transformed.x - .3 < support.x + 1);
+        assert.ok(transformed.z + .3 > support.z && transformed.z - .3 < support.z + 1);
+        assert.equal(transformed.y, support.y + 1);
+    }
+});
+
+test('missing or airborne support stays unresolved instead of being invented from the center', () => {
+    const recording = portalSymbolicInternals.RECORDINGS[0];
+    const anchor = { x: 1049, y: 72, z: 959 };
+    assert.deepEqual(portalSymbolicInternals.recordedSupportPrior({ x: -404.298, y: 64, z: 224.42,
+        on_ground: true }, recording, anchor, 0), { standing_on_source: 'resolve_body_footprint' });
+    assert.deepEqual(portalSymbolicInternals.recordedSupportPrior({ on_ground: false,
+        supporting_block: { x: -404, y: 63, z: 224 } }, recording, anchor, 0),
+        { standing_on_source: 'resolve_body_footprint' });
 });

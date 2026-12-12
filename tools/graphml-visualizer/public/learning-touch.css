@@ -1,0 +1,28 @@
+.learning-touch-page {
+  margin: 0;
+  min-height: 100vh;
+  background: #101915;
+  color: #edf5ee;
+  color-scheme: dark;
+  font: 16px system-ui, sans-serif;
+}
+.learning-touch-page main { max-width: 760px; margin: auto; padding: clamp(20px, 6vw, 54px); }
+.learning-touch-page h1 { margin: 0 0 18px; font-size: clamp(28px, 5vw, 42px); letter-spacing: -.03em; }
+.learning-pad-status { margin: 0 0 12px; min-height: 1.5em; color: #b9cfc3; }
+.learning-pad-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 9px; }
+.learning-pad-buttons button {
+  min-height: 56px;
+  padding: 12px;
+  background: #20332a;
+  color: #eef7ef;
+  border: 1px solid #496b5a;
+  border-radius: 8px;
+  font: 600 15px system-ui, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.learning-touch-page .learning-pad-buttons button { min-height: clamp(88px, 15vw, 135px); font-size: clamp(16px, 3vw, 24px); }
+.learning-pad-buttons button:disabled { opacity: .45; }
+.learning-pad-buttons button[aria-pressed=true] { background: #397a60; border-color: #9fe2bb; }

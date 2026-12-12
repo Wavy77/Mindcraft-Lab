@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"andy_observation_probe","version":"1","environment":"client","entrypoints":{"client":["com.wavy.observationprobe.ObservationProbe"]},"depends":{"andy_native_body":"*"}}

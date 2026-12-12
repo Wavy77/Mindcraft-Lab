@@ -63,6 +63,19 @@ final class TowerBlockSkillFollowerTest {
         assertEquals(3, follower.status().get("attempt_delay_ticks").getAsInt());
     }
 
+    @Test void missingRayDoesNotStartJumpOrTeachFalseTimingAndFallingDoesNotRestartAscent() {
+        var memory = new TowerTimingMemory(null); var follower = new TowerBlockSkillFollower(memory);
+        follower.begin(new BlockPos(0,64,0), 64);
+        assertFalse(tick(follower, false, true, 64, 0, false, false).jump());
+        tick(follower, false, true, 64, 0, false, true);
+        tick(follower, false, false, 64.5, .3, false, false);
+        int delay = memory.preferredUseDelayTicks();
+        tick(follower, false, false, 65.1, -.1, true, false);
+        tick(follower, false, false, 65.0, -.2, true, false);
+        assertEquals("waiting_landing", follower.status().get("phase").getAsString());
+        assertEquals(delay, memory.preferredUseDelayTicks());
+    }
+
     private static TowerBlockSkillFollower.Decision tick(
         TowerBlockSkillFollower follower,
         boolean placed,

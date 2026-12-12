@@ -28,6 +28,8 @@ public final class NativeBlockSearch implements BlockSearch {
         new BlockPos(0, 0, 1), new BlockPos(0, 0, -1)
     );
 
+    private com.google.gson.JsonObject lastStatistics=new com.google.gson.JsonObject();
+    public com.google.gson.JsonObject statistics(){return lastStatistics.deepCopy();}
     private final Queue<QueuedJob> jobs = new ArrayDeque<>();
 
     @Override
@@ -49,9 +51,11 @@ public final class NativeBlockSearch implements BlockSearch {
             return;
         }
         try {
-            Result result = queued.job().step();
+            Result result = queued.job().step(System.nanoTime()+2_000_000L);
             if (result == null) return;
             jobs.remove();
+            lastStatistics=queued.job().statistics();
+            LOGGER.info("[BLOCK_SEARCH_WORK] {}",lastStatistics);
             queued.future().complete(result);
             logResult(result);
         } catch (RuntimeException error) {
@@ -68,6 +72,10 @@ public final class NativeBlockSearch implements BlockSearch {
         return future;
     }
 
+    /** Hint-bound discovery stops at its first matching seed, then reuses connected patch enrichment/ranking. */
+    public CompletableFuture<Result> findInRegion(Target target,Context context,Options options,net.minecraft.util.math.BlockBox bounds) {
+        var future=new CompletableFuture<Result>();jobs.add(new QueuedJob(new BlockSearchEngine.Job(target,context,options,bounds),future));return future;
+    }
     public static Context context(MinecraftClient client) {
         if (client.player == null || client.world == null) {
             throw new IllegalStateException("BODY_NOT_IN_WORLD");
@@ -102,6 +110,15 @@ public final class NativeBlockSearch implements BlockSearch {
             this.client = client;
         }
 
+        @Override public boolean sectionSearchAvailable(){return true;}
+        @Override public boolean mayContain(BlockPos origin,Target target) {
+            if(client.world==null||!isLoaded(origin))return false;
+            var chunk=client.world.getChunkManager().getChunk(origin.getX()>>4,origin.getZ()>>4,net.minecraft.world.chunk.ChunkStatus.FULL,false);
+            if(chunk==null)return false;
+            int index=client.world.sectionCoordToIndex(origin.getY()>>4);
+            var sections=chunk.getSectionArray();
+            return index>=0&&index<sections.length&&sections[index].hasAny(state->target.matches(identity(origin,state)));
+        }
         @Override
         public boolean isLoaded(BlockPos position) {
             return client.world != null
@@ -112,7 +129,9 @@ public final class NativeBlockSearch implements BlockSearch {
         @Override
         public Observation observe(BlockPos position) {
             if (client.world == null) return null;
-            BlockState state = client.world.getBlockState(position);
+            return identity(position,client.world.getBlockState(position));
+        }
+        private static Observation identity(BlockPos position,BlockState state) {
             var fluid = state.getFluidState();
             String fluidName = fluid.isIn(FluidTags.WATER) ? "water"
                 : fluid.isIn(FluidTags.LAVA) ? "lava" : "";

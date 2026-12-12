@@ -4,7 +4,12 @@ import { resolve } from 'node:path';
 import { compileActionLines } from './action_compiler.js';
 import { generatePortalActionLog } from './portal_action_log.js';
 import { generatePortalSymbolicPlan } from './portal_symbolic_plan.js';
+import { spatialConcept } from './spatial_concepts.js';
 import { conceptApproachPayload } from './concept_approach_trial.js';
+import { createMimicRunner } from './mimic_runner.js';
+import { loadTreeGraph, matchTreeGraph, startTreeGraphLive } from './autoporting_tree_graph.js';
+import { createAutoportingParkour } from './parkour/autoporting.js';
+import { PARKOUR_V1 } from './parkour/observation.js';
 
 function coordinates(tokens, offset = 1) {
     const values = tokens.slice(offset, offset + 3).map(Number);
@@ -82,11 +87,45 @@ function numericCount(line, commandName) {
     return count;
 }
 
+function conceptGrowGoal(line, name) {
+    const call = line.match(new RegExp(`^!?${name}\\s*\\((.*)\\)$`, 'i'));
+    if (!call) throw new Error(`usage: ${name}(x,y,z) or ${name}(x,y,z,seed)`);
+    const parts = call[1].split(',');
+    const payload = {};
+    if (parts.length === 4) {
+        const seed = parts.pop().trim();
+        if (!/^[+-]?\d+$/.test(seed) || !Number.isSafeInteger(Number(seed))
+            || Number(seed) < -2147483648 || Number(seed) > 2147483647)
+            throw new Error(`${name} seed must be a 32-bit integer`);
+        payload.seed = Number(seed);
+    }
+    payload.goal = gettoCoordinates(`${name}(${parts.join(',')})`, name);
+    return payload;
+}
+
 export class NativeCommandRouter {
     constructor(bodyClient, options = {}) {
         this.body = bodyClient;
         this.rootDir = resolve(options.rootDir ?? process.cwd());
         this.agentName = options.agentName ?? 'andy';
+        this.startTreeGraphLive = options.startTreeGraphLive ?? startTreeGraphLive;
+        this.createAutoportingParkour = options.createAutoportingParkour ?? createAutoportingParkour;
+        this.mimic = createMimicRunner({
+            directory: resolve(this.rootDir, 'bots', this.agentName, 'long-term-memory', 'learning'),
+            body: this.body,
+            executeProgram: async (program, options) => {
+                try {
+                    return await this.#runProgram(program, { ...options, waitForCompletion: true });
+                } catch (error) {
+                    if (error.code === 'NATIVE_COMMAND_TIMEOUT') await this.body.request('replay.cancel', {}).catch(() => {});
+                    throw error;
+                }
+            },
+        });
+    }
+
+    previewMimic(skill) {
+        return this.mimic.preview(skill);
     }
 
     async execute(input, options = {}) {
@@ -94,7 +133,7 @@ export class NativeCommandRouter {
         const line = String(input).trim().replace(/^\/(?:andy|nd)\s+/i, '');
         if (!line) return { status: 'ignored' };
         if (options.waitForCompletion && options.recordMotionTrajectory !== false
-            && !/^!?(?:macroplan|conceptplan|conceptgrow|conceptgrowstop|conceptgrowclear)(?=\s|\(|$)/i.test(line)) {
+            && !/^!?(?:physicsdiffuser|slowphysicsdiffuser|physicsdiffuserclear|diffuserimage|diffsuerimage|macroplan|conceptplan|conceptgrow|conceptgrowstop|conceptgrowclear|slowconcept|slowconceptstop|slowconceptclear)(?=\s|\(|$)/i.test(line)) {
             return this.#executeWithTrajectory(line, options);
         }
         return this.#executeLine(line, options);
@@ -125,29 +164,88 @@ export class NativeCommandRouter {
     }
 
     async #executeLine(line, options) {
-        if (/^!?(?:conceptgrow|conceptgrowstop|conceptgrowclear)(?=\s|\(|$)/i.test(line)) {
+        if (/^!?mimic(?=\s|\(|$)/i.test(line)) {
+            const call = /^!?mimic\s*\((.*)\)$/i.exec(line);
+            let args;
+            try { args = call && JSON.parse(`[${call[1]}]`); }
+            catch { args = null; }
+            if (!args?.length || args.length > 2 || args.some(arg => typeof arg !== 'string' || !arg.trim())) {
+                throw new Error('Mimic requires a quoted learned skill name.');
+            }
+            return this.mimic.run(args[0], args[1], {
+                signal: options.signal,
+                onStatus: (event, state) => {
+                    options.onStatus?.(event, state);
+                    this.body.emit(event, state);
+                },
+            });
+        }
+
+        if (/^!?(?:physicsdiffuser|slowphysicsdiffuser|physicsdiffuserclear)(?=\s|\(|$)/i.test(line)) {
+            const clear = /^!?physicsdiffuserclear(?=\s|\(|$)/i.test(line);
+            if (clear && !/^!?physicsdiffuserclear\s*\(\s*\)$/i.test(line)) {
+                throw new Error('usage: physicsdiffuserclear()');
+            }
+            const slow = /^!?slowphysicsdiffuser(?=\s|\(|$)/i.test(line);
+            const command = slow ? 'slowphysicsdiffuser' : 'physicsdiffuser';
+            const event = 'planner.physicsdiffuser';
+            const requestId = randomUUID();
+            const payload = clear ? { request_id: requestId }
+                : { request_id: requestId, goal: gettoCoordinates(line, command), ...(slow ? { slow } : {}) };
+            const waiter = this.#eventWaiter(event, frame => frame.request_id === requestId, options.timeoutMs ?? 5000);
+            try {
+                await this.body.request(clear ? event + '.clear' : event, payload);
+                const frame = await waiter.promise;
+                options.onStatus?.(event, frame);
+                return frame;
+            } catch (error) {
+                waiter.cancel();
+                throw error;
+            }
+        }
+
+        if (/^!?(?:diffuserimage|diffsuerimage)(?=\s|\(|$)/i.test(line)) {
+            const name=line.match(/^!?([a-z]+)/i)[1];
+            const goal=gettoCoordinates(line,name),requestId=randomUUID();
+            const waiter=this.#eventWaiter('planner.diffuserimage',p=>p.request_id===requestId,options.timeoutMs??30000);
+            try {
+                await this.body.request('planner.diffuserimage',{goal,request_id:requestId});
+                const report=await waiter.promise;
+                if(report.state==='failed') throw new Error(report.reason);
+                options.onStatus?.('planner.diffuserimage',report);return report;
+            } catch(error) {waiter.cancel();throw error;}
+        }
+        if (/^!?(?:gettotree|getnearlavapool)(?=\s|\(|$)/i.test(line)) {
+            const name=line.match(/^!?([a-z]+)/i)[1].toLowerCase();
+            if (!new RegExp(`^!?${name}\\s*\\(\\s*\\)$`, 'i').test(line)) throw new Error(`usage: ${name}()`);
+            return this.#executeLine(`getto("${name==='gettotree'?'TREE':'LAVA_POOL'}")`,options);
+        }
+        if (/^!?walktotree(?=\s|\(|$)/i.test(line)) {
+            if (!/^!?walktotree\s*\(\s*\)$/i.test(line)) throw new Error('usage: walktotree()');
+            return this.#requestTask('task.walktotree', { request_id: randomUUID() }, 'conceptgrow_navigation', options);
+        }
+
+        if (/^!?(?:conceptgrowto|conceptgrowexecute)(?=\s|\(|$)/i.test(line)) {
+            const executePreview = /^!?conceptgrowexecute(?=\s|\(|$)/i.test(line);
+            if (executePreview && !/^!?conceptgrowexecute\s*\(\s*\)$/i.test(line))
+                throw new Error('usage: conceptgrowexecute() after a finalized conceptgrow preview');
+            const payload = { ...(executePreview ? {} : conceptGrowGoal(line, 'conceptgrowto')), request_id: randomUUID() };
+            return this.#requestTask(executePreview ? 'task.conceptgrow_execute' : 'task.conceptgrow_to',
+                payload, 'conceptgrow_navigation', options);
+        }
+        if (/^!?(?:conceptgrow|conceptgrowstop|conceptgrowclear|slowconcept|slowconceptstop|slowconceptclear)(?=\s|\(|$)/i.test(line)) {
             const command = line.match(/^!?([a-z]+)/i)[1].toLowerCase();
             const requestId = randomUUID();
             const payload = { request_id: requestId };
             let endpoint = 'planner.conceptgrow';
-            if (command === 'conceptgrow') {
-                const call = line.match(/^!?conceptgrow\s*\((.*)\)$/i);
-                if (!call) throw new Error('usage: conceptgrow(x,y,z) or conceptgrow(x,y,z,seed)');
-                const parts = call[1].split(',');
-                if (parts.length === 4) {
-                    const seed = parts.pop().trim();
-                    if (!/^[+-]?\d+$/.test(seed) || !Number.isSafeInteger(Number(seed))
-                        || Number(seed) < -2147483648 || Number(seed) > 2147483647) {
-                        throw new Error('conceptgrow seed must be a 32-bit integer');
-                    }
-                    payload.seed = Number(seed);
-                }
-                payload.goal = gettoCoordinates(`conceptgrow(${parts.join(',')})`, 'conceptgrow');
+            if (command === 'conceptgrow' || command === 'slowconcept') {
+                Object.assign(payload, conceptGrowGoal(line, command));
+                if (command === 'slowconcept') payload.slow = true;
             } else {
                 if (!new RegExp(`^!?${command}\\s*\\(\\s*\\)$`, 'i').test(line)) {
                     throw new Error(`usage: ${command}()`);
                 }
-                endpoint += command === 'conceptgrowstop' ? '.stop' : '.clear';
+                endpoint += command.endsWith('stop') ? '.stop' : '.clear';
             }
             const waiter = this.#eventWaiter('planner.conceptgrow',
                 plan => plan.request_id === requestId, options.timeoutMs ?? 5000);
@@ -191,10 +289,27 @@ export class NativeCommandRouter {
                 'gettownodes', options,
             );
         }
+        if (/^!?harvestTree(?=\s|\(|$)/i.test(line)) {
+            const match=line.match(/^!?harvestTree\s*\(\s*(\d+)\s*\)$/i);
+            if(!match||Number(match[1])<1||Number(match[1])>64)throw new Error('usage: harvestTree(count), count 1 through 64');
+            return this.#executeLine(`!collectBlocks("any_log", ${Number(match[1])})`,options);
+        }
+        if (/^!?geto(?=\s|\(|$)/i.test(line)) {
+            const match=line.match(/^!?geto\s*\(\s*(?:(["'])([^"']+)\1|([A-Za-z_][A-Za-z_ ]*))\s*\)$/i);
+            if(!match)throw new Error('usage: geto(tree) or geto("TREE")');
+            const concept=spatialConcept((match[2]??match[3]).trim());
+            return this.#requestTask('task.geto',{concept:concept.id,request_id:randomUUID()},'geto',options);
+        }
         if (/^!?getto(?=\s|\(|$)/i.test(line)) {
+            if (/^!?getto\s*\(\s*["'A-Za-z_]/i.test(line)) {
+                const match=line.match(/^!?getto\s*\(\s*(?:(["'])([^"']+)\1|([A-Za-z_][A-Za-z_ ]*))\s*\)$/i);
+                if(!match)throw new Error('usage: getto(tree) or getto("TREE")');
+                const concept=spatialConcept((match[2]??match[3]).trim());
+                return this.#requestTask('task.goto_concept',{concept:concept.id,request_id:randomUUID()},'conceptgrow_navigation',options);
+            }
             return this.#requestTask(
                 'planner.getto',
-                { goal: gettoCoordinates(line), source: 'AUTONOMOUS' },
+                { goal: gettoCoordinates(line), source: 'AUTONOMOUS', request_id: randomUUID() },
                 'getto', options,
             );
         }
@@ -231,6 +346,10 @@ export class NativeCommandRouter {
             case '!collectBlocks': {
                 const { name, count } = quotedNameAndCount(line, '!collectBlocks');
                 const repeat = options.repeatUntil;
+                if (options.autoportingTree) {
+                    if (name !== 'any_log' || repeat) throw new Error('Autoporting TREE requires a fixed log count');
+                    return this.#requestAutoportingWood(count, options);
+                }
                 const payload = { block: name, count, source: 'AUTONOMOUS', ...conceptApproachPayload(name, options) };
                 if (repeat?.key) {
                     const untilCount = Number(repeat.count ?? 1);
@@ -244,6 +363,7 @@ export class NativeCommandRouter {
                     payload.until_item = String(repeat.key);
                     payload.until_count = untilCount;
                     payload.max_attempts = maxAttempts;
+                    if (repeat.finishAtDrop === true) payload.finish_at_drop = true;
                 }
                 return this.#requestTask(
                     'task.collect_blocks',
@@ -253,7 +373,8 @@ export class NativeCommandRouter {
                 );
             }
             case '!collectPortalDirt': {
-                const planPath = quotedName(line, '!collectPortalDirt');
+                const { name: planPath, count } = /,\s*\d+\s*\)$/.test(line)
+                    ? quotedNameAndCount(line, '!collectPortalDirt') : { name: quotedName(line, '!collectPortalDirt'), count: 1 };
                 const plan = JSON.parse(await readFile(resolve(this.rootDir, planPath), 'utf8'));
                 const anchor = plan.portal_anchor;
                 if (!anchor || !['x', 'y', 'z'].every(key => Number.isInteger(anchor[key]))) throw new Error('portal plan has no valid bound anchor');
@@ -273,7 +394,7 @@ export class NativeCommandRouter {
                 };
                 visit(plan);
                 return this.#requestTask('task.collect_portal_dirt',
-                    { anchor, protected_blocks: [...protectedBlocks.values()], source: 'AUTONOMOUS' }, 'collect_blocks', options);
+                    { anchor, protected_blocks: [...protectedBlocks.values()], count, source: 'AUTONOMOUS' }, 'collect_blocks', options);
             }
             case '!craftRecipe': {
                 const { name, count } = quotedNameAndCount(line, '!craftRecipe');
@@ -338,6 +459,10 @@ export class NativeCommandRouter {
                     options,
                 );
             }
+            case '!findDigWorksite': {
+                if(!/^!findDigWorksite\(\s*\)$/.test(line))throw new Error('usage: !findDigWorksite()');
+                return this.#requestTask('task.find_dig_worksite',{request_id:randomUUID()},'dig_worksite',options);
+            }
             case '!reachStarterStoneWorksite':
             case '!digDownUntilStoneish': {
                 const match = line.match(/^!(digDownUntilStoneish|reachStarterStoneWorksite)\(\s*(\d+)?\s*\)$/);
@@ -380,6 +505,22 @@ export class NativeCommandRouter {
                 }
                 return this.#requestTask('task.digside', { distance, source: 'AUTONOMOUS' }, 'digside', options);
             }
+            case '!bridge': {
+                const match = line.match(/^!bridge\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/);
+                if (!match) throw new Error('usage: !bridge(x, y, z)');
+                const [x,y,z] = match.slice(1).map(Number);
+                if (![x,y,z].every(value => Number.isSafeInteger(value) && value >= -2147483648 && value <= 2147483647)) {
+                    throw new Error('!bridge coordinates must be 32-bit integers');
+                }
+                return this.#requestTask('task.bridge', {x,y,z,source:'AUTONOMOUS'}, 'bridge', options);
+            }
+            case '!align':
+            case '!isaligned':
+            case '!returntosurface': {
+                const name = commandName.slice(1);
+                if (line !== `!${name}()`) throw new Error(`usage: !${name}()`);
+                return this.#requestTask(`task.${name}`, { source: 'AUTONOMOUS' }, name, options);
+            }
             case '!digup':
             case '!towerup':
             case '!mineUp':
@@ -418,7 +559,7 @@ export class NativeCommandRouter {
             case '!placeStarterCraftingTable':
                 return this.#requestTask(
                     'task.starter_place_table',
-                    { source: 'AUTONOMOUS' },
+                    { source: 'AUTONOMOUS', ...(options.requirePreparedWorkspace && { require_prepared_workspace: true }) },
                     'starter_pack',
                     options,
                 );
@@ -441,7 +582,7 @@ export class NativeCommandRouter {
             case '!recoverStarterCraftingTable':
                 return this.#requestTask(
                     'task.starter_recover_table',
-                    { source: 'AUTONOMOUS' },
+                    { source: 'AUTONOMOUS', ...(options.requireBoundTable && { require_bound_table: true }) },
                     'starter_pack',
                     options,
                 );
@@ -508,7 +649,20 @@ export class NativeCommandRouter {
                 if (program.symbolic_schema !== 'portal_symbolic_plan_v1') {
                     throw new Error('motor program is not a portal symbolic plan');
                 }
-                return this.#runProgram(program, options);
+                try {
+                    return await this.#runProgram(program, options);
+                } catch (error) {
+                    const recovery = options.autoportingScaffoldDirt;
+                    const shortage = /^PORTAL_PREFLIGHT_MISSING:portal_scaffold:\d+\/(\d+)$/.exec(error.status?.reason ?? '');
+                    // Action zero is the inventory assertion and has made no world changes.
+                    if (!recovery || !shortage || error.status.action_index !== 0) throw error;
+                    const plug = program.actions?.[0]?.fields?.requirements?.dirt ?? 0;
+                    const count = Math.max(recovery.count, Number(shortage[1]) + plug);
+                    await this.execute(`!collectPortalDirt(${JSON.stringify(programPath)}, ${count})`, {
+                        ...options, autoportingTraversal: recovery.traversal, recordMotionTrajectory: false,
+                    });
+                    return this.#runProgram(program, options);
+                }
             }
             case '!replayActionLog': {
                 if (!tokens[1]) throw new Error('usage: !replayActionLog <path>');
@@ -543,26 +697,128 @@ export class NativeCommandRouter {
         return this.#requestReplay('replay.start', {}, options);
     }
 
-    async #requestTask(type, payload, taskName, options) {
+    async #requestAutoportingWood(count, options) {
+        const profile = options.autoportingTree;
+        let collected = 0;
+        const trackTree = { ...options, onStatus: (event, status) => {
+            if (Number.isInteger(status.collected)) collected = status.collected;
+            options.onStatus?.(event, status);
+        } };
+        try {
+            if (profile.search === 'graph_match' || profile.navigation === PARKOUR_V1) {
+                return await this.#requestLiveAutoporting(count, trackTree);
+            }
+            return await this.#requestTask('task.autoporting_tree', {
+                count, request_id: randomUUID(), profile,
+            }, 'collect_blocks', trackTree);
+        } catch (error) {
+            options.signal?.throwIfAborted();
+            const treeFailed = error.status?.state === 'failed' && /^(TREE_GRAPH_|TREE_SWEEP_|TREE_HARVEST_)/.test(error.code);
+            const graphUnavailable = profile.search === 'graph_match' &&
+                ['TREE_GRAPH_UNAVAILABLE', 'TREE_GRAPH_LIVE_DISCONNECTED'].includes(error.code);
+            if (!treeFailed && !graphUnavailable) throw error;
+            const remaining = count - collected;
+            if (remaining <= 0) throw error;
+            const requestId = randomUUID();
+            options.onStatus?.('task.status', { task: 'collect_blocks', state: 'running', phase: 'wood_search_fallback',
+                reason: error.message, request_id: requestId, requested: count, collected });
+            const fallback = await this.#requestTask('task.collect_blocks', {
+                block: 'any_log', count: remaining, source: 'AUTONOMOUS', request_id: requestId, wood_search: true,
+            }, 'collect_blocks', options);
+            return { ...fallback, requested: count, collected: collected + fallback.collected,
+                wood_search_fallback: error.message };
+        }
+    }
+
+    async #requestLiveAutoporting(count, options) {
+        const profile = options.autoportingTree;
+        const usesParkour = profile.navigation === PARKOUR_V1;
+        if (!options.waitForCompletion) throw new Error('Live Autoporting requires a completion waiter.');
+        if (usesParkour && this.parkourActive) throw new Error('A PARKOUR V1 harvest is already running.');
+        if (usesParkour) this.parkourActive = true;
+        const requestId = randomUUID();
+        let rejectRun;
+        const liveFailure = new Promise((_, reject) => { rejectRun = reject; });
+        void liveFailure.catch(() => {});
+        const onAbort = () => rejectRun(Object.assign(new Error('PARKOUR was cancelled.'), { code: 'PARKOUR_ABORTED' }));
+        let graph, stopLive, stopParkour, result;
+        const onScan = scan => {
+            if (scan.request_id !== requestId || options.signal?.aborted) return;
+            const reply = { request_id: requestId, scan_id: scan.scan_id };
+            try {
+                reply.match = matchTreeGraph(graph, scan);
+            } catch (error) {
+                reply.error = `TREE_GRAPH_MATCH_ERROR: ${error.message}`;
+            }
+            this.body.request('task.autoporting_tree_match', reply).catch(rejectRun);
+        };
+        try {
+            try {
+                if (profile.search === 'graph_match') graph = await loadTreeGraph(this.rootDir, this.agentName);
+                options.signal?.throwIfAborted();
+                stopLive = await this.startTreeGraphLive(options.signal, rejectRun);
+            } catch (error) {
+                options.signal?.throwIfAborted();
+                if (profile.search !== 'graph_match') throw error;
+                throw Object.assign(new Error(error.message, { cause: error }), { code: 'TREE_GRAPH_UNAVAILABLE' });
+            }
+            if (usesParkour) {
+                stopParkour = await this.createAutoportingParkour({ body: this.body, rootDir: this.rootDir,
+                    agentName: this.agentName, requestId, signal: options.signal, onFailure: rejectRun });
+                options.signal?.throwIfAborted();
+                options.signal?.addEventListener('abort', onAbort, { once: true });
+            }
+            if (graph) this.body.on('autoporting.tree_scan', onScan);
+            result = await this.#requestTask(graph ? 'task.autoporting_tree_sweep' : 'task.autoporting_tree', {
+                count, request_id: requestId, profile, ...(graph && { materials: graph.materials }),
+            }, 'collect_blocks', options, liveFailure);
+            return result;
+        } catch (error) {
+            result = { reason: error.message };
+            if (error.code === 'UNKNOWN_COMMAND') {
+                throw new Error(usesParkour ? 'PARKOUR V1 requires the updated Andy BODY.'
+                    : 'TREE graph search requires the updated Andy BODY.', { cause: error });
+            }
+            throw error;
+        } finally {
+            this.body.off('autoporting.tree_scan', onScan);
+            options.signal?.removeEventListener('abort', onAbort);
+            stopLive?.();
+            try {
+                await stopParkour?.(result?.reason);
+            } finally {
+                if (usesParkour) this.parkourActive = false;
+            }
+        }
+    }
+
+    async #requestTask(type, payload, taskName, options, auxiliaryFailure) {
+        if (options.autoportingTraversal) payload = { ...payload, traversal: options.autoportingTraversal };
         if (!options.waitForCompletion) return this.body.request(type, payload);
         const waiter = this.#terminalWaiter(
             'task.status',
-            (status) => status?.task === taskName,
+            (status) => status?.task === taskName && (!payload.request_id || status.request_id === payload.request_id),
             options,
         );
         try {
-            await this.body.request(type, payload);
-            return await waiter.promise;
+            const start = this.body.request(type, payload);
+            const completion = Promise.all([start, waiter.promise]).then(([, result]) => result);
+            return await (auxiliaryFailure ? Promise.race([completion, auxiliaryFailure]) : completion);
         } catch (error) {
             waiter.cancel();
-            if (error?.code === 'NATIVE_COMMAND_TIMEOUT') {
-                await this.body.request('task.cancel', {}).catch(() => {});
+            if (['NATIVE_COMMAND_TIMEOUT', 'TREE_GRAPH_LIVE_DISCONNECTED', 'PARKOUR_RUNTIME_FAILED', 'PARKOUR_ABORTED'].includes(error?.code)) {
+                if (payload.profile?.navigation === PARKOUR_V1) {
+                    await this.body.request('task.autoporting_parkour_cancel', { request_id: payload.request_id }).catch(() => {});
+                } else {
+                    await this.body.request('task.cancel', {}).catch(() => {});
+                }
             }
             throw error;
         }
     }
 
     async #requestReplay(type, payload, options) {
+        if (options.autoportingTraversal) payload = { ...payload, traversal: options.autoportingTraversal };
         if (!options.waitForCompletion) return this.body.request(type, payload);
         const waiter = this.#terminalWaiter('replay.status', () => true, options);
         try {
@@ -594,10 +850,13 @@ export class NativeCommandRouter {
 
     async #requestState(options) {
         if (!options.waitForCompletion) return this.body.request('state.request', {});
-        const waiter = this.#eventWaiter('state.telemetry', () => true, options.timeoutMs ?? 5000);
+        const id = options.freshState ? randomUUID() : null;
+        const waiter = this.#eventWaiter('state.telemetry', state => id == null || state.state_request_id === id,
+            options.timeoutMs ?? 5000);
         try {
-            await this.body.request('state.request', {});
-            const state = await waiter.promise;
+            const [state] = await Promise.all([
+                waiter.promise, this.body.request('state.request', id == null ? {} : { state_request_id: id }),
+            ]);
             options.onStatus?.('state.telemetry', state);
             return state;
         } catch (error) {

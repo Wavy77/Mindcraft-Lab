@@ -12,6 +12,64 @@ final class DigDownUntilStoneishTest {
     private static final BlockPos FEET = new BlockPos(4, 70, 8);
     private static final DigDownUntilStoneish.Cell AIR = cell("air", false, false, true);
 
+    @Test void startingAirborneWaitsThenDigsFromTheActualLandingColumn() {
+        var port = new Fake();
+        var skill = new DigDownUntilStoneish(16);
+        skill.start(FEET, 0);
+        port.grounded = false;
+        port.feet = FEET.east().down();
+        skill.tick(port, 1);
+        assertEquals(DigDownUntilStoneish.Outcome.RUNNING, skill.outcome());
+        assertEquals("waiting_for_initial_landing", skill.detail());
+        assertTrue(port.reads.isEmpty());
+        assertNull(port.attacked);
+        assertTrue(port.released);
+
+        port.grounded = true;
+        port.blocks.put(port.feet.down(), cell("dirt", false, true, true));
+        skill.tick(port, 2);
+        assertEquals(DigDownUntilStoneish.Phase.BREAK, skill.phase());
+        assertEquals(port.feet, port.initialLanding);
+        assertEquals(port.feet.down(), port.attacked);
+    }
+
+    @Test void alignsBeforeAnySupportAttackAndFinishesTheMotorBeforeDigging() {
+        Fake port = firstHole();
+        port.aligned = false;
+        var skill = new DigDownUntilStoneish(16);
+        skill.start(FEET, 0);
+        skill.tick(port, 1);
+        assertEquals(DigDownUntilStoneish.Phase.ALIGN, skill.phase());
+        assertEquals(1, port.alignCalls);
+        assertTrue(port.reads.isEmpty());
+        assertNull(port.attacked);
+        port.aligned = true; // loose check passes before align() finishes
+        skill.tick(port, 2);
+        assertEquals(DigDownUntilStoneish.Phase.ALIGN, skill.phase());
+        assertNull(port.attacked);
+        port.alignmentCompleted = true;
+        skill.tick(port, 3);
+        assertEquals(DigDownUntilStoneish.Phase.BREAK, skill.phase());
+        assertEquals(FEET.down(), port.attacked);
+        assertEquals(0, skill.depth());
+    }
+
+    @Test void alignmentIsBoundedAndSafetyTimeDoesNotConsumeItsDeadline() {
+        Fake port = firstHole();
+        port.aligned = false;
+        var skill = new DigDownUntilStoneish(16);
+        skill.start(FEET, 0);
+        skill.tick(port, 1);
+        skill.pauseForSafety(10_000_000_000L);
+        skill.tick(port, 10_000_000_002L);
+        assertEquals(DigDownUntilStoneish.Outcome.RUNNING, skill.outcome());
+        skill.tick(port, 14_000_000_001L);
+        assertEquals("initial_alignment_timeout", skill.detail());
+        assertEquals(DigDownUntilStoneish.Outcome.BLOCKED, skill.outcome());
+        assertNull(port.attacked);
+        assertTrue(port.released);
+    }
+
     @Test void digsCurrentSupportWithoutReadingTheHiddenNextLayer() {
         Fake port = new Fake();
         port.blocks.put(FEET.down(), cell("dirt", false, true, true));
@@ -21,6 +79,7 @@ final class DigDownUntilStoneishTest {
         assertEquals(List.of(FEET.down()), port.reads);
         assertEquals(FEET.down(), port.attacked);
         assertEquals(DigDownUntilStoneish.Phase.BREAK, skill.phase());
+        assertEquals(0, port.alignCalls, "already aligned: skip align() entirely");
     }
 
     @Test void progressesThroughThreeLayersThenHandsOffBeforeMiningStone() {
@@ -220,16 +279,26 @@ final class DigDownUntilStoneishTest {
 
     private static final class Fake implements DigDownUntilStoneish.Port {
         BlockPos feet = FEET;
+        BlockPos initialLanding;
         BlockPos attacked;
         boolean released;
         boolean edge;
         boolean grounded = true;
+        boolean aligned = true, alignmentCompleted;
+        int alignCalls;
         int fixes;
         BlockPos fixedHole;
         final Map<BlockPos, DigDownUntilStoneish.Cell> blocks = new HashMap<>();
         final List<BlockPos> reads = new ArrayList<>();
         public BlockPos feet() { return feet; }
         public boolean grounded() { return grounded; }
+        public void recordInitialLanding(BlockPos feet) { initialLanding = feet; }
+        public boolean isAligned(BlockPos column) { return aligned; }
+        public boolean align(BlockPos column) {
+            assertEquals(FEET, column);
+            alignCalls++;
+            return alignmentCompleted;
+        }
         public boolean overlapsColumnEdge(BlockPos column) { return edge; }
         public void fixInitialFall(BlockPos hole) { fixes++; fixedHole = hole; released = false; }
         public boolean immersed() { return false; }

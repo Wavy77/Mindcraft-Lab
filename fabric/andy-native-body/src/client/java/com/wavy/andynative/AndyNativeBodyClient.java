@@ -39,7 +39,7 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
             if (role == ClientRole.OPERATOR) {
                 operator = new OperatorController(config);
                 MotorStateHud.register(operator, "OPERATOR");
-                com.wavy.andynative.hud.ConceptActivationHud.register(operator::conceptHudState);
+                operator.registerPhysicsDiffuserHud();
                 com.wavy.andynative.hud.ConceptGrowHud.register();
                 registerOperatorCommand();
             } else if (role == ClientRole.BODY) {
@@ -50,6 +50,9 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
         } catch (IOException error) {
             role = ClientRole.DISABLED;
             LOGGER.error("Could not initialize Andy Native Body role; failing safe to DISABLED", error);
+        }
+        if (role == ClientRole.BODY || role == ClientRole.OPERATOR) {
+            com.wavy.andynative.hud.TreeRootOverlay.register();
         }
 
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
@@ -77,6 +80,10 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
             }
         }));
         LOGGER.info("Andy Native Body initialized with role {}", role);
+    }
+
+    public static boolean inspectPhysicsDiffuser(MinecraftClient client) {
+        return role == ClientRole.OPERATOR && operator != null && operator.inspectPhysicsDiffuser(client);
     }
 
     public static boolean captureOperatorMouse(double dx, double dy) {
@@ -117,6 +124,44 @@ public final class AndyNativeBodyClient implements ClientModInitializer {
         if (role == ClientRole.BODY && body != null) {
             body.recordSemanticEvent(type, payload);
         }
+    }
+
+    public static boolean isTeleoperationMemoryRecording() {
+        return isBodyClient() && body.isTeleoperationMemoryRecording();
+    }
+
+    public static boolean touchKeyHeld(net.minecraft.client.option.KeyBinding key) {
+        return isBodyClient() && body.touchKeyHeld(MinecraftClient.getInstance(), key);
+    }
+
+    public static void observeLearningAttack(net.minecraft.util.math.BlockPos pos) {
+        if (isBodyClient()) body.observeLearningAttack(pos);
+    }
+
+    public static void learningPlacementHit(net.minecraft.util.hit.BlockHitResult hit) {
+        if (isBodyClient()) body.learningPlacementHit(hit);
+    }
+
+    public static com.wavy.andynative.record.TeleoperationLearning.Action beforeLearningBreak(
+        MinecraftClient client, net.minecraft.util.math.BlockPos pos
+    ) {
+        return isBodyClient() ? body.beforeLearningBreak(client, pos) : null;
+    }
+
+    public static com.wavy.andynative.record.TeleoperationLearning.Action beforeLearningPlacement(
+        MinecraftClient client, net.minecraft.util.math.BlockPos pos, net.minecraft.util.Hand hand
+    ) {
+        return isBodyClient() ? body.beforeLearningPlacement(client, pos, hand) : null;
+    }
+
+    public static void learningActionChanged(
+        MinecraftClient client, com.wavy.andynative.record.TeleoperationLearning.Action action, boolean changed
+    ) {
+        if (action != null && isBodyClient()) body.learningActionChanged(client, action, changed);
+    }
+
+    public static void learningBlockObserved(net.minecraft.util.math.BlockPos pos, net.minecraft.block.BlockState state) {
+        if (isBodyClient()) body.learningBlockObserved(pos, state);
     }
 
     private static void registerOperatorCommand() {

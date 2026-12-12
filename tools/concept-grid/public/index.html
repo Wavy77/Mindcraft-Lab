@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Concept Grid · Mindcraft</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<main>
+  <header><div><p class="eyebrow">MINDCRAFT / EXPERIMENTS</p><h1>Concept Grid<span>15 × 15</span></h1><p class="subtitle">A small world for watching concepts become decisions.</p></div><div class="badge">LOCAL SIMULATION<span>No Minecraft connection</span></div></header>
+  <p><a href="http://127.0.0.1:8774">Physical Diffuser ↗</a></p>
+  <section class="toolbar" aria-label="Simulation controls">
+    <label>Scenario<select id="scenario"></select></label><label>Policy<select id="policy"><option value="exploration">OFF → scan → explore</option><option value="frontier">Frontier baseline</option></select></label><label class="seed">Seed<input id="seed" type="number" value="42" step="1"></label>
+    <button id="run" class="primary">Run getto(TREE)</button><button id="reset">Reset scenario</button><button id="export">Export trace</button>
+    <span id="result" role="status">Ready</span>
+  </section>
+  <div class="workspace">
+    <section class="board-panel panel">
+      <div class="panel-heading"><h2>World</h2><span id="phase">Agent observation</span></div>
+      <canvas id="board" width="720" height="720" aria-label="Editable 15 by 15 concept grid"></canvas>
+      <div class="legend"><span><i class="blue"></i>Agent</span><span><i class="ghost"></i>Hypothesis</span><span><i class="green"></i>TREE density</span><span><i class="gray"></i>Wall</span></div>
+      <div class="edit"><label>Edit<select id="tool"><option value="inspect">Inspect</option><option value="agent">Place agent</option><option value="tree">Place tree</option><option value="wall">Toggle wall</option><option value="erase">Erase</option></select></label><label>Heading<select id="heading"><option value="0">East →</option><option value="1">South ↓</option><option value="2">West ←</option><option value="3">North ↑</option></select></label><label>Blob σ<input id="sigma" type="number" min="0.3" max="3" step="0.1" value="1.1"></label></div>
+      <p class="hint" id="editHint">Choose an edit tool and click a cell, then run. Green rings show density, not a supplied goal location.</p>
+    </section>
+    <aside>
+      <section class="panel perception"><div class="panel-heading"><h2>Vision</h2><span>1 × 15</span></div><div id="vision" aria-label="Fifteen ray responses"></div><div class="axis"><span>Left −45°</span><span>Forward</span><span>Right +45°</span></div><p class="hint">Each ray samples visible Gaussian density. Opaque walls stop the ray.</p></section>
+      <section class="panel"><div class="panel-heading"><h2>Concepts</h2><span>Scalar activations</span></div>
+        <div class="metric"><span>TREE</span><strong id="tree">—</strong><meter id="treeMeter" min="0" max="1" value="0"></meter><small>Mean of the 15 ray responses</small></div>
+        <div class="metric"><span>CLOSE(TREE)</span><strong id="close">—</strong><meter id="closeMeter" min="0" max="1" value="0"></meter><small>Current evidence · completion ≥ <span id="threshold">0.45</span></small></div>
+        <div class="metric"><span>OFF</span><strong id="off">—</strong><meter id="offMeter" min="0" max="1" value="0"></meter><small>Related evidence, regression, and stalling</small></div>
+        <dl><dt>TREE memory</dt><dd id="memory">—</dd><dt>Evidence</dt><dd id="evidence">—</dd><dt>Confidence</dt><dd id="confidence">—</dd><dt>Branch / agent time</dt><dd id="time">—</dd><dt id="workLabel">Policy actions</dt><dd id="expanded">—</dd><dt>Exploration gate</dt><dd>OFF ≥ 0.65 · drop ≥ 0.03</dd></dl>
+      </section>
+      <section class="panel history"><div class="panel-heading"><h2>Activation history</h2><span id="historyLabel">Selected branch</span></div><canvas id="history" width="620" height="210" aria-label="Activation history along the selected branch"></canvas><div class="legend"><span><i class="green"></i>TREE / CLOSE</span><span><i class="red"></i>OFF</span><span>··· completion threshold</span></div><p id="reason" class="hint">Run a scenario to inspect its decisions.</p></section>
+    </aside>
+  </div>
+  <section class="panel playback"><button id="play">Play</button><button id="previous" aria-label="Previous observation">←</button><button id="next" aria-label="Next observation">→</button><input id="timeline" aria-label="Replay observation" type="range" min="0" max="0" value="0"><span id="position">0 / 0</span><label>Show<select id="filter"><option value="all">Search + agent</option><option value="actual">Agent only</option></select></label><label>Speed<select id="speed"><option value="350">Slow</option><option value="100" selected>Normal</option><option value="20">Fast</option></select></label></section>
+  <footer>Gaussian recognition is specific to this world. Attention history, OFF, CLOSE, completion, and seeded frontier selection share the native getto policy. Terrain and movement use the grid adapter.</footer>
+</main>
+<script type="module" src="/app.js"></script>
+</body></html>

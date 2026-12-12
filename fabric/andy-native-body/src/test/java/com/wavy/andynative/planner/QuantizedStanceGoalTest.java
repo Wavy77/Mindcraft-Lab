@@ -90,4 +90,20 @@ final class QuantizedStanceGoalTest {
             Optional.of(support)
         ));
     }
+    @Test void recordedLedgePreservesExactPoseAndStagesInsideTheStoneSupport() {
+        BlockPos support = new BlockPos(1048, 72, 960);
+        Vec3d pose = new Vec3d(1049.2981335523582, 73, 960.5773699473864);
+        var goal = QuantizedStanceGoal.recordedAboveSupport(support, pose, .18, true, true);
+        assertEquals(pose, goal.navigationPoint());
+        assertEquals(support.up(), goal.feet());
+        assertTrue(goal.needsRecordedEdgeApproach());
+        assertEquals(new Vec3d(1048.5, 73, 960.5), goal.stagingGoal().navigationPoint());
+        assertTrue(goal.stagingGoal().replayRecordedSneakOnFinalApproach());
+        assertFalse(goal.stagingGoal().needsRecordedEdgeApproach());
+        assertTrue(goal.hasRequiredDiscreteStance(BlockPos.ofFloored(pose), true, Optional.of(support)));
+        assertFalse(goal.hasRequiredDiscreteStance(BlockPos.ofFloored(pose), false, Optional.of(support)));
+        assertFalse(goal.hasRequiredDiscreteStance(new BlockPos(1049, 72, 960), false, Optional.empty()));
+        assertFalse(goal.hasRequiredDiscreteStance(BlockPos.ofFloored(pose), true, Optional.of(support.east())));
+    }
+
 }

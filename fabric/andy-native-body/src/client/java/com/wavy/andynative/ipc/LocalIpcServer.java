@@ -72,6 +72,10 @@ public final class LocalIpcServer implements Closeable {
         return peers.size();
     }
 
+    public void send(Peer peer,String type,JsonObject payload) {
+        peer.send(ProtocolEnvelope.create(outboundSequence.incrementAndGet(),type,payload));
+    }
+
     public void broadcast(String type, JsonObject payload) {
         ProtocolEnvelope envelope = ProtocolEnvelope.create(outboundSequence.incrementAndGet(), type, payload);
         for (Peer peer : peers) {
@@ -191,6 +195,8 @@ public final class LocalIpcServer implements Closeable {
         private final BufferedReader reader;
         private final BufferedWriter writer;
         private final AtomicBoolean authenticated = new AtomicBoolean();
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private final OutboundMailbox outbound = new OutboundMailbox(64);
         private String role = "unknown";
         private long lastInboundSequence;
 
@@ -198,27 +204,37 @@ public final class LocalIpcServer implements Closeable {
             this.channel = channel;
             this.reader = new BufferedReader(Channels.newReader(channel, StandardCharsets.UTF_8));
             this.writer = new BufferedWriter(Channels.newWriter(channel, StandardCharsets.UTF_8));
+            Thread.ofPlatform().name("andy-native-ipc-writer").daemon(true).start(this::writeLoop);
         }
 
         public boolean authenticated() {
             return authenticated.get();
         }
 
+        public boolean isOpen() {
+            return !closed.get();
+        }
+
         public String role() {
             return role;
         }
 
-        public synchronized void send(ProtocolEnvelope envelope) {
-            try {
-                writer.write(envelope.encode());
-                writer.newLine();
-                writer.flush();
-            } catch (IOException error) {
-                try {
-                    close();
-                } catch (IOException ignored) {
-                }
+        public void send(ProtocolEnvelope envelope) {
+            if(!outbound.offer(envelope)) {
+                LOGGER.warn("Disconnecting slow IPC peer: bounded reliable output full");
+                try{close();}catch(IOException ignored){}
             }
+        }
+        private void writeLoop() {
+            try {
+                ProtocolEnvelope envelope;
+                while((envelope=outbound.take())!=null) {
+                    writer.write(envelope.encode());writer.newLine();writer.flush();
+                }
+            } catch(IOException error) {
+                if(!closed.get())LOGGER.info("IPC writer closed: {}",error.getMessage());
+            } catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
+            finally{try{close();}catch(IOException ignored){}}
         }
 
         public void sendAck(ProtocolEnvelope request, long acceptedTick) {
@@ -239,7 +255,7 @@ public final class LocalIpcServer implements Closeable {
 
         @Override
         public void close() throws IOException {
-            channel.close();
+            if(closed.compareAndSet(false,true)){outbound.close();channel.close();}
         }
     }
 }

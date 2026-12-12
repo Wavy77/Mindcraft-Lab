@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autoporting · Andy</title>
+  <link rel="stylesheet" href="./autoporting.css">
+  <script defer src="./vendor/cytoscape.min.js"></script>
+  <script type="module" src="./autoporting.js"></script>
+  <script type="module" src="./parkour-monitor.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a href="./#graph">← Andy Memory</a>
+      <div class="title-row">
+        <div>
+          <h1>Autoporting</h1>
+          <p>Choose Andy’s objective and the algorithms for each stage.</p>
+        </div>
+        <div class="run-command">
+          <code>/andy autoporting</code>
+          <button id="copy" type="button">Copy command</button>
+        </div>
+      </div>
+    </header>
+    <nav class="autoporting-tabs" aria-label="Autoporting views">
+      <a id="wiring-tab" href="#stage-wiring" aria-current="page">Stage wiring</a>
+      <a id="evolution-tab" href="#architecture-evolution">Architecture evolution</a>
+    </nav>
+    <div id="stage-wiring">
+    <section class="workspace" aria-label="Autoporting editor">
+      <section class="graph-panel" aria-labelledby="graph-title">
+        <div class="panel-heading">
+          <h2 id="graph-title">Stage dependencies</h2>
+          <div class="graph-controls">
+            <label>Objective
+              <select id="objective" disabled></select>
+            </label>
+            <label>Focus
+              <select id="stage-focus">
+                <option value="all">All stages</option>
+                <option value="traversal">Traversing</option>
+                <option value="search">Searching</option>
+                <option value="collection">Collecting</option>
+                <option value="crafting">Crafting</option>
+                <option value="interaction">Interacting</option>
+                <option value="building">Building</option>
+              </select>
+            </label>
+            <button id="fit" type="button" disabled>Fit graph</button>
+          </div>
+        </div>
+        <div id="graph" aria-label="Dependency graph"></div>
+        <p class="graph-note"><span id="stage-count" aria-live="polite"></span><span class="dot"></span> Swappable stage <span class="dot fixed"></span> Native stage</p>
+        <p class="graph-caption">Focus dims other stages while keeping dependencies visible. Search, movement, and collection can revisit earlier steps.</p>
+      </section>
+      <section class="inspector" aria-labelledby="stage-title">
+        <label for="stage-select">Stage</label>
+        <select id="stage-select" disabled></select>
+        <h2 id="stage-title">Algorithm</h2>
+        <fieldset id="algorithms" aria-labelledby="stage-title" disabled></fieldset>
+        <section id="gathering-quantity" aria-labelledby="quantity-title" hidden>
+          <h2 id="quantity-title">Quantity</h2>
+          <label for="quantity-value" id="quantity-label"></label>
+          <input id="quantity-value" type="number" min="1" max="64" step="1" placeholder="Automatic" aria-describedby="quantity-help">
+          <p id="quantity-help"></p>
+        </section>
+        <section id="steering-policy" aria-labelledby="steering-title" aria-live="polite" hidden>
+          <h2 id="steering-title">Steering policy</h2>
+          <div class="steering-summary">
+            <strong id="steering-label"></strong>
+            <p id="steering-detail"></p>
+          </div>
+        </section>
+        <section id="shared-traversal" aria-labelledby="shared-traversal-title" hidden>
+          <h2 id="shared-traversal-title">Shared traversal</h2>
+          <label><span id="shared-traversal-stage"></span><select id="shared-traversal-choice"></select></label>
+        </section>
+        <section id="stage-breakdown" aria-labelledby="stage-breakdown-title" hidden>
+          <h2 id="stage-breakdown-title">Stage breakdown</h2>
+          <ol id="stage-steps"></ol>
+        </section>
+        <section aria-labelledby="concept-sources-title">
+          <h2 id="concept-sources-title">Concept activation</h2>
+          <label for="close-source">CLOSE source for GETO arrival</label>
+          <select id="close-source" aria-describedby="close-source-detail" disabled></select>
+          <p id="close-source-detail" aria-live="polite"></p>
+        </section>
+        <dl>
+          <dt>Depends on</dt><dd id="depends">—</dd>
+          <dt>Produces</dt><dd id="output">—</dd>
+        </dl>
+        <div class="buttons">
+          <button id="defaults" type="button" disabled>Restore defaults</button>
+          <button id="reload" type="button">Reload saved</button>
+          <button id="save" class="primary" type="button" disabled>Save wiring</button>
+        </div>
+        <p id="status" role="status">Loading saved wiring…</p>
+      </section>
+    </section>
+    <details id="parkour-monitor" class="graph-panel">
+      <summary>PARKOUR V1 monitor</summary>
+      <p id="parkour-status" role="status"></p>
+      <div id="parkour-reading" hidden>
+        <section>
+          <label for="parkour-channel">Spatial concept</label>
+          <select id="parkour-channel"></select>
+          <canvas id="parkour-grid" width="300" height="300" role="img"></canvas>
+          <p id="parkour-grid-label"></p>
+        </section>
+        <section>
+          <h2>Wanting and observed effects</h2>
+          <table id="parkour-effects"></table>
+          <h2>Critic and reward</h2>
+          <table id="parkour-rewards"></table>
+        </section>
+        <section>
+          <h2>Selected skill and outcome</h2>
+          <p id="parkour-outcome"></p>
+          <h2>Action concept activation</h2>
+          <table id="parkour-actions"></table>
+          <h2>Applied keystrokes</h2>
+          <div id="parkour-keys"></div>
+        </section>
+      </div>
+    </details>
+    </div>
+    <section id="architecture-evolution" class="graph-panel evolution-panel" aria-labelledby="diffuser-policy-title" hidden>
+      <h2 id="diffuser-policy-title">Diffuser RL Policy</h2>
+      <ul>
+        <li>
+          <h3>Legacy Diffuser</h3>
+          <p>Explored hypothetical branches with branch-local concept evidence and cost-ranked frontier selection.</p>
+        </li>
+        <li>
+          <h3>Current Diffuser</h3>
+          <p>Schedules higher-cost branches less often. The Physical Diffuser grid forks body state and tests primitive motors in physics until a branch reaches the endpoint.</p>
+        </li>
+        <li>
+          <h3><a href="http://127.0.0.1:8774/#hebbian">Hebbian Motor Learning</a></h3>
+          <p>Trains separate Raw and Graphed perception-to-skill policies from simulated branch outcomes and uses their preferences to prioritize expansion.</p>
+        </li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -38,6 +38,12 @@ public final class NativeLookController {
         );
     }
 
+    /** A vertical ray has no meaningful yaw; preserve heading while pitching. */
+    public static Aim aimVertical(MinecraftClient client, boolean upward) {
+        double error = (upward ? -90 : 90) - client.player.getPitch();
+        return new Aim(0, error, 0, pitchCounts(client, error));
+    }
+
     /** Signed least-angle rotation from current yaw to desired yaw. */
     public static double shortestYawError(double desiredYaw, double currentYaw) {
         return MathHelper.wrapDegrees(desiredYaw - currentYaw);

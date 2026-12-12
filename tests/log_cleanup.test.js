@@ -32,6 +32,27 @@ function put(agentDir, folder, filename, contents = filename) {
     return filePath;
 }
 
+test('keeps explicitly preserved successful run logs at their original paths', (t) => {
+    const agent = temporaryAgent(t);
+    const old = put(agent, 'debug logs', 'chain_portal_2026-10-16T20-13-19-902Z.txt');
+    writeFileSync(`${old}.keep`, 'user confirmed success');
+    put(agent, 'debug logs', 'chain_portal_2026-10-17T20-13-19-902Z.txt');
+    const report = cleanupGeneratedLogs(agent);
+    assert.equal(existsSync(old), true);
+    assert.equal(report.deletedFiles.includes(old), false);
+});
+
+test('isolation launches can preserve all generated evidence across days', (t) => {
+    const agent = temporaryAgent(t);
+    const old = put(agent, 'keystroke log', 'keystrokes_2026-11-11T20-13-19.902Z.txt', 'older run evidence');
+    const newest = put(agent, 'keystroke log', 'keystrokes_2026-11-12T20-13-19.902Z.txt', 'new run evidence');
+    const report = cleanupGeneratedLogs(agent, { preserve: true });
+    assert.equal(readFileSync(old, 'utf8'), 'older run evidence');
+    assert.equal(readFileSync(newest, 'utf8'), 'new run evidence');
+    assert.equal(report.deleted, 0);
+    assert.match(formatLogCleanupSummary(report), /preserving generated run evidence/);
+});
+
 test('recognizes native cognition and BODY log naming conventions strictly', () => {
     assert.equal(generatedLogDay('instruction', 'chain_collectblocks_stone_2_2026-08-24T08-09-06-167Z.txt'), '2026-08-24');
     assert.equal(generatedLogDay('instruction', 'validation_controlled_stone_2026-08-24T08-09-06-167Z.txt'), '2026-08-24');
@@ -53,6 +74,7 @@ test('recognizes native cognition and BODY log naming conventions strictly', () 
     assert.equal(generatedLogDay('keystroke', 'README.md'), null);
     assert.equal(generatedLogDay('trajectory', 'trajectory_collectblocks_stone.txt'), null);
     assert.equal(generatedLogDay('functional', 'portal_rot0.txt'), null);
+    assert.equal(generatedLogDay('shortTermMemory', 'teleop_2026-11-17T08-06-04.985689Z.jsonl'), '2026-11-17');
 });
 
 test('keeps each native log directory newest represented day and removes only recognized older files', (t) => {
@@ -64,6 +86,8 @@ test('keeps each native log directory newest represented day and removes only re
         ['ranking log', 'rankings_2026-08-23T01-02-03.004005Z.txt', 'rankings_2026-08-24T01-02-03.004005Z.txt'],
         ['path-plan log', 'path_plans_2026-08-23T01-02-03.004005Z.txt', 'path_plans_2026-08-24T01-02-03.004005Z.txt'],
         ['function log', '2026-08-23T01-02-03.004005Z_go_to.txt', '2026-08-24T01-02-03.004005Z_mining_approach.txt'],
+        ['short-term-memory', 'teleop_2026-08-23T01-02-03.004005Z.jsonl', 'teleop_2026-08-24T01-02-03.004005Z.jsonl'],
+        ['short-term-memory', 'teleop_2026-08-23T01-02-03.004005Z.vision.bin', 'teleop_2026-08-24T01-02-03.004005Z.vision.bin'],
         [
             'motion trajectory log',
             'trajectory_state_2026-08-23T01-02-03.004005Z_deadbeef_001.txt',
@@ -77,6 +101,8 @@ test('keeps each native log directory newest represented day and removes only re
         put(agentDir, folder, 'README.md');
     }
     const renamed = put(agentDir, 'ranking log', 'best-ranking.txt');
+    const legacySession = put(agentDir, 'short-term-memory', 'session_2026-08-22T01-02-03-004Z.txt');
+    const learnLog = put(agentDir, 'short-term-memory', 'learn_log_2026-08-22T01-02-03-004Z.txt');
     const symlinkTarget = put(agentDir, 'keystroke log', 'manual-note.txt');
     const symlink = path.join(agentDir, 'keystroke log', 'keystrokes_2026-08-22T01-02-03.004005Z.txt');
     symlinkSync(symlinkTarget, symlink);
@@ -91,8 +117,38 @@ test('keeps each native log directory newest represented day and removes only re
         assert.equal(existsSync(path.join(agentDir, folder, 'README.md')), true);
     }
     assert.equal(existsSync(renamed), true);
+    assert.equal(existsSync(legacySession), true);
+    assert.equal(existsSync(learnLog), true);
     assert.equal(existsSync(symlink), true);
     assert.match(formatLogCleanupSummary(report), new RegExp(`deleted=${cases.length}`));
+});
+
+test('a keep marker on either short-term memory companion preserves the whole teleoperation session', (t) => {
+    const agentDir = temporaryAgent(t);
+    const folder = 'short-term-memory';
+    const companions = [
+        ['teleop_2026-08-20T01-02-03Z.jsonl', 'teleop_2026-08-20T01-02-03Z.vision.bin'],
+        ['teleop_2026-08-21T01-02-03Z.jsonl', 'teleop_2026-08-21T01-02-03Z.vision.bin'],
+    ];
+    for (const [index, pair] of companions.entries()) {
+        for (const file of pair) put(agentDir, folder, file);
+        put(agentDir, folder, `${pair[index]}.keep`);
+    }
+    put(agentDir, folder, 'teleop_2026-08-24T01-02-03Z.jsonl');
+
+    assert.equal(cleanupGeneratedLogs(agentDir).deleted, 0);
+    for (const file of companions.flat()) assert.equal(existsSync(path.join(agentDir, folder, file)), true);
+});
+
+test('all derived and raw STM companions follow the session day and keep marker', (t) => {
+    const agentDir = temporaryAgent(t);
+    const folder = 'short-term-memory';
+    const suffixes = ['.jsonl', '.body.jsonl', '.vision.bin', '.graph.jsonl', '.timeline.json', '.manifest.json'];
+    const stems = ['teleop_2026-08-20T01-02-03Z', 'teleop_2026-08-21T01-02-03Z', 'teleop_2026-08-22T01-02-03Z'];
+    const bundles = stems.map(stem => suffixes.map(suffix => put(agentDir, folder, stem + suffix)));
+    put(agentDir, folder, stems[0] + '.manifest.json.keep');
+    assert.deepEqual(cleanupGeneratedLogs(agentDir).deletedFiles.sort(), bundles[1].sort());
+    assert([...bundles[0], ...bundles[2]].every(existsSync));
 });
 
 test('nested directories retain their own latest day independently', (t) => {

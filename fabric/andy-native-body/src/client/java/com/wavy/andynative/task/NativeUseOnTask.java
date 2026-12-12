@@ -108,6 +108,7 @@ public final class NativeUseOnTask {
     private String pickupSuccessEvidence = "";
     private boolean statusChanged;
     private boolean useFromCurrentPosition;
+    private boolean surfaceSearchTried;
     private List<BlockPos> pendingRayObstructions = List.of();
     private boolean inventoryBaselineCaptured;
     private int waterFeedbackCycles;
@@ -157,6 +158,7 @@ public final class NativeUseOnTask {
         heldItemBefore = "";
         pickupSuccessEvidence = "";
         useFromCurrentPosition = false;
+        surfaceSearchTried = false;
         pendingRayObstructions = List.of();
         inventoryBaselineCaptured = false;
         waterFeedbackCycles = 0;
@@ -210,6 +212,13 @@ public final class NativeUseOnTask {
         }
         switch (phase) {
             case "searching" -> search(client, planner, replay, bus, nowNanos);
+            case "surfacing_to_search_water" -> {
+                var movement = planner.status().get("state").getAsString();
+                if (!"running".equals(movement) && !"planning".equals(movement) && !"settling".equals(movement)) {
+                    planner.cancel("water_surface_search_travel_finished");
+                    setPhase("searching", nowNanos);
+                }
+            }
             case "approaching_water" -> approachWater(client, planner, replay, bus, nowNanos);
             case "navigating" -> navigate(client, planner, replay, bus, nowNanos);
             case "planning_water_local" -> planWaterLocalApproach(
@@ -606,6 +615,13 @@ public final class NativeUseOnTask {
             );
             // Visual evidence is optional. Search the loaded world for a source
             // when Andy cannot see a useful lead from here.
+            if (!surfaceSearchTried) {
+                surfaceSearchTried = true;
+                if (planner.beginSurfaceWaterSearch()) {
+                    setPhase("surfacing_to_search_water", nowNanos);
+                    return;
+                }
+            }
             worldWaterSearchActive = true;
             waterSearchStrategy = "world_source_scan";
             statusChanged = true;
@@ -633,7 +649,7 @@ public final class NativeUseOnTask {
                 pendingWorldWaterSearch = worldWaterSearch.findCandidates(
                     BlockSearch.Target.of("water_source", Set.of()),
                     NativeBlockSearch.context(client),
-                    BlockSearch.Options.defaults().withRadius(SEARCH_RADIUS).withLimit(64)
+                    BlockSearch.Options.defaults().withRadius(planner.prefersSurfaceWaterAccess() ? 56 : SEARCH_RADIUS).withLimit(64)
                         .withMaxRetainedCandidates(256));
                 statusChanged = true;
                 return;
@@ -644,7 +660,7 @@ public final class NativeUseOnTask {
                 worldWaterApproaches = waterApproaches(
                     client, worldWaterSources, WORLD_APPROACHES_PER_SOURCE);
                 worldWaterMacroCandidates = buildWaterMacroCandidates(
-                    client, worldWaterSources, worldWaterApproaches);
+                    client, worldWaterSources, worldWaterApproaches, planner.prefersSurfaceWaterAccess());
                 worldWaterMacroCandidateIndex = 0;
                 worldWaterMacroBatchStart = 0;
                 activeWaterMacroRank = -1;
@@ -678,7 +694,8 @@ public final class NativeUseOnTask {
         buildWaterMacroCandidates(
             MinecraftClient client,
             List<BlockPos> sources,
-            List<RankedWaterApproach> directApproaches
+            List<RankedWaterApproach> directApproaches,
+            boolean surfaceTravel
         ) {
         BlockPos start = client.player.getBlockPos();
         List<ResourceApproachPlanner.Candidate<NativeTargeting.WaterApproach>> candidates =
@@ -699,7 +716,21 @@ public final class NativeUseOnTask {
                 if (++markerIndex >= WORLD_UPPER_MARKERS_PER_SOURCE) break;
             }
         }
-        return ResourceApproachPlanner.rank(candidates, WORLD_MACRO_CANDIDATE_LIMIT);
+        if (!surfaceTravel) return ResourceApproachPlanner.rank(candidates, WORLD_MACRO_CANDIDATE_LIMIT);
+        var surfaceDepth = new HashMap<BlockPos, Integer>();
+        for (var source : sources) {
+            var top = client.world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+                source.getX(), source.getZ());
+            surfaceDepth.put(source, Math.max(0, top - source.getY() - 1));
+        }
+        return ResourceApproachPlanner.rank(candidates, WORLD_MACRO_CANDIDATE_LIMIT, candidate -> {
+            // Going straight downhill to a cave stance omits the excavation
+            // or cave access needed to get there and to leave it again.
+            long depthCost = (long) surfaceDepth.get(candidate.target())
+                * (PrimitivePathPlanner.Skill.DIG_STAIR_DOWN.unitCostTenths()
+                    + PrimitivePathPlanner.Skill.DIG_STAIR_UP.unitCostTenths());
+            return candidate.estimatedCostTenths() + depthCost;
+        });
     }
 
     private void planNextWorldWaterMacro(
@@ -1311,6 +1342,11 @@ public final class NativeUseOnTask {
         alignmentRaycastMatch = false;
         alignmentYawError = 0.0;
         alignmentPitchError = 0.0;
+        if ("water".equals(targetType)) {
+            // The route settles within a tolerance of the planned feet cell.
+            NativeTargeting.findVisibleSourceFluidAimPointFromCurrentEye(client, target)
+                .ifPresent(point -> stance = new NativeTargeting.InteractionStance(stance.feet(), target, point));
+        }
         setPhase("aligning", nowNanos);
     }
 
@@ -1364,6 +1400,10 @@ public final class NativeUseOnTask {
         }
         if (nowNanos - phaseStartedNanos <= ALIGN_TIMEOUT) return;
         alignmentRecoveries++;
+        if (activeWaterMacro != null && activeWaterMacro.mode() == ResourceApproachPlanner.Mode.DIRECT) {
+            rejectActiveWaterMacro(client, planner, replay, bus, "WATER_ALIGNMENT_RAY_TIMEOUT", false, nowNanos);
+            return;
+        }
         if (!restartWaterFeedback(
             client,
             planner,

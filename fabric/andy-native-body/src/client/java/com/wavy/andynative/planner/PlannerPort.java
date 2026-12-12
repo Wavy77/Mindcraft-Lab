@@ -11,6 +11,14 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 public interface PlannerPort {
+    /** Item pickup routes use the ordinary A* planner, including through concept decorators. */
+    default PlannerPort forDropPickup() { return this; }
+    /** The chain and its route planner share one set of future world requirements. */
+    default void setConstructionRequirements(ConstructionRequirements requirements) {}
+    /** Caller supplies a final stance; this planner owns the route's macro decomposition. */
+    default boolean prefersDirectStanceTravel() { return false; }
+    default boolean prefersSurfaceWaterAccess() { return false; }
+    default boolean beginSurfaceWaterSearch() { return false; }
     /** Follow the estimator's first usable approach instead of pricing every alternative patch. */
     default boolean prefersEstimatedApproachOrder() { return false; }
     /** Scope route observation/logging to a resource approach spanning multiple navigation stages. */
@@ -177,6 +185,11 @@ public interface PlannerPort {
     /** Navigate to a symbolic support contract without excavation. */
     default void goToStanceWithoutDigging(QuantizedStanceGoal goal, MotorSource source) {
         goToWithoutDigging(goal.navigationPoint(), source, goal.arrivalRadius());
+    }
+
+    /** Reach and settle on a stance using terrain already present. */
+    default void goToStanceWithoutEdits(QuantizedStanceGoal goal, MotorSource source) {
+        throw new UnsupportedOperationException("stance navigation without terrain edits is unavailable");
     }
 
     /** Dig-capable route that must not use any supplied block as corridor

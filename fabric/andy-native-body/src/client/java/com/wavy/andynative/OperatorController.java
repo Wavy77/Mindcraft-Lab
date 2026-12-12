@@ -8,6 +8,7 @@ import com.wavy.andynative.hud.MotorHudState;
 import com.wavy.andynative.hud.MotorHudStateProvider;
 import com.wavy.andynative.hud.OperatorBodyTelemetry;
 import com.wavy.andynative.hud.MacroPlanOverlay;
+import com.wavy.andynative.hud.TreeRootOverlay;
 import com.wavy.andynative.ipc.LocalIpcClient;
 import com.wavy.andynative.protocol.ProtocolEnvelope;
 import java.io.Closeable;
@@ -30,8 +31,18 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
     private final OperatorBodyTelemetry bodyTelemetry = new OperatorBodyTelemetry();
     private final com.wavy.andynative.hud.ConceptActivationTelemetry conceptTelemetry =
         new com.wavy.andynative.hud.ConceptActivationTelemetry();
+    private final com.wavy.andynative.hud.PhysicsDiffuserInspector physicsDiffuser =
+        new com.wavy.andynative.hud.PhysicsDiffuserInspector();
     private final ArrayBlockingQueue<String> traceFeedback = new ArrayBlockingQueue<>(256);
     private volatile boolean motorHudVisible;
+    private volatile JsonObject treeSettings;
+    private volatile double treeClose;
+    public void openTreeHarvestSettings(MinecraftClient minecraft){
+        client.send("tree_harvest.settings.get",new JsonObject());
+        minecraft.setScreen(new com.wavy.andynative.hud.TreeHarvestSettingsScreen(()->treeSettings==null?null:treeSettings.deepCopy(),
+            update->client.send("tree_harvest.settings.set",update),()->treeClose));
+    }
+    private volatile com.wavy.andynative.hud.ConceptHudMode conceptHudMode;
     private volatile boolean teleopActive;
     private volatile boolean recording;
     private long lastConnectAttempt;
@@ -51,6 +62,7 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         this.client = new LocalIpcClient(config.socketPath(), config.readOrCreateSharedSecret(), "TELEOP");
         this.client.setMessageListener(this::acceptMessage);
         this.motorHudVisible = config.showMotorHud();
+        this.conceptHudMode = config.conceptHudMode();
         this.heldMotorAction = config.heldMotorAction();
     }
 
@@ -63,6 +75,7 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
                 leaveTeleop(minecraft, "andy_native_body.teleop.unavailable");
             }
         }
+        physicsDiffuser.tick(minecraft);
         drainTraceFeedback(minecraft);
         flushHeldMotorSignal(now);
 
@@ -118,6 +131,20 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         return recording;
     }
 
+    public void registerPhysicsDiffuserHud() {
+        physicsDiffuser.register();
+        com.wavy.andynative.hud.ConceptActivationHud.registerModes(
+            this::conceptHudState, this::conceptHudMode, physicsDiffuser::selectedConcepts);
+    }
+
+    public void togglePhysicsDiffuserPause(MinecraftClient minecraft) {
+        physicsDiffuser.togglePause(minecraft, request -> client.send("planner.physicsdiffuser.pause", request));
+    }
+
+    public boolean inspectPhysicsDiffuser(MinecraftClient minecraft) {
+        return !teleopActive && physicsDiffuser.click(minecraft);
+    }
+
     public boolean captureMouse(double dx, double dy) {
         if (!teleopActive || !client.isConnected()) {
             return false;
@@ -153,6 +180,17 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
         return motorHudVisible;
     }
 
+    public boolean isConceptHudVisible() { return conceptHudMode != com.wavy.andynative.hud.ConceptHudMode.OFF; }
+    public com.wavy.andynative.hud.ConceptHudMode conceptHudMode() { return conceptHudMode; }
+    public com.wavy.andynative.hud.ConceptHudMode cycleConceptHud() {
+        conceptHudMode = conceptHudMode.next(); config.saveConceptHudMode(conceptHudMode); return conceptHudMode;
+    }
+    /** Binary visibility API retained for callers that explicitly show/hide the HUD. */
+    public boolean toggleConceptHud() {
+        conceptHudMode = isConceptHudVisible() ? com.wavy.andynative.hud.ConceptHudMode.OFF : com.wavy.andynative.hud.ConceptHudMode.ALL;
+        config.saveConceptHudMode(conceptHudMode); return isConceptHudVisible();
+    }
+
     public boolean forwardInstruction(String instruction) {
         JsonObject payload = new JsonObject();
         payload.addProperty("instruction", instruction);
@@ -181,8 +219,18 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
     }
 
     private void acceptMessage(ProtocolEnvelope envelope) {
+        if(envelope.type().equals("tree_harvest.settings"))treeSettings=envelope.payload().deepCopy();
+        if(envelope.type().equals("state.telemetry")) {
+            var p=envelope.payload();if(p.has("tree_harvest_settings"))treeSettings=p.getAsJsonObject("tree_harvest_settings").deepCopy();
+            if(p.has("embodied_concepts")){var c=p.getAsJsonObject("embodied_concepts");if(c.has("values")&&c.getAsJsonObject("values").has("CLOSE"))treeClose=c.getAsJsonObject("values").get("CLOSE").getAsDouble();}
+        }
         conceptTelemetry.accept(envelope);
         bodyTelemetry.accept(envelope);
+        if (TreeRootOverlay.EVENT.equals(envelope.type())) {
+            var minecraft = MinecraftClient.getInstance();
+            minecraft.execute(() -> TreeRootOverlay.show(minecraft, envelope.payload()));
+            return;
+        }
         if ("planner.route_nodes".equals(envelope.type())) {
             JsonObject graph = envelope.payload().deepCopy();
             MinecraftClient minecraft = MinecraftClient.getInstance();
@@ -193,6 +241,27 @@ public final class OperatorController implements Closeable, MotorHudStateProvide
             JsonObject preview = envelope.payload().deepCopy();
             MinecraftClient minecraft = MinecraftClient.getInstance();
             minecraft.execute(() -> MacroPlanOverlay.show(minecraft, preview));
+            return;
+        }
+        if ("planner.diffuserimage".equals(envelope.type())) {
+            var report=envelope.payload().deepCopy();
+            MinecraftClient minecraft=MinecraftClient.getInstance();
+            minecraft.execute(()->{
+                if(report.has("frozen_exploration_graph"))MacroPlanOverlay.showGraph(minecraft,report.getAsJsonObject("frozen_exploration_graph"),"Frozen diffuser exploration");
+                if(report.has("graph"))MacroPlanOverlay.showGraph(minecraft,report.getAsJsonObject("graph"),"Frozen diffuser inspection");
+                if(minecraft.player!=null && report.has("chat_lines")) for(var line:report.getAsJsonArray("chat_lines"))
+                    minecraft.player.sendMessage(net.minecraft.text.Text.literal(line.getAsString()),false);
+            });
+        }
+        if (com.wavy.andynative.diffuser.PhysicsDiffuserSession.EVENT.equals(envelope.type())) {
+            JsonObject frame = envelope.payload().deepCopy();
+            MinecraftClient minecraft = MinecraftClient.getInstance();
+            minecraft.execute(() -> {
+                physicsDiffuser.accept(minecraft, frame);
+                String reason = frame.get("reason").getAsString();
+                if (!reason.isEmpty() && minecraft.player != null)
+                    minecraft.player.sendMessage(net.minecraft.text.Text.literal("[Physics diffuser] " + reason), false);
+            });
             return;
         }
         if ("planner.conceptgrow".equals(envelope.type())) {

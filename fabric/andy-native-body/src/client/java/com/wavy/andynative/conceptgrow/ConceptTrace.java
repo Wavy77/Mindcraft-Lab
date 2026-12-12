@@ -14,10 +14,15 @@ import net.minecraft.util.math.BlockPos;
 
 /** Ordered concept updates -> associated motor -> shared boundary rule -> macro phases. */
 final class ConceptTrace {
-    record Update(BlockPos position,GrowEdge.Skill motor,RouteConcepts.Score score,List<String> changes) {
+    record Update(BlockPos position,GrowEdge.Skill motor,RouteConcepts.Score score,List<String> changes,long observedNanos,
+        DiffuserPerception.State perception) {
+        Update(BlockPos p,GrowEdge.Skill motor,RouteConcepts.Score score,List<String> changes,long nanos) {
+            this(p,motor,score,changes,nanos,null);
+        }
         JsonObject json() {
             var result=ConceptPlan.coord(position); result.addProperty("motor",motor.name());
             result.addProperty("charged_to_route",false);
+            if(perception!=null) result.add("diffuser",perception.summary());
             result.add("assessment",score.json()); JsonArray reasons=new JsonArray(); changes.forEach(reasons::add);
             result.add("node_triggers",reasons); return result;
         }
@@ -28,44 +33,61 @@ final class ConceptTrace {
 
     static List<Phase> plan(GrowEdge raw,GrowEdge previous,RouteConcepts.Score previousScore,
         BlockPos goal,ConceptWorld world,Set<BlockPos> removed,ConceptModel model) {
-        var samples=new ArrayList<ConceptProbe.Sample>();
-        for(var s:raw.evidence()) if(samples.isEmpty() || !samples.getLast().position().equals(s.position())) samples.add(s);
-        if(samples.size()<2) throw new IllegalArgumentException("skill needs ordered endpoint evidence");
-        var rule=new NodeBoundaryRule();
-        if(previous!=null && previousScore!=null) rule.observe(NodeBoundaryRule.motor(previous),previousScore.concepts());
-        var groups=new ArrayList<Group>(); var intervals=new ArrayList<GrowEdge>(); var updates=new ArrayList<Update>();
-        List<String> startTriggers=List.of();
-        GrowEdge last=previous; RouteConcepts.Score lastScore=previousScore;
-        Set<BlockPos> seen=new HashSet<>(removed);
-        for(int i=1;i<samples.size();i++) {
-            var a=samples.get(i-1); var b=samples.get(i);
-            Set<BlockPos> edits=new LinkedHashSet<>();
-            for(BlockPos block:raw.breaks()) if(nearestInterval(block,samples)==i) edits.add(block);
-            int dy=b.position().getY()-a.position().getY();
-            var interval=new GrowEdge(raw.travel() ? GrowEdge.Skill.RUN : raw.skill(),a.position(),b.position(),edits,
-                raw.requiredSupports(),List.of(a,b),0,raw.travel() ? Math.max(0,dy) : 0,
-                raw.travel() ? Math.max(0,-dy) : 0,raw.direction());
-            var c=RouteConcepts.context(interval,last,lastScore,goal);
-            interval=interval.withSkill(model.motor(c,model.evaluate(c)));
-            var score=RouteConcepts.evaluate(interval,last,lastScore,goal,world,seen,model);
-            var reasons=rule.observe(NodeBoundaryRule.motor(interval),score.concepts());
-            if(!intervals.isEmpty() && !reasons.isEmpty()) {
-                groups.add(new Group(List.copyOf(intervals),startTriggers,List.copyOf(updates)));
-                intervals.clear(); updates.clear();
+        return plan(raw,previous,previousScore,goal,world,removed,model,new DiffuserPerception.Trace(java.util.Map.of()));
+    }
+    static List<Phase> plan(GrowEdge raw,GrowEdge previous,RouteConcepts.Score previousScore,
+        BlockPos goal,ConceptWorld world,Set<BlockPos> removed,ConceptModel model,DiffuserPerception.Trace perception) {
+        return new Cursor(raw,previous,previousScore,goal,removed,model,perception).run(world);
+    }
+    /** Completed intervals and grouped phases survive a cooperative yield. */
+    static final class Cursor {
+        final GrowEdge raw;final BlockPos goal;final ConceptModel model;final DiffuserPerception.Trace perception;
+        final ArrayList<ConceptProbe.Sample> samples=new ArrayList<>();final NodeBoundaryRule rule=new NodeBoundaryRule();
+        final ArrayList<Group> groups=new ArrayList<>();final ArrayList<GrowEdge> intervals=new ArrayList<>();
+        final ArrayList<Update> updates=new ArrayList<>();final ArrayList<Phase> result=new ArrayList<>();
+        final Set<BlockPos> removed,seen;List<String> startTriggers=List.of();
+        final GrowEdge previous;final RouteConcepts.Score previousScore;
+        GrowEdge last;RouteConcepts.Score lastScore;int index=1,groupCursor;boolean grouped;
+        Cursor(GrowEdge raw,GrowEdge previous,RouteConcepts.Score previousScore,BlockPos goal,Set<BlockPos> removed,
+            ConceptModel model,DiffuserPerception.Trace perception) {
+            this.raw=raw;this.previous=previous;this.previousScore=previousScore;this.goal=goal;
+            this.removed=Set.copyOf(removed);this.seen=new HashSet<>(removed);this.model=model.observing(perception);this.perception=perception;
+            for(var s:raw.evidence())if(samples.isEmpty()||!samples.getLast().position().equals(s.position()))samples.add(s);
+            if(samples.size()<2)throw new IllegalArgumentException("skill needs ordered endpoint evidence");
+            if(previous!=null)rule.observe(previous);
+            last=previous;lastScore=previousScore;
+        }
+        List<Phase> run(ConceptWorld world) {
+            while(index<samples.size()) {
+                if(world instanceof GrowWorld w)w.checkpoint();
+                var a=samples.get(index-1);var b=samples.get(index);Set<BlockPos> edits=new LinkedHashSet<>();
+                for(var block:raw.breaks())if(nearestInterval(block,samples)==index)edits.add(block);
+                int dy=b.position().getY()-a.position().getY();
+                var interval=new GrowEdge(raw.travel()?GrowEdge.Skill.RUN:raw.skill(),a.position(),b.position(),edits,
+                    raw.requiredSupports(),List.of(a,b),0,raw.travel()?Math.max(0,dy):0,raw.travel()?Math.max(0,-dy):0,raw.direction());
+                var context=RouteConcepts.context(interval,last,lastScore,goal);
+                interval=interval.withSkill(model.motor(context,model.evaluate(context)));
+                var score=RouteConcepts.evaluate(interval,last,lastScore,goal,world,seen,model);
+                var reasons=rule.observe(interval);
+                if(!intervals.isEmpty()&&!reasons.isEmpty()) {
+                    groups.add(new Group(List.copyOf(intervals),startTriggers,List.copyOf(updates)));intervals.clear();updates.clear();
+                }
+                if(intervals.isEmpty())startTriggers=reasons;
+                intervals.add(interval);updates.add(new Update(a.position(),interval.skill(),score,reasons,System.nanoTime(),perception.at(b.position())));
+                seen.addAll(edits);last=interval;lastScore=score;index++;
             }
-            if(intervals.isEmpty()) startTriggers=reasons;
-            intervals.add(interval); updates.add(new Update(a.position(),interval.skill(),score,reasons));
-            seen.addAll(edits); last=interval; lastScore=score;
+            if(!grouped) {
+                groups.add(new Group(List.copyOf(intervals),startTriggers,List.copyOf(updates)));
+                last=previous;lastScore=previousScore;seen.clear();seen.addAll(removed);grouped=true;
+            }
+            while(groupCursor<groups.size()) {
+                if(world instanceof GrowWorld w)w.checkpoint();
+                var group=groups.get(groupCursor);var edge=combine(group.intervals());
+                var score=RouteConcepts.evaluate(edge,last,lastScore,goal,world,seen,model);
+                result.add(new Phase(edge,score,group.triggers(),group.updates()));seen.addAll(edge.breaks());last=edge;lastScore=score;groupCursor++;
+            }
+            return List.copyOf(result);
         }
-        groups.add(new Group(List.copyOf(intervals),startTriggers,List.copyOf(updates)));
-        List<Phase> result=new ArrayList<>(); last=previous; lastScore=previousScore; seen=new HashSet<>(removed);
-        for(var group:groups) {
-            var edge=combine(group.intervals());
-            var score=RouteConcepts.evaluate(edge,last,lastScore,goal,world,seen,model);
-            result.add(new Phase(edge,score,group.triggers(),group.updates()));
-            seen.addAll(edge.breaks()); last=edge; lastScore=score;
-        }
-        return List.copyOf(result);
     }
     private static GrowEdge combine(List<GrowEdge> edges) {
         var first=edges.getFirst(); var end=edges.getLast();

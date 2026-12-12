@@ -27,6 +27,11 @@ public final class ConceptPathPlanner {
     }
     /** Real BODY requests also bound wall time; deterministic fixtures use the observation/graph budgets. */
     public static ConceptPlan plan(ConceptWorld world, BlockPos start, BlockPos goal, long deadlineNanos) {
+        return plan(world, start, goal, deadlineNanos, null);
+    }
+    public static ConceptPlan plan(ConceptWorld world, BlockPos start, BlockPos goal, long deadlineNanos,
+        com.wavy.andynative.record.ConceptSearchJournal journal) {
+        var trace = new ReplayTrace(journal);
         Observed observed = new Observed(world, deadlineNanos);
         ConceptNodeGenerator.Generated generated = new ConceptNodeGenerator.Generated(List.of(), List.of());
         int expanded = 0, checks = 0;
@@ -43,6 +48,7 @@ public final class ConceptPathPlanner {
             if (root == null || generated.nodes().stream().noneMatch(n -> n.position().equals(goal)))
                 return unavailable("insufficient concept coverage at start or goal", generated, 0, 0, observed.count);
             List<State> beam = List.of(new State(List.of(root), List.of(), Set.of(), 0));
+            trace.event("route_assessed", beam.getFirst(), null, "source");
             Map<Pair, List<ConceptPlan.Edge>> cached = new HashMap<>();
             for (int depth = 0; depth <= MAX_EDGES && !beam.isEmpty(); depth++) {
                 List<State> next = new ArrayList<>();
@@ -51,6 +57,7 @@ public final class ConceptPathPlanner {
                     if (++expanded > MAX_EXPANDED) throw new Limit("macro state budget reached");
                     if (state.last().position().equals(goal)) {
                         if (winner == null || state.cost() < winner.cost()) winner = state;
+                        trace.event("route_selected", state, null, "goal candidate");
                         continue;
                     }
                     if (depth == MAX_EDGES || winner != null && score(state, goal) >= winner.cost()) continue;
@@ -72,16 +79,22 @@ public final class ConceptPathPlanner {
                             List<ConceptNodeGenerator.Node> nodes = new ArrayList<>(state.nodes()); nodes.add(destination);
                             List<ConceptPlan.Edge> path = new ArrayList<>(state.edges()); path.add(edge);
                             State successor = new State(List.copyOf(nodes), List.copyOf(path), Set.copyOf(removed), state.cost() + edge.cost());
+                            trace.event("route_assessed", successor, state, "hypothetical concept/skill assessment");
                             if (destination.position().equals(goal)) {
                                 if (winner == null || successor.cost() < winner.cost()) winner = successor;
+                                trace.event(successor == winner ? "route_selected" : "route_rejected", successor, state, "goal cost comparison");
                             } else successors.add(successor);
                         }
                     }
-                    next.addAll(diverse(successors, MAX_SUCCESSORS, goal));
+                    var retained = diverse(successors, MAX_SUCCESSORS, goal);
+                    for (var candidate : successors) if (!retained.contains(candidate)) trace.event("route_pruned", candidate, state, "successor budget");
+                    next.addAll(retained);
                 }
                 beam = diverse(next, BEAM_WIDTH, goal);
+                for (var candidate : next) if (!beam.contains(candidate)) trace.event("route_pruned", candidate, null, "beam budget");
             }
         } catch (Limit exhausted) { limited = exhausted.getMessage(); }
+        if (winner != null) trace.event("route_finalized", winner, null, limited.isEmpty() ? "selected preview" : limited);
         if (winner != null) return new ConceptPlan(winner.nodes(), winner.edges(), "", generated.nodes().size(),
             generated.regions().size(), Math.min(expanded, MAX_EXPANDED), Math.min(checks, MAX_EDGE_CHECKS), observed.count, limited);
         return unavailable(limited.isEmpty() ? "no plan in the sparse V1 graph within five skills (not proof of no route)"
@@ -91,6 +104,31 @@ public final class ConceptPathPlanner {
         BlockPos p = state.last().position();
         return state.cost() + .1 * Math.hypot(goal.getX() - p.getX(), goal.getZ() - p.getZ())
             + 2 * Math.abs(goal.getY() - p.getY());
+    }
+    private static final class ReplayTrace {
+        private final com.wavy.andynative.record.ConceptSearchJournal journal;
+        private final java.util.IdentityHashMap<State, Long> ids = new java.util.IdentityHashMap<>();
+        private final java.util.IdentityHashMap<State, Long> parents = new java.util.IdentityHashMap<>();
+        ReplayTrace(com.wavy.andynative.record.ConceptSearchJournal journal) { this.journal = journal; }
+        void event(String type, State state, State parent, String why) {
+            if (journal == null) return;
+            long id = ids.computeIfAbsent(state, key -> (long) ids.size() + 1);
+            if (parent != null) parents.put(state, ids.getOrDefault(parent, 0L));
+            JsonObject data = ConceptPlan.coord(state.last().position());
+            data.addProperty("id", id); data.addProperty("parent", parents.getOrDefault(state, 0L));
+            data.addProperty("reason", why); data.addProperty("prefix_cost", state.cost());
+            JsonObject assessment = new JsonObject(), concepts = new JsonObject();
+            for (String name : List.of("SURFACE", "CAVE")) {
+                JsonObject value = new JsonObject(); value.addProperty("activation", name.equals("SURFACE") ? state.last().sample().surface() : state.last().sample().cave());
+                value.addProperty("reason", "hypothetical endpoint evidence"); concepts.add(name, value);
+            }
+            assessment.add("concepts", concepts); data.add("assessment", assessment);
+            if (!state.edges().isEmpty()) {
+                var edge = state.edges().getLast(); data.addProperty("skill", edge.skill().name());
+                data.addProperty("command", edge.command()); data.add("from", ConceptPlan.coord(edge.from())); data.add("to", ConceptPlan.coord(edge.to()));
+            }
+            journal.event(type, 0, data);
+        }
     }
     private static List<State> diverse(List<State> candidates, int limit, BlockPos goal) {
         candidates.sort(Comparator.<State>comparingDouble(s -> score(s, goal))

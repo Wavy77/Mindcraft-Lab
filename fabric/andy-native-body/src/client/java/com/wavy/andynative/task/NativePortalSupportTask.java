@@ -15,12 +15,11 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 /**
- * Reaches an ordered portal candidate with the buried-resource travel
- * hierarchy. A definitive invalid stance advances to the next candidate from
- * the same surface-first scan instead of turning into reactive wandering.
+ * Hands the selected pin stance to the planner. If a distant exact route is
+ * exhausted, stage above the same pin and finish with bounded local steps.
  */
 public final class NativePortalSupportTask {
-    private static final int MAX_REACTIVE_STEPS_PER_CANDIDATE = 128;
+    private static final int MAX_REACTIVE_STEPS_PER_CANDIDATE = 32;
     private static final int LOCAL_STANCE_RADIUS = 3;
 
     private String state = "idle";
@@ -86,7 +85,7 @@ public final class NativePortalSupportTask {
             succeed(planner, bus, "selected_pin_stance_already_reached");
             return;
         }
-        setPhase("planning_staging_access");
+        requestSelectedStance(planner);
     }
 
     public synchronized void tick(
@@ -104,6 +103,7 @@ public final class NativePortalSupportTask {
             return;
         }
         switch (phase) {
+            case "approaching_selected_stance" -> monitorSelectedStance(client, planner, bus);
             case "planning_staging_access" -> planStagingAccess(client, planner, bus);
             case "approaching_staging" -> monitorStagingAccess(client, planner, bus);
             case "excavating_toward_portal_stance" -> monitorReactiveStep(client, planner, bus);
@@ -112,12 +112,39 @@ public final class NativePortalSupportTask {
         }
     }
 
+    private void requestSelectedStance(PlannerPort planner) {
+        routeSelectedStance(planner, support, protectedLava);
+        setPhase("approaching_selected_stance");
+    }
+
+    static void routeSelectedStance(PlannerPort planner, BlockPos support, Set<BlockPos> protectedLava) {
+        planner.goToStancePreserving(QuantizedStanceGoal.aboveSupport(support,
+            Vec3d.ofBottomCenter(support.up()), 0.18, true, true),
+            MotorSource.AUTONOMOUS, protectedLava);
+    }
+
+    private void monitorSelectedStance(MinecraftClient client, PlannerPort planner, MotorIntentBus bus) {
+        String result=plannerState(planner);
+        if (!terminal(result)) return;
+        if (stanceReady(client)) {
+            succeed(planner, bus, "constructible_pin_stance_reached");
+            return;
+        }
+        if (exactGoalInvalid(planner)) {
+            invalidExactCandidates++;
+        } else if ("failed".equals(result) && !locallyNear(NativeMotorPlanner.playerFeet(client), support.up())) {
+            planner.cancel("portal_exact_route_exhausted_try_staging");
+            setPhase("planning_staging_access");
+            return;
+        }
+        advanceCandidate(client, planner, bus, "SELECTED_STANCE_" + result.toUpperCase(java.util.Locale.ROOT));
+    }
+
     private void planStagingAccess(MinecraftClient client, PlannerPort planner, MotorIntentBus bus) {
-        List<BlockPos> entries = ResourceTravelHierarchy.stagingCandidates(client, support);
         BlockPos current = NativeMotorPlanner.playerFeet(client);
-        entries = entries.stream().filter(entry -> !entry.equals(current)).toList();
+        List<BlockPos> entries = ResourceTravelHierarchy.stagingCandidates(client, support);
         stagingCandidates = entries.size();
-        if (!entries.isEmpty()) {
+        if (!entries.isEmpty() && !entries.contains(current)) {
             var access = planner.planPatchAccess(client, entries, protectedLava);
             if (planner.planningPending()) return;
             if (access.isPresent()) {
@@ -127,27 +154,34 @@ public final class NativePortalSupportTask {
                 return;
             }
         }
+        if (Math.max(Math.abs(current.getX()-support.getX()), Math.abs(current.getZ()-support.getZ())) > 6) {
+            advanceCandidate(client, planner, bus, "PORTAL_STAGING_UNREACHABLE");
+            return;
+        }
         beginLocalOrReactive(client, planner, bus);
     }
 
     private void monitorStagingAccess(MinecraftClient client, PlannerPort planner, MotorIntentBus bus) {
-        String plannerState = plannerState(planner);
-        if (!terminal(plannerState)) return;
-        planner.cancel("portal_staging_resolved");
+        String result = plannerState(planner);
+        if (!terminal(result)) return;
+        if (!"succeeded".equals(result)) {
+            advanceCandidate(client, planner, bus, "PORTAL_STAGING_TRAVEL_FAILED");
+            return;
+        }
+        planner.cancel("portal_staging_reached");
         beginLocalOrReactive(client, planner, bus);
     }
 
     private void monitorReactiveStep(MinecraftClient client, PlannerPort planner, MotorIntentBus bus) {
-        String plannerState = plannerState(planner);
-        if (!terminal(plannerState)) return;
-        if (!"succeeded".equals(plannerState) && activeStep != null) {
-            rejectedSteps.add(activeStep);
-            totalRejectedSteps++;
-        }
-        if ("succeeded".equals(plannerState)) {
-            candidateReactiveSteps++;
+        String result = plannerState(planner);
+        if (!terminal(result)) return;
+        candidateReactiveSteps++;
+        if ("succeeded".equals(result)) {
             totalReactiveSteps++;
             visitedFeet.add(NativeMotorPlanner.playerFeet(client).toImmutable());
+        } else {
+            rejectedSteps.add(activeStep);
+            totalRejectedSteps++;
         }
         activeStep = null;
         planner.cancel("portal_reactive_step_resolved");
@@ -155,13 +189,9 @@ public final class NativePortalSupportTask {
     }
 
     private void monitorLocalStance(MinecraftClient client, PlannerPort planner, MotorIntentBus bus) {
-        if (stanceReady(client)) {
-            succeed(planner, bus, "constructible_pin_stance_reached");
-            return;
-        }
-        String plannerState = plannerState(planner);
-        if (!terminal(plannerState)) return;
-        if ("failed".equals(plannerState) && exactGoalInvalid(planner)) {
+        String result = plannerState(planner);
+        if (!terminal(result)) return;
+        if (exactGoalInvalid(planner)) {
             invalidExactCandidates++;
             advanceCandidate(client, planner, bus, "INVALID_EXACT_STANCE");
             return;
@@ -171,24 +201,11 @@ public final class NativePortalSupportTask {
     }
 
     private void beginLocalOrReactive(MinecraftClient client, PlannerPort planner, MotorIntentBus bus) {
-        if (stanceReady(client)) {
-            succeed(planner, bus, "constructible_pin_stance_reached");
-            return;
-        }
         BlockPos feet = NativeMotorPlanner.playerFeet(client);
-        BlockPos exactFeet = support.up();
-        if (locallyNear(feet, exactFeet) && exactAttemptedFrom.add(feet.toImmutable())) {
-            planner.goToLocalStancePreserving(
-                QuantizedStanceGoal.aboveSupport(
-                    support,
-                    Vec3d.ofBottomCenter(exactFeet),
-                    0.18,
-                    true,
-                    true
-                ),
-                MotorSource.AUTONOMOUS,
-                protectedLava
-            );
+        BlockPos exact = support.up();
+        if (locallyNear(feet, exact) && exactAttemptedFrom.add(feet.toImmutable())) {
+            planner.goToLocalStancePreserving(QuantizedStanceGoal.aboveSupport(support,
+                Vec3d.ofBottomCenter(exact), 0.18, true, true), MotorSource.AUTONOMOUS, protectedLava);
             setPhase("planning_local_exact_stance");
             return;
         }
@@ -196,20 +213,18 @@ public final class NativePortalSupportTask {
             advanceCandidate(client, planner, bus, "PORTAL_SUPPORT_REACTIVE_LIMIT");
             return;
         }
-        BlockPos next = ReactiveExcavationPlanner.candidates(
-            feet, exactFeet, candidateReactiveSteps).stream()
-            .filter(candidate -> !rejectedSteps.contains(candidate))
+        BlockPos next = ReactiveExcavationPlanner.candidates(feet, exact, candidateReactiveSteps).stream()
             .filter(candidate -> !visitedFeet.contains(candidate))
-            .filter(candidate -> ResourceTravelHierarchy.safeExcavationStep(
-                client, candidate, protectedLava))
+            .filter(candidate -> !rejectedSteps.contains(candidate))
+            .filter(candidate -> ResourceTravelHierarchy.safeExcavationStep(client, candidate, protectedLava))
             .findFirst().orElse(null);
         if (next == null) {
             advanceCandidate(client, planner, bus, "PORTAL_SUPPORT_NO_SAFE_UNVISITED_STEP");
             return;
         }
         activeStep = next.toImmutable();
-        planner.goToTacticalStepPreservingWithoutPlacement(
-            Vec3d.ofBottomCenter(activeStep), MotorSource.AUTONOMOUS, protectedLava);
+        planner.goToTacticalStepPreservingWithoutPlacement(Vec3d.ofBottomCenter(activeStep),
+            MotorSource.AUTONOMOUS, protectedLava);
         setPhase("excavating_toward_portal_stance");
     }
 
@@ -235,7 +250,7 @@ public final class NativePortalSupportTask {
             succeed(planner, bus, "alternate_pin_stance_already_reached");
             return;
         }
-        setPhase("planning_staging_access");
+        requestSelectedStance(planner);
     }
 
     private void bindCandidate(

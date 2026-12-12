@@ -1,0 +1,7 @@
+{
+  "log_weight": 0.35,
+  "leaves_weight": 0.4,
+  "walk_threshold": 0.45,
+  "minimum_coverage": 0.6,
+  "passive_evidence_strength": 0.65
+}

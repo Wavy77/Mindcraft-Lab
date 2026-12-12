@@ -2,8 +2,10 @@ import { NativeChainRunner } from './chain_runner.js';
 import { NativeRunLogger, formatNativeCommandResult } from './run_logger.js';
 import { FailureCounter, nativeFailureReason } from './failure_counter.js';
 import { conceptApproachOptions } from './concept_approach_trial.js';
+import { AUTOPORTING_ID } from './autoporting.js';
 
 const PUBLIC_CHAIN_COMMANDS = new Map([
+    ['autoporting', AUTOPORTING_ID],
     ['construct nether', 'construct nether'],
     ['construct nether concept', 'construct nether'],
     ['make portal', 'native-build-nether-portal-action-line-v1'],

@@ -52,6 +52,10 @@ final class BlockSearchEngine {
         private List<RawCandidate> enrichmentCandidates;
         private int enrichmentCursor;
         private BlockPos pinned;
+        private SectionSearchCursor sections;
+        private net.minecraft.util.math.BlockBox regionalBounds;
+        private boolean regional;
+        private long deadline;
 
         Job(Target target, Context context, Options options) {
             this.target = target;
@@ -59,6 +63,9 @@ final class BlockSearchEngine {
             this.options = options;
             this.side = options.radius() * 2 + 1;
             this.totalPositions = side * side * side;
+            if(context.world().sectionSearchAvailable())sections=new SectionSearchCursor(context,target,
+                new net.minecraft.util.math.BlockBox(context.origin().getX()-options.radius(),context.origin().getY()-options.radius(),context.origin().getZ()-options.radius(),
+                    context.origin().getX()+options.radius(),context.origin().getY()+options.radius(),context.origin().getZ()+options.radius()),options.radius(),true);
             this.retained = new PriorityQueue<>(
                 options.maxRetainedCandidates(),
                 RAW_ORDER.reversed()
@@ -71,8 +78,29 @@ final class BlockSearchEngine {
             this.pinned = pinned.toImmutable();
         }
 
-        Result step() {
-            ticks++;
+        Job(Target target,Context context,Options options,net.minecraft.util.math.BlockBox bounds) {
+            this(target,context,options);regional=true;regionalBounds=bounds;
+            sections=new SectionSearchCursor(context,target,bounds,options.radius(),false);
+        }
+        Result step() { return step(Long.MAX_VALUE); }
+        Result step(long deadline) {
+            this.deadline=deadline;ticks++;
+            if(sections!=null&&cursor<totalPositions&&pinned==null) {
+                int before=sections.positionsExamined;int[] budget={options.scanBudgetPerTick()};
+                while(budget[0]>0&&System.nanoTime()<deadline&&!sections.done()) {
+                    var observation=sections.next(deadline,budget);
+                    if(observation!=null) {
+                        if(regional){pinned=observation.position();break;}
+                        retain(observation);
+                    }
+                }
+                scannedCount+=sections.positionsExamined-before;
+                if(pinned==null) {
+                    if(!sections.done())return null;
+                    cursor=totalPositions;
+                }
+                if(pinned!=null || !retained.isEmpty())return null;
+            }
             if (pinned != null && cursor == 0) {
                 // Only discovery is replaced. Keep connected patch context for the
                 // ordinary resource approach policy, with a bounded member count.
@@ -81,7 +109,7 @@ final class BlockSearchEngine {
                 queue.add(pinned);
                 while (!queue.isEmpty() && retained.size() < Math.min(128, options.maxRetainedCandidates())) {
                     BlockPos p = queue.removeFirst();
-                    if (!visited.add(p) || !context.world().isLoaded(p)) continue;
+                    if (!visited.add(p) || regionalBounds!=null&&!regionalBounds.contains(p) || !context.world().isLoaded(p)) continue;
                     scannedCount++;
                     Observation observation = context.world().observe(p);
                     if (observation == null || !target.matches(observation)) continue;
@@ -95,7 +123,7 @@ final class BlockSearchEngine {
             int considered = 0;
             int radius = options.radius();
             long radiusSquared = (long) radius * radius;
-            while (cursor < totalPositions && considered < options.scanBudgetPerTick()) {
+            while (cursor < totalPositions && considered < options.scanBudgetPerTick() && System.nanoTime()<deadline) {
                 int index = cursor++;
                 int dx = index % side - radius;
                 int dz = (index / side) % side - radius;
@@ -110,14 +138,7 @@ final class BlockSearchEngine {
                 scannedCount++;
                 Observation observation = context.world().observe(position);
                 if (observation == null || !target.matches(observation)) continue;
-                rawCount++;
-                RawCandidate raw = new RawCandidate(observation, squaredDistance(context.origin(), position));
-                if (retained.size() < options.maxRetainedCandidates()) {
-                    retained.add(raw);
-                } else if (RAW_ORDER.compare(raw, retained.peek()) < 0) {
-                    retained.poll();
-                    retained.add(raw);
-                }
+                retain(observation);
             }
             if (cursor < totalPositions) return null;
             // Do not stack metadata work onto the final generation tick.
@@ -128,7 +149,7 @@ final class BlockSearchEngine {
             }
             int enrichmentBudget = Math.max(1, options.scanBudgetPerTick() / 7);
             int enriched = 0;
-            while (enrichmentCursor < enrichmentCandidates.size() && enriched++ < enrichmentBudget) {
+            while (enrichmentCursor < enrichmentCandidates.size() && enriched++ < enrichmentBudget && System.nanoTime()<deadline) {
                 RawCandidate raw = enrichmentCandidates.get(enrichmentCursor);
                 Observation observation = context.world().enrich(raw.observation());
                 enrichmentCandidates.set(
@@ -139,6 +160,14 @@ final class BlockSearchEngine {
             return enrichmentCursor >= enrichmentCandidates.size() ? rank() : null;
         }
 
+        private void retain(Observation observation) {
+            rawCount++;var raw=new RawCandidate(observation,squaredDistance(context.origin(),observation.position()));
+            if(retained.size()<options.maxRetainedCandidates())retained.add(raw);
+            else if(RAW_ORDER.compare(raw,retained.peek())<0){retained.poll();retained.add(raw);}
+        }
+        com.google.gson.JsonObject statistics(){var o=new com.google.gson.JsonObject();o.addProperty("scanned_blocks",scannedCount);o.addProperty("ticks",ticks);
+            if(sections!=null){o.addProperty("sections_skipped",sections.sectionsSkipped);o.addProperty("sections_visited",sections.sectionIndex);o.addProperty("sections_total",sections.sections.size());}
+            return o;}
         private Result rank() {
             List<RawCandidate> raw = enrichmentCandidates == null ? List.of() : enrichmentCandidates;
             List<PreliminaryCandidate> biased = KnowledgePriors.apply(target, context.origin(), options, raw);

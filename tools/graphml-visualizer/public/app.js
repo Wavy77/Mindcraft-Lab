@@ -3,8 +3,10 @@
     success: '#78c6ff',
     failure: '#e05d68',
     'instruction-reference': '#e4a94f',
+    dependency: '#5fbcae',
     'information-reference': '#a78bfa',
     'duplicate-reference': '#9099a3',
+    suppression: '#ff6b9a',
     unknown: '#aeb8c2',
   };
 
@@ -77,20 +79,6 @@
   const LOG_REPLAY_EDGE_MS = 380;
   const LOG_REPLAY_NODE_RING_MS = 300;
   const SIGNAL_THRESHOLD = 3;
-  const CONCEPT_WEB_TERMS = [
-    { id: 'concept:surface', label: 'surface', group: 'place' },
-    { id: 'concept:tree', label: 'tree', group: 'place' },
-    { id: 'concept:river', label: 'river', group: 'place' },
-    { id: 'concept:cave', label: 'cave', group: 'place' },
-    { id: 'concept:water', label: 'water', group: 'material' },
-  ];
-  const CONCEPT_WEB_LINKS = [
-    ['cave', 'surface'],
-    ['surface', 'tree'],
-    ['surface', 'river'],
-    ['river', 'water'],
-    ['cave', 'water'],
-  ];
 
   const state = {
     cy: null,
@@ -169,10 +157,14 @@
     cy: document.getElementById('cy'),
     graphStage: document.querySelector('.graph-stage'),
     conceptWebView: document.getElementById('conceptWebView'),
+    conceptMonitorView: document.getElementById('conceptMonitorView'),
+    conceptMonitorViewTab: document.getElementById('conceptMonitorViewTab'),
     graphViewTab: document.getElementById('graphViewTab'),
     conceptViewTab: document.getElementById('conceptViewTab'),
     motorViewTab: document.getElementById('motorViewTab'),
     primitiveMotorView: document.getElementById('primitiveMotorView'),
+    conceptReplayViewTab: document.getElementById('conceptReplayViewTab'),
+    conceptReplayView: document.getElementById('conceptReplayView'),
     serverState: document.getElementById('serverState'),
     fileInput: document.getElementById('fileInput'),
     logInput: document.getElementById('logInput'),
@@ -198,6 +190,7 @@
     signalStatus: document.getElementById('signalStatus'),
     showSuccessInput: document.getElementById('showSuccessInput'),
     showFailureInput: document.getElementById('showFailureInput'),
+    showRepairsInput: document.getElementById('showRepairsInput'),
     showPlaceholderFailuresInput: document.getElementById('showPlaceholderFailuresInput'),
     showReferenceInput: document.getElementById('showReferenceInput'),
     showDuplicateReferenceInput: document.getElementById('showDuplicateReferenceInput'),
@@ -234,14 +227,22 @@
     initResponsiveSidebars();
     bindEvents();
     renderConceptWeb();
-    setMainView(location.hash === '#primitive-motor' ? 'motor' : 'graph');
+    setMainView(isConceptMonitorHash() ? 'concept-monitor' : location.hash === '#concept-web' ? 'concept' : location.hash === '#concept-replay' ? 'concept-replay' : location.hash === '#primitive-motor' ? 'motor' : 'graph');
     await loadServerStatus();
     await loadInternalSkillDocs();
     connectEvents();
 
-    if (state.serverStatus?.latest) {
-      await loadLatestGraphML();
-    }
+    state.lastLoadSource = 'native-memory';
+    await loadNativeMemory();
+    setInterval(() => {
+      if (state.lastLoadSource === 'native-memory' && !document.hidden) void loadNativeMemory();
+    }, 1500);
+    dom.refreshLatestBtn.textContent = 'Reload Native Memory';
+    [dom.sleepStateBtn, dom.remStateBtn, dom.implementSignalsBtn].forEach(button => {
+      button.disabled = true;
+      button.title = 'Sleep / REM processing is temporarily disabled.';
+    });
+    dom.signalStatus.textContent = 'Sleep / REM processing temporarily disabled.';
   }
 
   function registerLayouts() {
@@ -501,6 +502,10 @@
             width: 2.2,
             'z-index': 2,
           },
+        },
+        {
+          selector: 'edge[edgeType = "suppression"]',
+          style: { 'line-style': 'dashed', opacity: 0.85, 'target-arrow-shape': 'tee', width: 2.5 },
         },
         {
           selector: 'edge.signal-p',
@@ -787,14 +792,19 @@
   function bindEvents() {
     dom.fileInput.addEventListener('change', onManualFile);
     dom.logInput?.addEventListener('change', onManualLogFile);
-    dom.refreshLatestBtn.addEventListener('click', () => loadLatestGraphML());
+    dom.refreshLatestBtn.addEventListener('click', () => loadNativeMemory());
     dom.setWatchDirBtn.addEventListener('click', setWatchDirectory);
     dom.toggleLeftSidebarBtn?.addEventListener('click', () => toggleSidebar('left'));
     dom.graphViewTab?.addEventListener('click', () => setMainView('graph'));
     dom.conceptViewTab?.addEventListener('click', () => setMainView('concept'));
+    dom.conceptMonitorViewTab?.addEventListener('click', () => setMainView('concept-monitor'));
     dom.motorViewTab?.addEventListener('click', () => setMainView('motor'));
+    dom.conceptReplayViewTab?.addEventListener('click', () => setMainView('concept-replay'));
     window.addEventListener('hashchange', () => {
+      if (location.hash === '#concept-web') setMainView('concept');
+      if (isConceptMonitorHash()) setMainView('concept-monitor');
       if (location.hash === '#primitive-motor') setMainView('motor');
+      if (location.hash === '#concept-replay') setMainView('concept-replay');
     });
     dom.fitBtn.addEventListener('click', () => fitGraph());
     dom.relayoutBtn.addEventListener('click', () => runLayout(dom.layoutMode.value, { fit: true }));
@@ -854,6 +864,7 @@
     [
       dom.showSuccessInput,
       dom.showFailureInput,
+      dom.showRepairsInput,
       dom.showPlaceholderFailuresInput,
       dom.showReferenceInput,
       dom.showDuplicateReferenceInput,
@@ -1182,6 +1193,10 @@
   }
 
   async function deleteSelectedNodeOrChain() {
+    if (state.graph?.source === 'native-memory') {
+      setStatus('Native memory is read-only during this migration.');
+      return;
+    }
     const selected = state.selectedElement;
     if (!selected || !selected.isNode?.()) {
       setStatus('Select a node before deleting.');
@@ -1416,6 +1431,7 @@
 
     state.eventSource = new EventSource('/api/events');
     state.eventSource.addEventListener('graphml-updated', async (event) => {
+      if (state.lastLoadSource === 'native-memory') return;
       const payload = JSON.parse(event.data);
       if (!payload.latest) {
         return;
@@ -1472,6 +1488,7 @@
   }
 
   async function loadLatestGraphML(options = {}) {
+    if (state.lastLoadSource === 'native-memory') return;
     setStatus(options.reason === 'watch' ? 'New export detected. Loading latest GraphML...' : 'Loading latest GraphML export...');
 
     try {
@@ -1527,6 +1544,51 @@
   async function renderGraphML(text, sourceInfo, options = {}) {
     const start = performance.now();
     const graph = parseGraphML(text, sourceInfo);
+    await renderGraph(graph, text, sourceInfo, options, start);
+  }
+
+  async function loadNativeMemory() {
+    if (state.nativeMemoryLoading) return;
+    state.nativeMemoryLoading = true;
+    try {
+      const revision = state.graph?.source === 'native-memory' ? state.graph.revision : '';
+      const response = await fetch(`/api/native-memory?revision=${encodeURIComponent(revision || '')}`, { cache: 'no-store' });
+      if (response.status === 204) {
+        if (state.nativeMemoryLoadError) setStatus('Native memory is valid again; last valid view retained.');
+        state.nativeMemoryLoadError = false;
+        return;
+      }
+      const snapshot = await response.json();
+      if (!response.ok) throw new Error(snapshot.error || 'Native memory unavailable');
+      state.nativeMemoryLoadError = false;
+      if (state.graph?.source === 'native-memory' && state.graph.revision === snapshot.revision) return;
+      const graph = window.NativeMemoryParser.parse(snapshot, decorateNodeValues, edge => {
+        const width = visualEdgeWidth(edge.weight || 1);
+        return { ...edge, edgeType: edge.type, edgeColor: EDGE_COLORS[edge.type] || EDGE_COLORS.unknown,
+          edgeWidth: width, focusWidth: visualFocusEdgeWidth(width), curveDistance: 0,
+          rawAttributes: edge };
+      });
+      applyEdgeCurves(graph.edges.map(edge => edge.data));
+      const preserve = state.graph?.source === 'native-memory';
+      const camera = preserve ? { zoom: state.cy.zoom(), pan: { ...state.cy.pan() } } : null;
+      const positions = new Map(state.cy.nodes().map(node => [node.id(), { ...node.position() }]));
+      const selectedId = state.selectedElement?.id();
+      await renderGraph(graph, '', { source: 'native-memory', filename: graph.filename, path: graph.path });
+      if (camera) {
+        const sameTopology = state.cy.nodes().length === positions.size && state.cy.nodes().every(node => positions.has(node.id()));
+        if (sameTopology) state.cy.nodes().forEach(node => node.position(positions.get(node.id())));
+        state.cy.viewport(camera);
+        const selected = state.cy.getElementById(selectedId || '');
+        if (selected.nonempty()) { state.selectedElement = selected; selected.select(); focusElement(selected); renderSelection(selected); }
+      }
+      setStatus(`Native memory: ${snapshot.chain_count} chains · revision ${snapshot.revision.slice(0, 10)} · read-only`);
+    } catch (error) {
+      state.nativeMemoryLoadError = true;
+      setStatus(`Native memory update rejected; last valid view retained: ${error.message}`);
+    } finally { state.nativeMemoryLoading = false; }
+  }
+
+  async function renderGraph(graph, text, sourceInfo, options = {}, start = performance.now()) {
     state.graph = graph;
     state.lastLoadSource = sourceInfo.source;
     state.currentGraphMLText = text;
@@ -1644,7 +1706,10 @@
   function parseNode(nodeEl, keyMap) {
     const id = nodeEl.getAttribute('id') || crypto.randomUUID();
     const data = readData(nodeEl, keyMap);
-    const values = data.values;
+    return decorateNodeValues(id, data.values, data.rawByName);
+  }
+
+  function decorateNodeValues(id, values, rawByName = values) {
     const type = String(values.type || 'unknown').trim() || 'unknown';
     const category = String(values.category || '').trim();
     const activationCount = toNumber(values.activation_count, 0);
@@ -1684,6 +1749,11 @@
       visualShape,
       detail: stringValue(values.detail),
       raw_command: stringValue(values.raw_command),
+      program_owner: stringValue(values.program_owner),
+      repair_source: stringValue(values.repair_source),
+      repair_circuit: stringValue(values.repair_circuit),
+      max_count: values.max_count ?? '',
+      counter_scope: stringValue(values.counter_scope),
       command_template: stringValue(values.command_template),
       last_resolved_command: stringValue(values.last_resolved_command),
       binding_key: stringValue(values.binding_key),
@@ -1723,7 +1793,7 @@
       nodeKindClass: `node-kind-${cssClassSafe(nodeKind)}`,
       rawAttributes: {
         id,
-        ...data.rawByName,
+        ...rawByName,
       },
     };
   }
@@ -1731,6 +1801,9 @@
   function classifyNodeKind(values, type, category) {
     const typeKey = stringValue(type).toLowerCase();
     const categoryKey = stringValue(category).toLowerCase();
+    if (typeKey === 'repeat-detector') return 'system-runtime';
+    if (typeKey === 'suppress-source') return 'failure-router';
+    if (typeKey === 'call-chain') return 'instruction-chain';
 
     if (isInstructionType(typeKey, categoryKey)) {
       return 'instruction-chain';
@@ -2109,18 +2182,43 @@
     const ordinalGap = Math.max(24, Math.round(state.layoutSettings.chainSpacing * 0.28));
 
     if (mode === 'chain') {
+      const repairNodes = nodeData.filter(item => item.node.data('repair_source'));
+      const ordinary = nodeData.filter(item => !item.node.data('repair_source'));
+      const circuitsByChain = new Map();
+      repairNodes.forEach(item => {
+        if (!circuitsByChain.has(item.chain)) circuitsByChain.set(item.chain, new Set());
+        circuitsByChain.get(item.chain).add(item.node.data('repair_circuit'));
+      });
+      const offsets = new Map();
+      let nextY = 0;
+      chains.forEach(chain => {
+        offsets.set(chain, nextY);
+        nextY += yGap * (1 + (circuitsByChain.get(chain)?.size || 0) * 3);
+      });
       const chainDepthCounts = new Map();
-      nodeData
+      ordinary
         .sort((a, b) => a.depth - b.depth || a.chain.localeCompare(b.chain) || a.label.localeCompare(b.label))
         .forEach((item) => {
           const key = `${item.chain}:${item.depth}`;
           const ordinal = chainDepthCounts.get(key) || 0;
           chainDepthCounts.set(key, ordinal + 1);
-          const row = chainIndex.get(item.chain) || 0;
           const x = (depthIndex.get(item.depth) || 0) * xGap;
-          const y = row * yGap + ordinal * ordinalGap;
+          const y = (offsets.get(item.chain) || 0) + ordinal * ordinalGap;
           item.node.position({ x, y });
         });
+      const circuitPositions = new Map();
+      repairNodes.forEach(item => {
+        const circuit = item.node.data('repair_circuit');
+        const source = state.cy.getElementById(item.node.data('repair_source'));
+        if (!circuitPositions.has(circuit)) {
+          const lane = [...circuitsByChain.get(item.chain)].indexOf(circuit);
+          circuitPositions.set(circuit, { x: source.position('x'), y: (offsets.get(item.chain) || 0) + yGap * (1.6 + lane * 3), index: 0 });
+        }
+        const position = circuitPositions.get(circuit);
+        const suppress = item.node.data('type') === 'suppress-source';
+        item.node.position({ x: position.x + (suppress ? 1.5 : position.index++) * Math.max(100, xGap),
+          y: position.y + (suppress ? yGap : 0) });
+      });
       return;
     }
 
@@ -2189,6 +2287,7 @@
     const filters = {
       success: dom.showSuccessInput.checked,
       failure: dom.showFailureInput.checked,
+      repairs: dom.showRepairsInput?.checked ?? true,
       placeholderFailures: dom.showPlaceholderFailuresInput.checked,
       reference: dom.showReferenceInput.checked,
       duplicateReference: dom.showDuplicateReferenceInput.checked,
@@ -2203,6 +2302,8 @@
     state.cy.nodes().forEach((node) => {
       const depth = toNumber(node.data('depthValue'), null);
       const hidden = Boolean(
+        (node.data('program_owner') && !state.nativeProgramOpen?.has(node.data('program_owner'))) ||
+        (node.data('repair_circuit') && !filters.repairs) ||
         (!filters.placeholderFailures && isPlaceholderFailureNode(node)) ||
         !filters.nodeKinds.has(node.data('nodeKind')) ||
         (filters.type && node.data('type') !== filters.type) ||
@@ -2216,7 +2317,7 @@
     state.cy.edges().forEach((edge) => {
       const type = edge.data('type');
       const edgeType = edge.data('edgeType') || type;
-      const typeHidden = (
+      const typeHidden = edge.data('repair_circuit') ? !filters.repairs : (
         (edgeType === 'success' && !filters.success) ||
         (edgeType === 'failure' && !filters.failure) ||
         ((edgeType === 'instruction-reference' || edgeType === 'information-reference') && !filters.reference) ||
@@ -2241,16 +2342,52 @@
 
   let motorView = null;
   let motorViewLoading = null;
+  let conceptReplayView = null;
+  let conceptReplayLoading = null;
+  let conceptMonitor = null;
+  let conceptMonitorLoading = null;
+  const isConceptMonitorHash = () => /^#concept-monitor(?:\/(?:action|stm|skill-dotter))?$/.test(location.hash);
+  const linkedMonitorPanel = () => isConceptMonitorHash() ? location.hash.split('/')[1] : undefined;
   function setMainView(view) {
-    const nextView = ['concept', 'motor'].includes(view) ? view : 'graph';
+    const nextView = ['concept', 'motor', 'concept-replay', 'concept-monitor'].includes(view) ? view : 'graph';
     state.activeView = nextView;
     dom.graphStage?.classList.toggle('concept-mode', nextView === 'concept');
     dom.graphStage?.classList.toggle('motor-mode', nextView === 'motor');
+    dom.graphStage?.classList.toggle('concept-monitor-mode', nextView === 'concept-monitor');
+    if (dom.conceptMonitorView) dom.conceptMonitorView.hidden = nextView !== 'concept-monitor';
+    dom.conceptMonitorViewTab?.classList.toggle('active', nextView === 'concept-monitor');
+    dom.conceptMonitorViewTab?.setAttribute('aria-selected', String(nextView === 'concept-monitor'));
+    if (nextView === 'concept-monitor') conceptMonitor?.selectPanel(linkedMonitorPanel());
+    conceptMonitor?.setVisible(nextView === 'concept-monitor');
+    if (nextView === 'concept-monitor' && !conceptMonitor && !conceptMonitorLoading) {
+      dom.conceptMonitorView.textContent = 'Loading Concept Monitor…';
+      conceptMonitorLoading = import('./concept-monitor.js?v=stm').then(async module => {
+        conceptMonitor = await module.mountConceptMonitor(dom.conceptMonitorView);
+        conceptMonitor.selectPanel(linkedMonitorPanel());
+        conceptMonitor.setVisible(state.activeView === 'concept-monitor');
+      }).catch(error => {
+        dom.conceptMonitorView.textContent = `Could not load Concept Monitor: ${error.message}. Switch tabs to retry.`;
+      }).finally(() => { conceptMonitorLoading = null; });
+    }
     if (dom.primitiveMotorView) dom.primitiveMotorView.hidden = nextView !== 'motor';
     motorView?.setVisible(nextView === 'motor');
+    dom.graphStage?.classList.toggle('concept-replay-mode', nextView === 'concept-replay');
+    if (dom.conceptReplayView) dom.conceptReplayView.hidden = nextView !== 'concept-replay';
+    conceptReplayView?.setVisible(nextView === 'concept-replay');
+    dom.conceptReplayViewTab?.classList.toggle('active', nextView === 'concept-replay');
+    dom.conceptReplayViewTab?.setAttribute('aria-selected', String(nextView === 'concept-replay'));
+    if (nextView === 'concept-replay' && !conceptReplayView && !conceptReplayLoading) {
+      dom.conceptReplayView.textContent = 'Loading Concept Replay…';
+      conceptReplayLoading = import('./concept-replay-view.js?v=20261013-2').then(module => {
+        conceptReplayView = module.mountConceptReplay(dom.conceptReplayView);
+        conceptReplayView.setVisible(state.activeView === 'concept-replay');
+      }).catch(error => {
+        dom.conceptReplayView.textContent = `Could not load concept replay: ${error.message}. Switch tabs to retry.`;
+      }).finally(() => { conceptReplayLoading = null; });
+    }
     if (nextView === 'motor' && !motorView && !motorViewLoading) {
       dom.primitiveMotorView.textContent = 'Loading Primitive Motor…';
-      motorViewLoading = import('./primitive-motor.js?v=20261011-1').then(module => {
+      motorViewLoading = import('./primitive-motor.js?v=20261127-demo-delete').then(module => {
         motorView = module.mountPrimitiveMotor(dom.primitiveMotorView);
         motorView.setVisible(state.activeView === 'motor');
       }).catch(error => {
@@ -2259,6 +2396,8 @@
     }
     if (dom.conceptWebView) {
       dom.conceptWebView.hidden = nextView !== 'concept';
+      if (nextView === 'concept') renderConceptWeb();
+      conceptWeb?.setVisible(nextView === 'concept');
     }
     if (dom.signalLayer) {
       dom.signalLayer.hidden = nextView !== 'graph';
@@ -2279,56 +2418,17 @@
     }
   }
 
+  let conceptWeb = null;
+  let conceptWebLoading = null;
   function renderConceptWeb() {
-    if (!dom.conceptWebView) {
-      return;
-    }
-
-    const nodeById = new Map(CONCEPT_WEB_TERMS.map(term => [term.id.replace(/^concept:/, ''), term]));
-    const shell = document.createElement('div');
-    shell.className = 'concept-web-shell';
-
-    const header = document.createElement('div');
-    header.className = 'concept-web-header';
-    const title = document.createElement('h2');
-    title.textContent = 'Andy Concept Web';
-    const meta = document.createElement('span');
-    meta.textContent = `${CONCEPT_WEB_TERMS.length} passive concepts`;
-    header.append(title, meta);
-
-    const map = document.createElement('div');
-    map.className = 'concept-web-map';
-    CONCEPT_WEB_TERMS.forEach((term) => {
-      const card = document.createElement('article');
-      card.className = `concept-node concept-${cssClassSafe(term.group)}`;
-      card.innerHTML = `
-        <strong>${escapeHtml(term.label)}</strong>
-        <span>${escapeHtml(term.group)}</span>
-        <code>${escapeHtml(term.id)}</code>
-      `;
-      map.append(card);
-    });
-
-    const links = document.createElement('div');
-    links.className = 'concept-link-list';
-    CONCEPT_WEB_LINKS.forEach(([source, target]) => {
-      const sourceTerm = nodeById.get(source);
-      const targetTerm = nodeById.get(target);
-      if (!sourceTerm || !targetTerm) {
-        return;
-      }
-      const row = document.createElement('div');
-      row.className = 'concept-link-row';
-      row.innerHTML = `
-        <span>${escapeHtml(sourceTerm.label)}</span>
-        <i></i>
-        <span>${escapeHtml(targetTerm.label)}</span>
-      `;
-      links.append(row);
-    });
-
-    shell.append(header, map, links);
-    dom.conceptWebView.replaceChildren(shell);
+    if (!dom.conceptWebView || conceptWeb || conceptWebLoading) return;
+    dom.conceptWebView.textContent = 'Loading implemented concepts…';
+    conceptWebLoading = import('./concept-web.js?v=20261210-physics').then(async module => {
+      conceptWeb = await module.mountConceptWeb(dom.conceptWebView);
+      conceptWeb.setVisible(state.activeView === 'concept');
+    }).catch(error => {
+      dom.conceptWebView.textContent = `Could not load Concept Web: ${error.message}. Switch tabs to retry.`;
+    }).finally(() => { conceptWebLoading = null; });
   }
 
   function isPlaceholderFailureNode(node) {
@@ -2348,6 +2448,7 @@
     return JSON.stringify({
       success: dom.showSuccessInput.checked,
       failure: dom.showFailureInput.checked,
+      repairs: dom.showRepairsInput?.checked ?? true,
       placeholderFailures: dom.showPlaceholderFailuresInput.checked,
       reference: dom.showReferenceInput.checked,
       duplicateReference: dom.showDuplicateReferenceInput.checked,
@@ -2360,6 +2461,8 @@
   }
 
   async function runSignalState(mode) {
+    setStatus('Sleep / REM processing is temporarily disabled.');
+    return;
     if (!state.graph || state.cy.elements().length === 0) {
       dom.signalStatus.textContent = 'Load a GraphML graph before running signals.';
       return;
@@ -2394,6 +2497,8 @@
   }
 
   async function startSleepStateWithProposalGate() {
+    setStatus('Sleep / REM processing is temporarily disabled.');
+    return;
     if (!state.graph || state.cy.elements().length === 0) {
       dom.signalStatus.textContent = 'Load a GraphML graph before running signals.';
       return;
@@ -4340,6 +4445,10 @@
   }
 
   function setSignalButtonsDisabled(disabled) {
+    dom.sleepStateBtn.disabled = true;
+    dom.remStateBtn.disabled = true;
+    updateSignalEditButtons();
+    return;
     const gateActive = state.hippocampalGate.active;
     dom.sleepStateBtn.disabled = disabled || gateActive;
     dom.remStateBtn.disabled = disabled || gateActive;
@@ -4361,10 +4470,12 @@
   }
 
   function canSaveActiveGraph() {
-    return Boolean(state.graph && state.graph.source !== 'manual' && state.graph.path);
+    return Boolean(state.graph && !['manual', 'native-memory'].includes(state.graph.source) && state.graph.path);
   }
 
   async function implementSignalResult() {
+    setStatus('Sleep / REM processing is temporarily disabled.');
+    return;
     const analysis = state.signalRun.conclusion;
     if (!analysis || (!analysis.dCandidates.length && !analysis.duplicateGroups.length)) {
       dom.signalStatus.textContent = 'Run Sleep State or REM first; there are no duplicate links or D proposals to implement yet.';
@@ -5315,11 +5426,12 @@
       const neighborhood = element.closedNeighborhood();
       const connectedEdges = element.connectedEdges();
       const instructionChain = instructionChainFocusElements(element);
-      const focusSet = neighborhood.union(instructionChain);
+      const focusSet = neighborhood.union(instructionChain).union(repairCircuitFocusElements(element));
       state.cy.elements().not(focusSet).addClass('faded');
       element.addClass('focus');
       connectedEdges.addClass('connected');
       instructionChain.edges().addClass('connected');
+      repairCircuitFocusElements(element).edges().addClass('connected');
       focusSet.nodes().not(element).addClass('neighbor');
     } else if (element.isEdge()) {
       const connected = element.connectedNodes().union(element);
@@ -5333,6 +5445,16 @@
   function clearFocus() {
     state.cy.elements().removeClass('faded focus neighbor connected');
     updateLabelVisibility(true);
+  }
+
+  function repairCircuitFocusElements(node) {
+    const circuits = new Set();
+    if (node.data('repair_circuit')) circuits.add(node.data('repair_circuit'));
+    state.cy.nodes().forEach(candidate => {
+      if (candidate.data('repair_source') === node.id()) circuits.add(candidate.data('repair_circuit'));
+    });
+    const elements = state.cy.elements().filter(element => circuits.has(element.data('repair_circuit')));
+    return elements.union(elements.edges().connectedNodes());
   }
 
   function clearSelection() {
@@ -5353,7 +5475,7 @@
 
     const selected = state.selectedElement;
     const visibleSet = selected.isNode()
-      ? selected.closedNeighborhood().union(instructionChainFocusElements(selected))
+      ? selected.closedNeighborhood().union(instructionChainFocusElements(selected)).union(repairCircuitFocusElements(selected))
       : selected.connectedNodes().union(selected);
     state.cy.elements().not(visibleSet).addClass('neighborhood-hidden');
   }
@@ -5456,6 +5578,8 @@
       ['origin', node.data('origin')],
       ['detail', detail],
       ['executable', node.data('executable')],
+      ...(node.data('repair_circuit') ? [['repair circuit', node.data('repair_circuit')],
+        ['maximum repair entries', node.data('max_count')], ['counter scope', node.data('counter_scope')]] : []),
       ['command_template', node.data('command_template')],
       ['last_resolved_command', node.data('last_resolved_command')],
       ['binding_key', node.data('binding_key')],
@@ -5479,6 +5603,21 @@
       ['outgoing edges', outgoing],
     ];
     renderDetails(node.data('label') || id, rows, node.data('rawAttributes'));
+    if (state.graph?.source === 'native-memory' && /^!replayMotorProgram\b/.test(node.data('raw_command') || '')) {
+      const toggle = document.createElement('button');
+      const expanded = Boolean(state.nativeProgramOpen?.has(id));
+      toggle.textContent = expanded ? 'Collapse program steps' : 'Expand program steps';
+      toggle.type = 'button';
+      toggle.addEventListener('click', () => {
+        state.nativeProgramOpen ??= new Set();
+        if (state.nativeProgramOpen.has(id)) state.nativeProgramOpen.delete(id);
+        else state.nativeProgramOpen.add(id);
+        applyFilters();
+        renderSelection(node);
+        void runLayout(dom.layoutMode.value, { fit: true });
+      });
+      dom.selectionPanel.append(toggle);
+    }
     if (showCode) {
       renderNodeCodeSection(codeSection);
     }
@@ -5838,7 +5977,7 @@
     }
 
     const focusSet = selected.isNode()
-      ? selected.closedNeighborhood().union(instructionChainFocusElements(selected))
+      ? selected.closedNeighborhood().union(instructionChainFocusElements(selected)).union(repairCircuitFocusElements(selected))
       : selected.connectedNodes().union(selected);
     const visibleFocus = focusSet.filter((element) => isVisibleByFilters(element));
     if (visibleFocus.nonempty()) {
@@ -5971,6 +6110,7 @@
   }
 
   function watchStatusText() {
+    if (state.graph?.source === 'native-memory') return `Memory ${state.graph.revision.slice(0, 8)}`;
     if (state.serverStatus?.watching) {
       return 'Watching';
     }
@@ -6249,7 +6389,8 @@
     }
 
     return {
-      title: 'Code',
+      title: commandLinesForNode(node).length && !splitActionText(node.data('action_lines')).length
+        ? 'Command' : 'Code',
       lines: codeLinesForNode(node),
     };
   }

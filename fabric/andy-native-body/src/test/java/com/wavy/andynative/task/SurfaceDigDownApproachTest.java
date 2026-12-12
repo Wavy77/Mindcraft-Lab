@@ -15,11 +15,13 @@ final class SurfaceDigDownApproachTest {
         final Set<BlockPos> hazards = new HashSet<>();
         final Set<BlockPos> unknown = new HashSet<>();
         final Set<BlockPos> unbreakable = new HashSet<>();
+        final Set<BlockPos> water = new HashSet<>();
         public boolean loaded(BlockPos p) { return !unknown.contains(p); }
         public boolean hazardous(BlockPos p) { return hazards.contains(p); }
         public boolean clear(BlockPos p) { return !solids.contains(p); }
         public boolean support(BlockPos p) { return solids.contains(p); }
         public boolean breakable(BlockPos p) { return !unbreakable.contains(p); }
+        public boolean wet(BlockPos p) { return water.contains(p); }
     }
 
     private World ground() {
@@ -71,5 +73,36 @@ final class SurfaceDigDownApproachTest {
         assertTrue(SurfaceDigDownApproach.inspect(gravel, marker, Set.of(gravel), world).isEmpty());
         assertTrue(SurfaceDigDownApproach.inspect(gravel, marker.east(), Set.of(gravel), ground()).isEmpty());
         assertTrue(SurfaceDigDownApproach.inspect(gravel, gravel.up(), Set.of(gravel), ground()).isEmpty());
+    }
+
+    @Test void ironUsesOneShaftWhenDryAndKeepsSupportAfterTheOreIsMined() {
+        World world = ground();
+        assertTrue(SurfaceDigDownApproach.inspectIron(gravel, marker, Set.of(gravel), world).isEmpty());
+        world.solids.add(gravel.down());
+        var plan = SurfaceDigDownApproach.inspectIron(gravel, marker, Set.of(gravel), world).orElseThrow();
+        assertEquals(gravel.up(), plan.landing());
+        assertEquals(5, plan.breaks().size());
+        world.water.add(gravel.up(2).east());
+        assertTrue(SurfaceDigDownApproach.inspectIron(gravel, marker, Set.of(gravel), world).isEmpty());
+    }
+
+    @Test void ironRejectsAContinuousFallThroughAnOpenCavity() {
+        World world = ground();
+        world.solids.add(gravel.down());
+        for (int y = 1; y <= 4; y++) world.solids.remove(gravel.up(y));
+        assertTrue(SurfaceDigDownApproach.inspectIron(gravel, marker, Set.of(gravel), world).isEmpty());
+        assertTrue(SurfaceDigDownApproach.inspect(gravel, marker, Set.of(gravel), world).isPresent());
+    }
+
+    @Test void diamondAllowsABoundedDeepShaftButChecksEveryLayer() {
+        World world = new World();
+        BlockPos ore = gravel.down(100);
+        for (int y = ore.getY() - 1; y < marker.getY(); y++) {
+            world.solids.add(new BlockPos(marker.getX(), y, marker.getZ()));
+        }
+        assertTrue(SurfaceDigDownApproach.inspectIron(ore, marker, Set.of(ore), world).isEmpty());
+        assertEquals(105, SurfaceDigDownApproach.inspectDiamond(ore, marker, Set.of(ore), world).orElseThrow().breaks().size());
+        for (int y = 50; y < 54; y++) world.solids.remove(ore.up(y));
+        assertTrue(SurfaceDigDownApproach.inspectDiamond(ore, marker, Set.of(ore), world).isEmpty());
     }
 }

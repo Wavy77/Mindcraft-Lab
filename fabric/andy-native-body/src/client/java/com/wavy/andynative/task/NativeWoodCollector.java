@@ -94,7 +94,7 @@ public final class NativeWoodCollector {
             case "navigating" -> navigate(client, planner, bus, nowNanos);
             case "aligning" -> align(client, planner, bus, nowNanos);
             case "breaking" -> breakTarget(client, planner, bus, nowNanos);
-            case "collecting_drop" -> collectDrop(client, planner, bus, nowNanos);
+            case "collecting_drop" -> collectDrop(client, planner.forDropPickup(), bus, nowNanos);
             default -> fail(planner, bus, "INVALID_TASK_PHASE", nowNanos);
         }
     }
@@ -192,7 +192,7 @@ public final class NativeWoodCollector {
 
     private void beginPickup(MinecraftClient client, PlannerPort planner, MotorIntentBus bus, long nowNanos) {
         bus.submit(MotorSource.AUTONOMOUS, MotorSnapshot.NEUTRAL, nowNanos);
-        planner.goTo(new Vec3d(target.getX() + 0.5, client.player.getY(), target.getZ() + 0.5));
+        planner.forDropPickup().goTo(new Vec3d(target.getX() + 0.5, client.player.getY(), target.getZ() + 0.5));
         setPhase("collecting_drop", nowNanos);
     }
 

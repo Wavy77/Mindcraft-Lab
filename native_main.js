@@ -1,6 +1,9 @@
 import readline from 'node:readline';
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
+import { ConceptPublication, readConceptPublication } from './src/native/concept_publication.js';
 import { attachConceptObserver } from './src/native/concept_activation.js';
+import { createLearnedArrivalEvaluator } from './src/native/learned_arrival.js';
 import { BodyClient } from './src/native/body_client.js';
 import { NativeCommandRouter } from './src/native/command_router.js';
 import { NativeInstructionRuntime } from './src/native/instruction_runtime.js';
@@ -21,17 +24,25 @@ function refreshGraphSoon() {
 }
 refreshGraphSoon();
 
-const cleanupReport = cleanupGeneratedLogs(path.resolve('bots', 'andy'));
+const cleanupReport = cleanupGeneratedLogs(path.resolve('bots', 'andy'), {
+    preserve: process.env.ANDY_PRESERVE_LOGS === '1',
+});
 console.log(formatLogCleanupSummary(cleanupReport));
 for (const error of cleanupReport.errors) {
     console.warn(`[LOG_CLEANUP] path=${error.path} error=${error.message}`);
 }
 
 const body = new BodyClient({ peerRole: 'COGNITION' });
+await body.experience.openJournal(path.resolve('bots', 'andy', 'experience log'));
+body.experience.on('journal.error', error => console.warn(`[experience] journal write failed: ${error}`));
 const conceptDebugDir = path.resolve('bots', 'andy', 'debug logs');
 mkdirSync(conceptDebugDir, { recursive: true });
 const conceptDebugPath = path.join(conceptDebugDir, `concept_v2_${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
+const conceptPublication = new ConceptPublication(path.resolve('bots', 'andy', 'concept state', 'latest.json'));
 const detachConceptObserver = attachConceptObserver(body, {
+    readGraphlets: now => readConceptPublication(path.resolve('bots', 'andy', 'concept state', 'graphlet-activation.json'), now),
+    scoreArrival: createLearnedArrivalEvaluator(path.resolve('bots', 'andy', 'long-term-memory', 'concept-teaching.json')),
+    onSnapshot: (snapshot, at) => conceptPublication.publish(snapshot, at),
     onChange: change => {
         try { appendFileSync(conceptDebugPath, `${JSON.stringify(change)}\n`); }
         catch (error) { console.warn(`[concept-v2] debug write failed: ${error.message}`); }
@@ -42,9 +53,25 @@ const instructions = new NativeInstructionRuntime(router, {
     onConcise: (line) => {
         process.stdout.write(`[native-trace] ${line}\n`);
         body.notify('local.trace', { line });
-        if (line.startsWith('[SIGNAL]')) refreshGraphSoon();
+        if (line.startsWith('[SIGNAL]')) {
+            body.experience.recordLocal('procedure.signal',{line});
+            refreshGraphSoon();
+        }
     },
 });
+const executeInstruction = instructions.execute.bind(instructions);
+instructions.execute = async (instruction, options) => {
+    const requestId = randomUUID();
+    body.experience.recordLocal('goal.requested',{request_id:requestId,instruction});
+    try {
+        const result = await executeInstruction(instruction,options);
+        body.experience.recordLocal('goal.returned',{request_id:requestId,result:String(result).slice(0,1024)});
+        return result;
+    } catch(error) {
+        body.experience.recordLocal('goal.failed',{request_id:requestId,reason:error.message});
+        throw error;
+    }
+};
 const controlGateway = new NativeControlGateway({ instructions, router, body });
 let reconnectTimer = null;
 let lastTelemetryLogMs = 0;
@@ -114,6 +141,7 @@ body.on('disconnected', () => scheduleReconnect());
 async function connect() {
     try {
         await body.connect();
+        await body.requestExperience().catch(error => console.warn(`[experience] replay unavailable: ${error.message}`));
         console.log(`[native-body] cognition connected over local IPC at ${body.socketPath}`);
     } catch (error) {
         console.error(`[native-body] waiting for BODY client: ${error.message}`);
@@ -148,6 +176,8 @@ async function shutdown() {
         console.error(`[native-control] shutdown failed: ${error.message}`);
     });
     body.close();
+    await body.experience.close();
+    await conceptPublication.flush();
 }
 process.once('SIGINT', () => { void shutdown(); });
 process.once('SIGTERM', () => { void shutdown(); });

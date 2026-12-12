@@ -10,11 +10,46 @@ import com.wavy.andynative.task.InteractionRayPolicy;
 import com.wavy.andynative.task.NativeTargeting;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class MotorProgramReplayTest {
-    @Test void supportRepairIsPreservedByLaterRoutesButClearedObstructionsAreNot() {
+    @Test
+    void waterAndLavaPickupIgnoreTheLegacyTemplateFace() {
+        for (String fluid : new String[] { "water", "lava" }) {
+            JsonObject action = new JsonObject();
+            action.addProperty("type", "use_bucket");
+            JsonObject fields = new JsonObject();
+            fields.addProperty("target_fluid", fluid);
+            fields.addProperty("clicked_face", "west");
+            fields.add("result_coord", coordinate(1048, 75, 959));
+            action.add("fields", fields);
+
+            // Covers old programs that infer source-fluid policy from use_bucket,
+            // as well as current programs with an explicit raycast mode.
+            assertTrue(MotorProgramReplay.expectedFace(action).isEmpty());
+            fields.addProperty("raycast_mode", "source_fluid");
+            assertTrue(MotorProgramReplay.expectedFace(action).isEmpty());
+            assertEquals(new BlockPos(1048, 75, 959),
+                MotorProgramReplay.interactionRayTarget(action, new BlockPos(1048, 75, 959)));
+        }
+    }
+
+    @Test
+    void blockAndFluidPlacementRetainTheirAttachmentFace() {
+        for (String type : new String[] { "place_block", "place_fluid", "break_block" }) {
+            JsonObject action = new JsonObject();
+            action.addProperty("type", type);
+            JsonObject fields = new JsonObject();
+            fields.addProperty("clicked_face", "west");
+            action.add("fields", fields);
+
+            assertEquals(Direction.WEST, MotorProgramReplay.expectedFace(action).orElseThrow());
+        }
+    }
+
+    @Test void completedSupportRepairBecomesARestorationRequirementInsteadOfACoordinateBan() {
         JsonArray actions = new JsonArray();
         JsonObject support = new JsonObject();
         support.addProperty("type", "place_block");
@@ -32,10 +67,18 @@ final class MotorProgramReplayTest {
         obstruction.add("fields", obstructionFields);
         actions.add(obstruction);
 
-        var preserved = MotorProgramReplay.programProtectedBlocks(actions);
-        assertTrue(preserved.contains(new BlockPos(997, 58, 1293)));
-        assertTrue(preserved.contains(new BlockPos(997, 57, 1293)));
-        assertFalse(preserved.contains(new BlockPos(998, 59, 1293)));
+        var requirements = new com.wavy.andynative.planner.ConstructionRequirements();
+        java.util.Map<BlockPos,com.wavy.andynative.planner.ConstructionRequirements.Cell> cells=new java.util.HashMap<>();
+        var target=new BlockPos(997,58,1293);
+        cells.put(target,new com.wavy.andynative.planner.ConstructionRequirements.Cell("dirt",true,false));
+        requirements.initialize(actions,cells::get);
+        requirements.completed(support,cells::get);
+        cells.put(target,new com.wavy.andynative.planner.ConstructionRequirements.Cell("air",false,true));
+        var repairs=requirements.repairsBefore(null,cells::get);
+        assertEquals(1,repairs.size());
+        assertEquals(target,repairs.getFirst().position());
+        assertEquals("dirt",repairs.getFirst().block());
+        assertEquals(1,requirements.restorationCost(target));
     }
 
     @Test void eachMotorPriorOwnsItsSupportInsteadOfUsingTheLegacyTemplateSupport() {
@@ -366,4 +409,22 @@ final class MotorProgramReplayTest {
         result.addProperty("z", z);
         return result;
     }
+    @Test void recordedPlacementUsesResolvedLedgeAndSneaksToTheUnclampedDemonstration() {
+        var support = new BlockPos(1048, 72, 960);
+        var pose = new Vec3d(1049.2981335523582, 73, 960.5773699473864);
+        var stance = new NativeTargeting.InteractionStance(support.up(), support.north(), Vec3d.ofCenter(support.north()));
+        var plan = InteractionStancePlan.recorded(stance, pose, support, "first-placement.jsonl", true);
+        var goal = plan.quantizedGoal(.18, true, true);
+        assertEquals(InteractionStancePlan.Source.RECORDED, plan.source());
+        assertEquals(pose, goal.navigationPoint());
+        assertEquals(support, goal.stagingGoal().requiredSupport());
+        var moving = MotorProgramReplay.recordedEdgeMotor(.798, .077, 0, -1);
+        assertTrue(moving.forward() || moving.backward() || moving.left() || moving.right());
+        assertTrue(moving.sneak()); assertFalse(moving.sprint()); assertFalse(moving.jump());
+        assertFalse(moving.attack()); assertFalse(moving.use());
+        var arrived = MotorProgramReplay.recordedEdgeMotor(.0018, .005, 0, -1);
+        assertFalse(arrived.forward() || arrived.backward() || arrived.left() || arrived.right());
+        assertTrue(arrived.sneak());
+    }
+
 }

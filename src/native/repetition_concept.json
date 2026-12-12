@@ -1,0 +1,13 @@
+{
+  "history_ms": 10000,
+  "minimum_history_ms": 1500,
+  "maximum_sample_gap_ms": 800,
+  "maximum_samples": 20,
+  "position_tolerance": 0.35,
+  "view_tolerance_degrees": 15,
+  "minimum_cycle_phases": 2,
+  "maximum_cycle_phases": 6,
+  "full_cycles": 3,
+  "color": "#B7A1EC",
+  "description": "Recurring active control-and-observation cycles in bounded sensory history. Idle and a single uninterrupted action do not establish repetition."
+}

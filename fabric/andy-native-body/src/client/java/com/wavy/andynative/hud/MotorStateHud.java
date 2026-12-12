@@ -23,11 +23,13 @@ public final class MotorStateHud {
     private static final int INACTIVE = 0xA0202020;
     private static final int BORDER = 0xD0FFFFFF;
     private static final int TEXT = 0xFFFFFFFF;
+    private static MotorHudStateProvider registeredProvider;
 
     private MotorStateHud() {
     }
 
     public static void register(MotorHudStateProvider provider, String viewerRole) {
+        registeredProvider=provider;
         Identifier hudId = Identifier.of(
             AndyNativeBodyClient.MOD_ID,
             "motor_state_" + viewerRole.toLowerCase()
@@ -95,6 +97,10 @@ public final class MotorStateHud {
     static int originX(int scaledWindowWidth) {
         return Math.max(MARGIN, scaledWindowWidth - MARGIN - PANEL_WIDTH);
     }
+    static boolean visible() {
+        return registeredProvider!=null && registeredProvider.isMotorHudVisible();
+    }
+    static int bottom() {return ORIGIN_Y+16+GAP+2*(KEY+GAP)+2*(16+GAP)+18+GAP+14;}
 
     private static void drawBox(
         DrawContext context,

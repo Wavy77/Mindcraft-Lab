@@ -64,7 +64,7 @@ public final class TowerBlockSkillFollower {
         if (phase == Phase.FAILED) return Decision.failed(feedback);
 
         if ((phase == Phase.WAITING_TAKEOFF || phase == Phase.WAITING_LANDING)
-            && (observation.y() > startY + 0.02 || observation.velocityY() > TAKEOFF_VELOCITY)) {
+            && observation.velocityY() > TAKEOFF_VELOCITY) {
             phase = Phase.RISING;
             airborneTicks = 0;
             resultTicks = 0;
@@ -72,6 +72,7 @@ public final class TowerBlockSkillFollower {
         }
 
         if (phase == Phase.WAITING_TAKEOFF) {
+            if (!observation.aimReady()) return Decision.keys(false, true, false, "acquiring_placement_ray_before_jump");
             feedback = "pressing_jump";
             return Decision.keys(true, true, false, feedback);
         }
@@ -118,10 +119,10 @@ public final class TowerBlockSkillFollower {
         }
 
         if (observation.velocityY() < FALLING_VELOCITY) {
-            memory.recordTooLate();
+            if (observation.aimReady()) memory.recordTooLate();
             attemptDelayTicks = memory.preferredUseDelayTicks();
             phase = Phase.WAITING_LANDING;
-            feedback = "apex_passed_decreased_delay";
+            feedback = observation.aimReady() ? "apex_passed_decreased_delay" : "placement_ray_unavailable_at_apex";
             return Decision.keys(false, true, false, feedback);
         }
 

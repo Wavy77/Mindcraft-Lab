@@ -65,6 +65,15 @@ export function parseMotorLog(text, filename = 'Motor recording') {
     }
     if (row.type === 'episode.header' || row.type === 'motor_trace.header') header = row;
     if (row.type === 'episode.footer' || row.type === 'motor_trace.footer') footer = row;
+    if (row.type === 'session.started' && row.schema === 'andy_teleoperation_learning_v1') {
+      header = { ...row, command: row.name };
+      session = row.session_id;
+    }
+    if (session && header.schema === 'andy_teleoperation_learning_v1' && row.session_id === session) {
+      if (row.type === 'session.ended') footer = row;
+      if (row.type === 'motor.applied') row = { ...row, motor: row.data,
+        source: row.data.panel_motor !== 'none' ? row.data.panel_motor : header.data.owner };
+    }
     if (row.schema === 'online_learning_event_v1') {
       if (session && row.session_id !== session) throw new Error('Load one learning session at a time.');
       session = row.session_id;

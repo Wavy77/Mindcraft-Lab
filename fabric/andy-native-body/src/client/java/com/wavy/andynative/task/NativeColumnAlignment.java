@@ -7,7 +7,6 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 
 public final class NativeColumnAlignment {
-    private static final double EDGE_CLEARANCE = 0.08;
     private static final double YAW_TOLERANCE = 10.0;
 
     private NativeColumnAlignment() {}
@@ -38,10 +37,7 @@ public final class NativeColumnAlignment {
     }
 
     public static boolean centered(Box box, BlockPos column) {
-        return box.minX >= column.getX() + EDGE_CLEARANCE
-            && box.maxX <= column.getX() + 1.0 - EDGE_CLEARANCE
-            && box.minZ >= column.getZ() + EDGE_CLEARANCE
-            && box.maxZ <= column.getZ() + 1.0 - EDGE_CLEARANCE;
+        return com.wavy.andynative.motor.AlignFunction.centered(box, column);
     }
 
     public record Result(boolean centered, boolean moveTowardCenter,

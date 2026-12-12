@@ -3,7 +3,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { compileActionLines } from './action_compiler.js';
 import { verifyEpisode } from './episode_importer.js';
-import { buildPortalActionLog } from './portal_action_log.js';
+import { FLOWDANGER_THRESHOLD } from './lava_pool_scenarios.js';
+import { buildPortalActionLog, portalPinCoordinate } from './portal_action_log.js';
 
 const RECORDINGS = Object.freeze([
     {
@@ -59,7 +60,9 @@ const PORTAL_SCAFFOLD_REQUIREMENT = Object.freeze({
     allow_gravity: false,
     allow_flammable: false,
 });
+export const FLOW_CONTAINMENT_OFFSETS = Object.freeze([[1, 1, 2], [0, 1, 3], [-1, 1, 2]]);
 const SERVER_BLOCK_SETTLE_TIMEOUT_MS = 8_000;
+const PORTAL_INTERIOR_DRAIN_TIMEOUT_MS = 16_000;
 
 function rotate({ x, y, z }, degrees) {
     switch (((degrees % 360) + 360) % 360) {
@@ -72,18 +75,32 @@ function rotate({ x, y, z }, degrees) {
 }
 
 function transformPosition(position, recording, targetAnchor, targetRotation) {
+    // Block offsets rotate between integer block indices, but continuous poses
+    // must rotate around the anchor block's horizontal center. Rotating a pose
+    // around its corner shifts it into a neighboring block at quarter turns.
     const relativeWorld = {
-        x: position.x - recording.anchor.x,
+        x: position.x - (recording.anchor.x + 0.5),
         y: position.y - recording.anchor.y,
-        z: position.z - recording.anchor.z,
+        z: position.z - (recording.anchor.z + 0.5),
     };
     const local = rotate(relativeWorld, 360 - recording.rotation);
     const transformed = rotate(local, targetRotation);
     return {
-        x: targetAnchor.x + transformed.x,
+        x: targetAnchor.x + 0.5 + transformed.x,
         y: targetAnchor.y + transformed.y,
-        z: targetAnchor.z + transformed.z,
+        z: targetAnchor.z + 0.5 + transformed.z,
     };
+}
+
+function recordedSupportPrior(pose, recording, targetAnchor, targetRotation) {
+    const support = pose.supporting_block;
+    if (!pose.on_ground || !support || !['x', 'y', 'z'].every(key => Number.isInteger(support[key])))
+        return { standing_on_source: 'resolve_body_footprint' };
+    const local = rotate({ x: support.x - recording.anchor.x, y: support.y - recording.anchor.y,
+        z: support.z - recording.anchor.z }, 360 - recording.rotation);
+    const offset = rotate(local, targetRotation);
+    return { standing_on: { x: targetAnchor.x + offset.x, y: targetAnchor.y + offset.y,
+        z: targetAnchor.z + offset.z }, standing_on_source: 'recorded_support' };
 }
 
 function motorInteractions(events) {
@@ -125,13 +142,8 @@ async function recordingPriors(rootDir, anchor, rotation) {
                 control: sample.control,
                 source_time_nanos: sample.event.monotonic_nanos - header.monotonic_nanos,
                 player_pos: playerPosition,
-                // Keep each recording's support with its own transformed pose.
-                // The legacy template support can belong to another viewpoint.
-                standing_on: {
-                    x: Math.floor(playerPosition.x),
-                    y: Math.floor(playerPosition.y - 0.01),
-                    z: Math.floor(playerPosition.z),
-                },
+                // Old episodes have no support measurement. Resolve their full footprint in the live world.
+                ...recordedSupportPrior(sample.pose, recording, anchor, rotation),
                 yaw: sample.pose.yaw + (rotation - recording.rotation),
                 pitch: sample.pose.pitch,
                 sneaking: Boolean(sample.event.motor?.sneak),
@@ -193,7 +205,7 @@ function recoveryAction(cast, acquire) {
     };
 }
 
-function enrichProgram(program, priors, episodePaths) {
+function enrichProgram(program, priors = [], episodePaths = []) {
     const preflight = {
         id: 'portal_preflight',
         index: 0,
@@ -237,12 +249,16 @@ function enrichProgram(program, priors, episodePaths) {
         action.success_edge = null;
         action.failure_edge = 'failure';
         action.fields.symbolic_node = action.id;
-        action.fields.motor_priors = priors.map((recording) => recording[index]);
-        action.fields.player_pos = priors[0][index].player_pos;
-        action.fields.standing_on = priors[0][index].standing_on;
-        action.fields.preferred_yaw = priors[0][index].yaw;
-        action.fields.preferred_pitch = priors[0][index].pitch;
-        action.fields.require_sneak = priors[0][index].sneaking;
+        if (priors.length) {
+            action.fields.motor_priors = priors.map((recording) => recording[index]);
+            action.fields.player_pos = priors[0][index].player_pos;
+            if (priors[0][index].standing_on) action.fields.standing_on = priors[0][index].standing_on;
+            else delete action.fields.standing_on;
+            action.fields.standing_on_source = priors[0][index].standing_on_source;
+            action.fields.preferred_yaw = priors[0][index].yaw;
+            action.fields.preferred_pitch = priors[0][index].pitch;
+            action.fields.require_sneak = priors[0][index].sneaking;
+        }
         action.fields.sprint_forbidden = true;
         if (STRUCTURAL_SCAFFOLD_ACTIONS.has(action.id)) {
             delete action.fields.item;
@@ -334,6 +350,7 @@ function enrichProgram(program, priors, episodePaths) {
         worldCoordinate(program.portal_anchor, program.portal_rotation, offset),
         'portal interior cell is air before ignition',
     ));
+    for (const assertion of interiorAirAssertions) assertion.fields.timeout_ms = PORTAL_INTERIOR_DRAIN_TIMEOUT_MS;
     const portalAssertions = interiorOffsets.map((offset, index) => blockAssertion(
         `validate_portal_${String(index + 1).padStart(2, '0')}`,
         'nether_portal',
@@ -341,10 +358,50 @@ function enrichProgram(program, priors, episodePaths) {
         'portal interior cell contains a Nether portal block',
     ));
 
+    // Finish each bottom cell independently so an existing obsidian block skips
+    // its clearing, lava acquisition, and casting without skipping the other cell.
+    const executionActions = [
+        ...sourceActions.slice(0, 25),
+        sourceActions[25], sourceActions[27], sourceActions[28],
+        sourceActions[26], sourceActions[29], sourceActions[30],
+        ...sourceActions.slice(31),
+    ];
+    const bottomGuards = new Map(['left', 'right'].map((side) => {
+        const clear = sourceActions.find((action) => action.id === `clear_bottom_${side}`);
+        const guard = blockAssertion(`check_bottom_${side}_obsidian`, 'obsidian',
+            coordinate(clear.fields.result_coord),
+            'preserve existing bottom-frame obsidian; otherwise clear and cast this cell');
+        guard.fields.timeout_ms = 0;
+        guard.failure_edge = clear.id;
+        return [clear.id, guard];
+    }));
+    const flowGate = { concept: 'FLOWDANGER', threshold: FLOWDANGER_THRESHOLD,
+        group: 'portal_flow_containment', portal_anchor: program.portal_anchor };
+    const containment = FLOW_CONTAINMENT_OFFSETS.map((offset, index) => ({
+        id: `ensure_flow_containment_${index+1}`, index: -1, source_line: 0,
+        source_text: `SYMBOLIC ensure solid containment at pin (right,up,away) ${JSON.stringify(offset)}`,
+        type: 'place_block', condition: null, success_edge: null, failure_edge: 'failure',
+        fields: { activation_gate: { ...flowGate }, pin_offset_right_up_away: offset,
+            symbolic_goal: 'FLOWDANGER >= 0.60: ensure a solid containment block; otherwise skip',
+            result_coord: portalPinCoordinate(program.portal_anchor, program.portal_rotation, offset),
+            result_predicate: 'scaffold_requirement',
+            // Existing solid blocks satisfy containment. Newly placed material is still chosen
+            // by the program-scoped nonflammable, non-gravity scaffolding service.
+            scaffold_requirement: { solid_support: true, allow_gravity: true, allow_flammable: true },
+            completion_mode: 'ensure_state', require_sneak: true, sprint_forbidden: true },
+    }));
+    const flowSupplies = { id: 'check_flow_containment_supplies', index: -1, source_line: 0,
+        source_text: 'SYMBOLIC gated containment supply check', type: 'assert_inventory',
+        condition: null, success_edge: null, failure_edge: 'failure',
+        fields: { activation_gate: { ...flowGate }, required_scaffold_blocks: 0,
+            additional_scaffold_cells: containment.map(a => a.fields.result_coord),
+            symbolic_goal: 'When FLOWDANGER >= 0.60, reserve blocks for missing containment cells' } };
     const ordered = [preflight, ...clearance];
-    for (let index = 0; index < sourceActions.length; index++) {
-        const action = sourceActions[index];
+    for (const action of executionActions) {
+        const index = sourceActions.indexOf(action);
+        if (index === 10) ordered.push(flowSupplies, ...containment);
         if (index === 32) ordered.push(...frameAssertions, ...interiorAirAssertions);
+        if (bottomGuards.has(action.id)) ordered.push(bottomGuards.get(action.id));
         ordered.push(action);
         if (index === 2) ordered.push(initialCobble, initialStone, initialWater);
         const number = index + 1;
@@ -373,6 +430,8 @@ function enrichProgram(program, priors, episodePaths) {
         const position = ordered.indexOf(action);
         action.success_edge = ordered[position + 2]?.id ?? 'complete';
     }
+    bottomGuards.get('clear_bottom_left').success_edge = 'check_bottom_right_obsidian';
+    bottomGuards.get('clear_bottom_right').success_edge = 'recover_bottom_casting_water';
     program.actions = ordered;
     program.schema = 'motor_program_v1';
     program.symbolic_schema = 'portal_symbolic_plan_v1';
@@ -385,14 +444,26 @@ function enrichProgram(program, priors, episodePaths) {
     return program;
 }
 
-export async function buildPortalSymbolicPlan(templateText, options = {}) {
-    const rootDir = path.resolve(options.rootDir ?? process.cwd());
+function compilePortalTemplate(templateText, options) {
     const anchor = coordinate(options.anchor);
     const rotation = Number(options.rotation ?? 0);
     const built = buildPortalActionLog(templateText, { anchor, rotation });
     const program = compileActionLines(built.log, { failStop: true });
     program.portal_anchor = anchor;
     program.portal_rotation = rotation;
+    return program;
+}
+
+// Read-only visualizations quote the runtime topology without loading motor episodes.
+export function buildPortalSymbolicTopology(templateText, options = {}) {
+    return enrichProgram(compilePortalTemplate(templateText, options));
+}
+
+export async function buildPortalSymbolicPlan(templateText, options = {}) {
+    const rootDir = path.resolve(options.rootDir ?? process.cwd());
+    const program = compilePortalTemplate(templateText, options);
+    const anchor = program.portal_anchor;
+    const rotation = program.portal_rotation;
     const priors = await recordingPriors(rootDir, anchor, rotation);
     const episodePaths = RECORDINGS.map(({ file }) => path.join(
         rootDir, 'bots', 'andy', 'motor-episodes', 'raw', file,
@@ -419,4 +490,4 @@ export async function generatePortalSymbolicPlan(options = {}) {
     return { program, outputPath, actionCount: program.actions.length };
 }
 
-export const portalSymbolicInternals = { rotate, transformPosition, motorInteractions, RECORDINGS };
+export const portalSymbolicInternals = { rotate, transformPosition, recordedSupportPrior, motorInteractions, RECORDINGS };

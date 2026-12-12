@@ -1,0 +1,10 @@
+{
+  "area_weight": 0.25,
+  "breadth_weight": 0.75,
+  "area_full_sources": 16,
+  "breadth_min_span": 1,
+  "breadth_full_additional": 3,
+  "walk_threshold": 0.6,
+  "minimum_coverage": 0.6,
+  "diffuser_measurement_max_sources": 64
+}

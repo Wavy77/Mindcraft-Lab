@@ -18,15 +18,16 @@ function isWoodenDoor(item) {
     return item.endsWith('_door') && item !== 'iron_door' && !item.startsWith('copper_');
 }
 
-function familyMatches(key, item) {
+export function familyMatches(key, item) {
     if (key === '#logs') return isLog(item);
     if (key === '#planks') return isPlanks(item);
     if (key === '#fuel') return item === '#logs' || item === '#planks' || isFuel(item);
     if (key === '#wooden_door') return isWoodenDoor(item);
+    if (key === '#crafting_stone') return ['cobblestone', 'cobbled_deepslate', 'blackstone'].includes(item);
     return false;
 }
 
-function countsFromState(state = {}) {
+export function countsFromState(state = {}) {
     const counts = new Map();
     const add = (item, count) => {
         const key = itemPath(item);
@@ -84,7 +85,7 @@ export function inventoryItemCount(state, key) {
     return new InventoryModel(state).count(key);
 }
 
-function inventoryBindings(state = {}) {
+export function inventoryBindings(state = {}) {
     const counts = countsFromState(state);
     const log = [...counts.entries()]
         .filter(([item, count]) => count > 0 && isLog(item))

@@ -4,6 +4,17 @@ import test from 'node:test';
 import { compileActionLines } from '../../src/native/action_compiler.js';
 import { NativeCommandRouter } from '../../src/native/command_router.js';
 
+test('bridge command dispatches the selected destination to the native adapter', async () => {
+    const requests = [];
+    const router = new NativeCommandRouter({ request: async (type,payload) => {
+        requests.push({type,payload}); return {status:'accepted'};
+    } });
+    await router.execute('!bridge(1059, 73, 966)');
+    assert.deepEqual(requests,[{type:'task.bridge',payload:{x:1059,y:73,z:966,source:'AUTONOMOUS'}}]);
+    await assert.rejects(router.execute('!bridge(1.5, 73, 966)'), /usage/);
+    await assert.rejects(router.execute('!bridge(2147483648, 73, 966)'), /32-bit/);
+});
+
 test('ACTION compiler preserves pins, conditions, source lines, and fail-stop', () => {
     const program = compileActionLines([
         'PIN player_pos=[1,64,2] yaw=90',
@@ -193,7 +204,7 @@ test('native command router maps legacy collect, craft, smelt, use-on, and place
     assert.deepEqual(requests, [
         {
             type: 'task.collect_blocks',
-            payload: { block: 'stone', count: 3, source: 'AUTONOMOUS' },
+            payload: { block: 'stone', count: 3, source: 'AUTONOMOUS', approach_trial: 'construct-nether-concept-v1' },
         },
         {
             type: 'task.craft_recipe',
@@ -341,4 +352,15 @@ test('native task timeout cancels the BODY task before returning failure', async
         'task.collect_blocks',
         'task.cancel',
     ]);
+});
+
+
+test('alignment predicates and surface placeholder dispatch exact native task names', async () => {
+    const calls = [];
+    const router = new NativeCommandRouter({ request: async (type, payload) => {
+        calls.push({ type, payload }); return { status: 'accepted' };
+    }});
+    for (const name of ['align', 'isaligned', 'returntosurface']) await router.execute(`/andy !${name}()`);
+    assert.deepEqual(calls.map(c => c.type), ['task.align', 'task.isaligned', 'task.returntosurface']);
+    await assert.rejects(router.execute('!align(12)'), /usage/);
 });

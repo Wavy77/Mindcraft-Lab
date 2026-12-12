@@ -9,10 +9,13 @@ import net.minecraft.util.math.BlockPos;
 public record ResourceApproachTarget(BlockPos block, String blockName, String command) {
     public ResourceApproachTarget {
         block = block.toImmutable();
-        var family = BlockSearch.Target.of(blockName, NativeBlockCollector.acceptedBlockPaths(blockName)).family();
-        if (family != BlockSearch.Family.ORE && family != BlockSearch.Family.GRAVEL)
+        if (!isResource(blockName))
             throw new IllegalArgumentException("GETTO_TARGET_NOT_RESOURCE: expected an ore or gravel block");
         if (!List.of("getto", "gettownodes").contains(command)) throw new IllegalArgumentException("Unknown approach command");
+    }
+    public static boolean isResource(String blockName) {
+        var family=BlockSearch.Target.of(blockName,NativeBlockCollector.acceptedBlockPaths(blockName)).family();
+        return family==BlockSearch.Family.ORE || family==BlockSearch.Family.GRAVEL;
     }
 
     public List<BlockSearch.Candidate> pin(List<BlockSearch.Candidate> candidates) {

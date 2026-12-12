@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
@@ -135,17 +136,7 @@ public final class NativeCommandPrograms {
         // that exact sub-block viewpoint instead of asking replay to generate
         // and route to a different stance.
         for (BlockPos target : placementCandidates(origin, 4)) {
-            if (!client.world.getBlockState(target).isAir()) continue;
-            if (!client.world.getBlockState(target.up()).isAir()) continue;
-            BlockPos clicked = target.down();
-            if (!isRetainedFloorSupport(client, clicked)) continue;
-            Vec3d aimPoint = Vec3d.ofCenter(clicked).add(0.0, 0.499, 0.0);
-            Vec3d visibleAim = NativeTargeting.findVisibleAimPointFromCurrentEye(
-                client,
-                clicked,
-                aimPoint,
-                Direction.UP
-            ).orElse(null);
+            Vec3d visibleAim = clearFloorPlacementAim(client, target).orElse(null);
             if (visibleAim == null) continue;
             return currentEyeFloorPlacementProgram(
                 item,
@@ -209,6 +200,21 @@ public final class NativeCommandPrograms {
             );
         }
         throw new IllegalStateException("NO_LOCAL_PLACEMENT_TARGET");
+    }
+
+    static Optional<Vec3d> clearFloorPlacementAim(MinecraftClient client, BlockPos target) {
+        if (!hasClearFloorPlacementSpace(client, target)) return Optional.empty();
+        BlockPos floor = target.down();
+        return NativeTargeting.findVisibleAimPointFromCurrentEye(
+            client, floor, Vec3d.ofCenter(floor).add(0.0, 0.499, 0.0), Direction.UP
+        );
+    }
+
+    static boolean hasClearFloorPlacementSpace(MinecraftClient client, BlockPos target) {
+        return client.world.isChunkLoaded(target)
+            && client.world.getBlockState(target).isAir()
+            && client.world.getBlockState(target.up()).isAir()
+            && isRetainedFloorSupport(client, target.down());
     }
 
     private static boolean isRetainedFloorSupport(MinecraftClient client, BlockPos support) {
@@ -419,5 +425,13 @@ public final class NativeCommandPrograms {
     }
 
     public record PlacementProgram(JsonObject program, BlockPos target) {
+        /** Keep the grounded clearance actions, leaving the final placement to its own task. */
+        Optional<JsonObject> clearanceProgram() {
+            if (program.getAsJsonArray("actions").size() == 1) return Optional.empty();
+            JsonObject clearance = program.deepCopy();
+            JsonArray actions = clearance.getAsJsonArray("actions");
+            actions.remove(actions.size() - 1);
+            return Optional.of(clearance);
+        }
     }
 }

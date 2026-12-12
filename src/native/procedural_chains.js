@@ -1,9 +1,10 @@
 // Execution and visualization share this deterministic expansion. No concept chooser.
+import { sequenceNodes } from './chain_sequence.js';
 export const STARTER_BUDGET = Object.freeze({ pickaxe: 3, axe: 3, shovel: 1, furnace: 8, retainedLogs: 3, plankLogs: 6 });
 
 function link(nodes) {
-    return nodes.map((node, index) => ({ type: 'action', category: 'PERFORM', ...node,
-        success_edge_target: nodes[index + 1]?.id ?? null, failure_edge_target: 'failure' }));
+    return sequenceNodes(nodes.map(node => ({ type: 'action', category: 'PERFORM', ...node,
+        failure_edge_target: 'failure' })), { regenerate: true });
 }
 
 export function expandNativeProcedures(entries) {
@@ -24,6 +25,11 @@ export function expandNativeProcedures(entries) {
         if (!base) throw new Error('starter-kit template missing');
         const furnace = entry.procedure === 'starter_kit_with_furnace';
         const nodes = structuredClone(base.instruction_chain_nodes);
+        const descent=nodes.findIndex(n=>n.id==='dig_down_until_stoneish');
+        if(descent>=0&&!nodes.some(n=>n.id==='find_dig_worksite'))nodes.splice(descent,0,{
+            id:'find_dig_worksite',type:'action',category:'PERFORM',label:'find low-edge surface ground for descent',
+            command:'!findDigWorksite()',success_condition:'fresh observed surface worksite at actual grounded feet meets GOAL threshold',
+        });
         const remaining = STARTER_BUDGET.axe + STARTER_BUDGET.shovel + (furnace ? STARTER_BUDGET.furnace : 0);
         Object.assign(nodes.find(n => n.id === 'collect_remaining_stone'), {
             label: `collect remaining tool${furnace ? ' and furnace' : ''} stone x${remaining}`,

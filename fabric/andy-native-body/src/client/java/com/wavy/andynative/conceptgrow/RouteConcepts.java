@@ -64,44 +64,36 @@ public final class RouteConcepts {
     static Score evaluate(GrowEdge edge,GrowEdge previous,Score previousScore,BlockPos goal,
         ConceptWorld world,Set<BlockPos> alreadyRemoved,ConceptModel model) {
         var c=context(edge,previous,previousScore,goal);
-        double excavation=edge.breaks().stream().filter(p -> !alreadyRemoved.contains(p)).mapToDouble(world::breakCost).sum();
+        double excavation=edge.breaks().stream().filter(p -> !alreadyRemoved.contains(p))
+            .mapToDouble(p -> world.breakCost(p)+world.restorationCost(p)).sum();
         return new Score(.15*c.distance()+excavation,model.evaluate(c),c.uphillLength(),c.downhillLength());
     }
     public static Value slope(double length, double cost, String reason) {
         return new Value(length>0 ? 1-Math.exp(-length/12) : 0,length>0 ? cost : 0,reason);
     }
     public static Value surface(double surface, double cave, double distance) {
-        return new Value(surface, .05 * distance * (1 - Math.max(surface, cave)) * surface,
-            "loaded-world surface evidence; no negative loop reward");
+        return SurfaceConcept.evaluate(surface, cave, distance);
     }
     public static Value cave(double surface, double cave, double distance) {
-        return new Value(cave, .05 * distance * (1 - Math.max(surface, cave)) * cave,
-            "loaded-world cave evidence; alternative cheap travel context");
+        return CaveConcept.evaluate(surface, cave, distance);
     }
     public static Value digDown(GrowEdge edge, GrowEdge previous, double distance) {
-        boolean down = edge.skill() == GrowEdge.Skill.DIG_DOWN;
-        int descent = edge.from().getY() - edge.to().getY();
-        if (down && previous != null && previous.skill() == edge.skill() && previous.to().equals(edge.from()))
-            descent += previous.from().getY() - previous.to().getY();
-        return new Value(down ? Math.min(1,descent/2.0) : 0, down ? .1 * distance : 0,
-            "sustained same-column descent; low preference cost");
+        return DigDownConcept.evaluate(edge, previous, distance);
     }
     public static Value digSide(GrowEdge edge, double distance) {
-        boolean side = edge.skill() == GrowEdge.Skill.DIG_SIDE;
-        return new Value(side ? 1 : 0, side ? 2 * distance : 0, "straight horizontal excavation at any bearing");
+        return DigSideConcept.evaluate(edge, distance);
+    }
+    public static Value bridge(GrowEdge edge) {
+        return BridgeConcept.evaluate(edge);
     }
     public static Value tunnelValue(boolean tunnel, double distance) {
-        return new Value(tunnel ? 1 : 0, tunnel ? 5 * distance : 0,
-            "compound excavation episode beyond one shaft or straight corridor");
+        return TunnelingConcept.evaluate(tunnel, distance);
     }
     public static Value offDirection(BlockPos from, BlockPos to, BlockPos goal) {
-        double away = awayDistance(from, to, goal);
-        return new Value(Math.min(1, away), 24 * away, "sustained increase in 3D goal distance ("
-            + String.format(java.util.Locale.ROOT, "%.2f", away) + " blocks)");
+        return OffDirectionConcept.evaluate(from, to, goal);
     }
     public static Value switchMotor(GrowEdge edge, GrowEdge previous) {
-        boolean changed = previous != null && previous.skill() != edge.skill();
-        return new Value(changed ? 1 : 0, changed ? 1.5 : 0, "actual skill family changes; node creation alone is free");
+        return SwitchMotorConcept.evaluate(edge, previous);
     }
 
     static boolean tunneling(GrowEdge edge, GrowEdge previous) {

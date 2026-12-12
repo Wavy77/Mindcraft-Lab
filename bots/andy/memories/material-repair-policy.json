@@ -1,0 +1,24 @@
+{
+  "schema": "native_material_repair_policy_v1",
+  "material_failure_reasons": [
+    "RECIPE_NOT_CRAFTABLE",
+    "CRAFT_OUTPUT_NOT_AVAILABLE",
+    "SMELT_INPUT_NOT_AVAILABLE",
+    "SMELT_INPUT_STACK_NOT_AVAILABLE",
+    "SMELT_FUEL_NOT_AVAILABLE",
+    "USE_ON_TOOL_NOT_AVAILABLE",
+    "CRAFTING_TABLE_REQUIRED",
+    "FURNACE_REQUIRED"
+  ],
+  "station_items": {
+    "CRAFTING_TABLE_REQUIRED": "crafting_table",
+    "FURNACE_REQUIRED": "furnace"
+  },
+  "repeat_detector": {
+    "type": "repeat-detector",
+    "max_count": 4,
+    "scope": "source-node-per-run",
+    "count_on": "repair-entry",
+    "on_exceeded": "suppress-source"
+  }
+}

@@ -106,7 +106,9 @@ class FakeBody extends EventEmitter {
 class StarterPackBody extends FakeBody {
     async request(type, payload) {
         const ack = await super.request(type, payload);
-        if ((type.startsWith('task.starter_') || type === 'task.dig_down_until_stoneish')) {
+        if(type==='task.find_dig_worksite') {
+            queueMicrotask(()=>this.emit('task.status',{task:'dig_worksite',request_id:payload.request_id,state:'succeeded',reason:'DIG_WORKSITE_GOAL_REACHED'}));
+        } else if ((type.startsWith('task.starter_') || type === 'task.dig_down_until_stoneish')) {
             queueMicrotask(() => this.emit('task.status', {
                 task: 'starter_pack',
                 state: 'succeeded',
@@ -364,6 +366,7 @@ test('/nd startup pack executes the strict native symbolic chain in order', asyn
     const tasks = body.requests.filter(({ type }) => type.startsWith('task.'));
     assert.deepEqual(tasks.map(({ type }) => type), [
         'task.collect_blocks',
+        'task.find_dig_worksite',
         'task.dig_down_until_stoneish',
         'task.craft_recipe',
         'task.craft_recipe',

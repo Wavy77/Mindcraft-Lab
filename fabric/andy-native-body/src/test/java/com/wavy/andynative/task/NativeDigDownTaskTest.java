@@ -6,12 +6,36 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.wavy.andynative.control.MotorSource;
+import com.wavy.andynative.control.MotorIntentBus;
+import com.wavy.andynative.control.MotorSnapshot;
 import java.util.Set;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import org.junit.jupiter.api.Test;
 
 final class NativeDigDownTaskTest {
+    @Test void stoppingReplayOwnedDiggingMotorsDoesNotDisableTheNextReplayAction() {
+        var bus = new MotorIntentBus();
+        bus.setReplayActive(true);
+        var down = new NativeDigDownTask();
+        down.startPlannedColumn(COLUMN, COLUMN.down(), MotorSource.REPLAY, Set.of(COLUMN.down()));
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL.withMouseDelta(2, 3), 10);
+        down.cancel(bus, "concept_replan");
+        assertEquals(MotorSource.NEUTRAL, bus.drain(11).source());
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL.withMouseDelta(4, 5), 12);
+        assertEquals(MotorSource.REPLAY, bus.drain(12).source());
+
+        var side = new NativeDigSideTask();
+        side.start(2, MotorSource.REPLAY);
+        side.cancel(bus, "concept_segment_finished");
+        assertEquals(MotorSource.NEUTRAL, bus.drain(13).source());
+        var mining = new MotorSnapshot(false, false, false, false, false,
+            false, false, true, false, -1, 0, 0);
+        bus.submit(MotorSource.REPLAY, mining, 14);
+        assertTrue(bus.drain(14).snapshot().attack());
+        assertEquals(MotorSource.REPLAY, bus.drain(14).source());
+    }
+
     private static final BlockPos COLUMN = new BlockPos(977, 71, 1230);
 
     @Test void plannedColumnUsesExistingMotorAndProtectsLandingResource() {
@@ -74,7 +98,7 @@ final class NativeDigDownTaskTest {
 
     @Test void plannedDigUsesTheOriginalPlantListAndRejectsOtherTerrain() {
         Set<BlockPos> breaks = Set.of(COLUMN.down());
-        for (String plant : java.util.List.of("short_grass", "tall_grass", "fern", "large_fern", "vine", "glow_lichen")) {
+        for (String plant : java.util.List.of("short_grass", "tall_grass", "fern", "large_fern", "vine", "glow_lichen", "leaf_litter")) {
             var cell = new DigDownUntilStoneish.Cell(plant, false, false, true);
             assertTrue(NativeDigDownTask.plannedAttackAllowed(COLUMN, breaks, cell));
             assertFalse(NativeDigDownTask.plannedAttackAllowed(COLUMN.east(), breaks, cell));

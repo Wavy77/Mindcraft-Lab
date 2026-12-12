@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 
 /** Bounded classical A* over integer player-feet positions. */
 public final class VoxelRoutePlanner {
@@ -141,12 +142,28 @@ public final class VoxelRoutePlanner {
         INVALID_GOAL
     }
 
+    /** Exact ghost target and motor intent. Voxel routes leave this absent. */
+    public record Motion(Vec3d position, boolean run, boolean jump, JumpLaunch launch) {
+        public Motion(Vec3d position, boolean run, boolean jump) { this(position, run, jump, null); }
+    }
+
+    public record JumpLaunch(Vec3d takeoff, float yaw, boolean sprint) {}
+
     public record RouteStep(
         BlockPos feet,
         Move move,
         List<BlockPos> blocksToBreak,
-        List<BlockPos> blocksToPlace
+        List<BlockPos> blocksToPlace,
+        Motion motion
     ) {
+        public RouteStep(BlockPos feet, Move move, List<BlockPos> breaks, List<BlockPos> places) {
+            this(feet, move, breaks, places, null);
+        }
+
+        public Vec3d position() {
+            return motion == null ? Vec3d.ofBottomCenter(feet) : motion.position();
+        }
+
         public RouteStep {
             feet = feet.toImmutable();
             blocksToBreak = List.copyOf(blocksToBreak);
@@ -472,6 +489,14 @@ public final class VoxelRoutePlanner {
                 ? failure(Status.NO_ROUTE, expanded, "no route through loaded terrain")
                 : reconstruct(startNode, bestGoal, previous, expanded, bestTotal);
         }
+    }
+
+    /** Recheck a planned edge against current terrain without changing the search state. */
+    static boolean canTraverseUnedited(Terrain terrain, BlockPos from, RouteStep step) {
+        return terrain.allowsTransition(from, step.feet(), step.move())
+            && edges(terrain, new SearchNode(from, 0, false, Edits.NONE)).stream()
+                .anyMatch(edge -> edge.destination().equals(step.feet()) && edge.move() == step.move()
+                    && edge.breaks().isEmpty() && edge.placements().isEmpty());
     }
 
     private static List<Edge> edges(Terrain terrain, SearchNode current) {

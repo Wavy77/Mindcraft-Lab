@@ -472,9 +472,29 @@ public final class NativeTargeting {
         Set<BlockPos> excludedFeet,
         InteractionRayPolicy rayPolicy
     ) {
+        return findRecordedAcquisitionStance(client,raycastTarget,preferredAimPoint,geometricAimPoint,
+            expectedFace,recordedPlayerPos,recordedSupport,forbiddenFeet,excludedFeet,rayPolicy,
+            client.player != null && client.player.isSneaking());
+    }
+
+    public static Optional<InteractionStance> findRecordedAcquisitionStance(
+        MinecraftClient client, BlockPos raycastTarget, Vec3d preferredAimPoint, Vec3d geometricAimPoint,
+        Direction expectedFace, Vec3d recordedPlayerPos, BlockPos recordedSupport, BlockPos forbiddenFeet,
+        Set<BlockPos> excludedFeet, InteractionRayPolicy rayPolicy, boolean sneaking
+    ) {
         if (client.player == null || client.world == null || recordedPlayerPos == null) {
             return Optional.empty();
         }
+        var resolvedSupport = RecordedPoseSupport.resolve(new RecordedPoseSupport.Field() {
+            public boolean known(BlockPos p) { return !client.world.isOutOfHeightLimit(p) && client.world.isChunkLoaded(p); }
+            public boolean fluid(BlockPos p) { return !client.world.getFluidState(p).isEmpty(); }
+            public List<Box> collision(BlockPos p) {
+                return client.world.getBlockState(p).getCollisionShape(client.world, p).getBoundingBoxes()
+                    .stream().map(box -> box.offset(p)).toList();
+            }
+        }, recordedPlayerPos, recordedSupport);
+        if (resolvedSupport.isEmpty()) return Optional.empty();
+        recordedSupport = resolvedSupport.get();
         BlockPos feet = recordedFeet(recordedPlayerPos, recordedSupport);
         if ((forbiddenFeet != null && feet.equals(forbiddenFeet))
             || excludedFeet.contains(feet)
@@ -482,7 +502,8 @@ public final class NativeTargeting {
             || !isConstructibleRecordedStance(client, feet)) {
             return Optional.empty();
         }
-        Vec3d eye = recordedPlayerPos.add(0.0, client.player.getStandingEyeHeight(), 0.0);
+        Vec3d eye = recordedPlayerPos.add(0.0, client.player.getEyeHeight(sneaking
+            ? net.minecraft.entity.EntityPose.CROUCHING : net.minecraft.entity.EntityPose.STANDING), 0.0);
         Direction aimFace = rayPolicy == InteractionRayPolicy.SOURCE_FLUID ? null : expectedFace;
         LinkedHashSet<Vec3d> candidateAims = new LinkedHashSet<>(acquisitionAimPoints(
             raycastTarget, eye, preferredAimPoint, aimFace));
@@ -645,7 +666,13 @@ public final class NativeTargeting {
     }
 
     /** A short ray ending at the resource, never a block behind it under the crosshair. */
+    public record PlantObstruction(BlockPos position, Vec3d aim) {}
+
     static Optional<BlockPos> findClearablePlantFromCurrentEye(MinecraftClient client, BlockPos target) {
+        return findClearablePlantAimFromCurrentEye(client, target).map(PlantObstruction::position);
+    }
+
+    public static Optional<PlantObstruction> findClearablePlantAimFromCurrentEye(MinecraftClient client, BlockPos target) {
         Vec3d eye = client.player.getEyePos();
         for (Vec3d aim : acquisitionAimPoints(target, eye, Vec3d.ofCenter(target), null)) {
             if (eye.distanceTo(aim) > interactionDistance(client)) continue;
@@ -653,7 +680,7 @@ public final class NativeTargeting {
                 RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, client.player));
             if (hit.getType() == HitResult.Type.BLOCK && !hit.getBlockPos().equals(target)
                 && DigDownUntilStoneish.isClearablePlant(obstructionCell(client, hit.getBlockPos()))) {
-                return Optional.of(hit.getBlockPos().toImmutable());
+                return Optional.of(new PlantObstruction(hit.getBlockPos().toImmutable(), aim));
             }
         }
         return Optional.empty();
@@ -692,7 +719,7 @@ public final class NativeTargeting {
         double bestScore = Double.POSITIVE_INFINITY;
         for (Vec3d position : localPoseCandidates(feet, current, preferredPosition)) {
             if (!isCollisionFreePlayerPose(client, position)) continue;
-            Vec3d eye = position.add(0.0, client.player.getStandingEyeHeight(), 0.0);
+            Vec3d eye = position.add(0.0, interactionEyeHeight(client), 0.0);
             for (Vec3d aim : acquisitionAimPoints(
                 raycastTarget,
                 eye,
@@ -1880,8 +1907,14 @@ public final class NativeTargeting {
         return isBreathableMiningStance(client, feet) || isSwimmingMiningStance(client, feet);
     }
 
+    /** Match the pose used by interaction execution, including crouched edge placement. */
+    public static double interactionEyeHeight(MinecraftClient client) {
+        return client.player.getEyeHeight(client.player.isSneaking() || client.player.getPose() == net.minecraft.entity.EntityPose.CROUCHING
+            ? net.minecraft.entity.EntityPose.CROUCHING : net.minecraft.entity.EntityPose.STANDING);
+    }
+
     private static Vec3d stanceEye(MinecraftClient client, BlockPos feet) {
-        return Vec3d.ofBottomCenter(feet).add(0.0, client.player.getStandingEyeHeight(), 0.0);
+        return Vec3d.ofBottomCenter(feet).add(0.0, interactionEyeHeight(client), 0.0);
     }
 
     private static Vec3d swimmingStanceEye(BlockPos feet) {

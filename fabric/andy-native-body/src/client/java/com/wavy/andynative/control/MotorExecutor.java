@@ -2,37 +2,47 @@ package com.wavy.andynative.control;
 
 import com.wavy.andynative.record.KeystrokeHistoryLogger;
 import com.wavy.andynative.record.MotorEpisodeRecorder;
+import com.wavy.andynative.record.TeleoperationMemory;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
 
 public final class MotorExecutor {
     private final MotorIntentBus bus;
     private final MotorEpisodeRecorder recorder;
     private final KeystrokeHistoryLogger keystrokeHistory;
+    private final TeleoperationMemory teleoperationMemory;
     private MotorSnapshot last = MotorSnapshot.NEUTRAL;
+    private MotorSnapshot directKeys = MotorSnapshot.NEUTRAL;
     private MotorSource lastSource = MotorSource.NEUTRAL;
 
     public MotorExecutor(
         MotorIntentBus bus,
         MotorEpisodeRecorder recorder,
-        KeystrokeHistoryLogger keystrokeHistory
+        KeystrokeHistoryLogger keystrokeHistory,
+        TeleoperationMemory teleoperationMemory
     ) {
         this.bus = bus;
         this.recorder = recorder;
         this.keystrokeHistory = keystrokeHistory;
+        this.teleoperationMemory = teleoperationMemory;
     }
 
-    public void tick(MinecraftClient client, long clientTick) {
+    public MotorSnapshot tick(MinecraftClient client, long clientTick, MotorSnapshot panel) {
+        directKeys = MotorSnapshot.NEUTRAL;
         MotorIntentBus.ResolvedIntent resolved = bus.drain(System.nanoTime());
         MotorSnapshot requested = client.currentScreen == null ? resolved.snapshot() : MotorSnapshot.NEUTRAL;
+        if (client.currentScreen == null && resolved.source() == MotorSource.TELEOP) {
+            requested = requested.withPanelInput(panel);
+        }
         apply(client, requested);
         observe(client, clientTick, resolved.source(), requested);
+        return requested;
     }
 
-    /**
-     * Observes vanilla input without writing any key state back to Minecraft.
-     * This is the critical boundary for focused, direct BODY teleoperation.
-     */
-    public void tickDirect(MinecraftClient client, long clientTick, double mouseDx, double mouseDy) {
+    /** Reads physical state before exposing the panel overlay to vanilla's key queries. */
+    public MotorSnapshot tickDirect(MinecraftClient client, long clientTick, double mouseDx, double mouseDy, MotorSnapshot panel) {
+        directKeys = MotorSnapshot.NEUTRAL;
         int hotbarSlot = client.player == null ? -1 : client.player.getInventory().getSelectedSlot();
         MotorSnapshot physical = client.currentScreen == null
             ? new MotorSnapshot(
@@ -53,10 +63,33 @@ public final class MotorExecutor {
                 false, false, false, false, false, false, false, false, false,
                 hotbarSlot, 0.0, 0.0
             );
-        observe(client, clientTick, MotorSource.TELEOP, physical);
+        MotorSnapshot applied = physical.withPanelInput(panel);
+        if (client.currentScreen == null && !panel.equals(MotorSnapshot.NEUTRAL)) {
+            directKeys = applied.extraKeysOver(physical);
+            if (applied.use() && !physical.use() && !last.use()) {
+                // Queue the vanilla use edge without changing the physical key state.
+                KeyBinding.onKeyPressed(InputUtil.fromTranslationKey(client.options.useKey.getBoundKeyTranslationKey()));
+            }
+            if (mouseDx == 0 && mouseDy == 0) applyLook(client, applied);
+        }
+        observe(client, clientTick, MotorSource.TELEOP, applied);
+        return applied;
     }
 
+    public boolean directKeyHeld(MinecraftClient client, KeyBinding key) {
+        if (client.currentScreen != null || directKeys == MotorSnapshot.NEUTRAL) return false;
+        var keys = client.options;
+        return (key == keys.forwardKey && directKeys.forward()) || (key == keys.backKey && directKeys.backward())
+            || (key == keys.leftKey && directKeys.left()) || (key == keys.rightKey && directKeys.right())
+            || (key == keys.jumpKey && directKeys.jump()) || (key == keys.sprintKey && directKeys.sprint())
+            || (key == keys.sneakKey && directKeys.sneak()) || (key == keys.attackKey && directKeys.attack())
+            || (key == keys.useKey && directKeys.use());
+    }
+
+    public void clearDirectKeys() { directKeys = MotorSnapshot.NEUTRAL; }
+
     public void neutralize(MinecraftClient client) {
+        clearDirectKeys();
         apply(client, MotorSnapshot.NEUTRAL);
         last = MotorSnapshot.NEUTRAL;
         lastSource = MotorSource.NEUTRAL;
@@ -71,6 +104,9 @@ public final class MotorExecutor {
     }
 
     private void observe(MinecraftClient client, long clientTick, MotorSource source, MotorSnapshot snapshot) {
+        if (source == MotorSource.TELEOP) {
+            teleoperationMemory.recordMotor(snapshot, clientTick);
+        }
         recorder.recordApplied(client, clientTick, source, snapshot);
         keystrokeHistory.record(clientTick, snapshot);
         last = snapshot.withoutMouseDelta();
@@ -104,7 +140,11 @@ public final class MotorExecutor {
         if (state.hotbarSlot() >= 0 && state.hotbarSlot() <= 8) {
             client.player.getInventory().setSelectedSlot(state.hotbarSlot());
         }
-        if (state.mouseDx() != 0.0 || state.mouseDy() != 0.0) {
+        applyLook(client, state);
+    }
+
+    private static void applyLook(MinecraftClient client, MotorSnapshot state) {
+        if (client.player != null && (state.mouseDx() != 0.0 || state.mouseDy() != 0.0)) {
             MouseCountScaler.ScaledDelta scaled = MouseCountScaler.scale(
                 state.mouseDx(),
                 state.mouseDy(),

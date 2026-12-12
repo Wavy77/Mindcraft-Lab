@@ -37,12 +37,14 @@ body {
 }
 
 button,
+.view-tabs a,
 input,
 select {
   font: inherit;
 }
 
 button,
+.view-tabs a,
 .file-control span {
   min-height: 38px;
   border: 1px solid var(--line-strong);
@@ -56,12 +58,14 @@ button,
 }
 
 button:hover,
+.view-tabs a:hover,
 .file-control:hover span {
   border-color: #546475;
   background: #293541;
 }
 
 button:active,
+.view-tabs a:active,
 .file-control:active span {
   transform: translateY(1px);
 }
@@ -73,6 +77,7 @@ button:disabled {
 }
 
 button:focus-visible,
+.view-tabs a:focus-visible,
 .file-control input:focus-visible + span,
 input:focus-visible,
 select:focus-visible,
@@ -366,11 +371,22 @@ h3 {
   gap: 6px;
 }
 
-.view-tabs button {
+.view-tabs button,
+.view-tabs a,
+.view-tabs a:visited {
   min-width: 0;
   border-color: var(--line);
   background: #141b22;
   color: var(--muted);
+}
+
+.view-tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .view-tabs button.active {

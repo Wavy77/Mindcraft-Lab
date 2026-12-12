@@ -10,6 +10,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.UUID;
 import com.wavy.andynative.control.HeldMotorAction;
+import com.wavy.andynative.hud.ConceptHudMode;
 import net.fabricmc.loader.api.FabricLoader;
 
 public record AndyConfig(
@@ -41,11 +42,10 @@ public record AndyConfig(
         ClientRole role = roleOverride == null ? ClientRole.parse(stored.role) : ClientRole.parse(roleOverride);
         Path sharedDir = defaultSharedDirectory();
         String socketOverride = System.getProperty(SOCKET_PROPERTY);
-        Path socket = Path.of(socketOverride == null || socketOverride.isBlank()
-            ? stored.socket_path == null || stored.socket_path.isBlank()
-                ? sharedDir.resolve("andy-body.sock").toString()
-                : stored.socket_path
-            : socketOverride).toAbsolutePath();
+        Path configuredSocket = Path.of(stored.socket_path == null || stored.socket_path.isBlank()
+            ? sharedDir.resolve("andy-body.sock").toString() : stored.socket_path).toAbsolutePath();
+        Path socket = socketOverride == null || socketOverride.isBlank()
+            ? configuredSocket : Path.of(socketOverride).toAbsolutePath();
         Path secret = sharedDir.resolve("ipc-secret").toAbsolutePath();
         Path keystrokeLogDirectory = resolveKeystrokeLogDirectory();
         Path motionTrajectoryLogDirectory = resolveMotionTrajectoryLogDirectory();
@@ -62,9 +62,12 @@ public record AndyConfig(
 
         StoredConfig normalized = new StoredConfig();
         normalized.role = role.name();
-        normalized.socket_path = socket.toString();
+        normalized.socket_path = configuredSocket.toString();
         normalized.show_motor_hud = showMotorHud;
+        normalized.show_concept_hud = stored.show_concept_hud;
+        normalized.concept_hud_mode = stored.concept_hud_mode;
         normalized.held_motor_action = heldMotorAction.id();
+        normalized.concept_pathfinding_blacklist = stored.concept_pathfinding_blacklist;
         writeStored(configPath, normalized);
         return new AndyConfig(
             role,
@@ -81,10 +84,31 @@ public record AndyConfig(
         );
     }
 
+    /** Empty by default: resources or PlannerPort method names may explicitly retain voxel A*. */
+    public java.util.Set<String> conceptPathfindingBlacklist() {
+        var names = readStored(configPath).concept_pathfinding_blacklist;
+        return names == null ? java.util.Set.of() : names.stream().filter(java.util.Objects::nonNull)
+            .map(name -> name.replace("minecraft:", "")).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    public ConceptHudMode conceptHudMode() {
+        var stored = readStored(configPath);
+        return ConceptHudMode.restore(stored.concept_hud_mode, stored.show_concept_hud == null || stored.show_concept_hud);
+    }
+    public boolean showConceptHud() { return conceptHudMode() != ConceptHudMode.OFF; }
+    public synchronized void saveConceptHudMode(ConceptHudMode mode) {
+        var stored = readStored(configPath);
+        stored.concept_hud_mode = mode.id();
+        stored.show_concept_hud = mode != ConceptHudMode.OFF;
+        writeStored(configPath, stored);
+    }
+    public synchronized void saveShowConceptHud(boolean visible) {
+        saveConceptHudMode(visible ? ConceptHudMode.ALL : ConceptHudMode.OFF);
+    }
+
     public synchronized void saveShowMotorHud(boolean visible) {
         StoredConfig stored = readStored(configPath);
         stored.role = role.name();
-        stored.socket_path = socketPath.toString();
         stored.show_motor_hud = visible;
         if (stored.held_motor_action == null) stored.held_motor_action = heldMotorAction.id();
         writeStored(configPath, stored);
@@ -93,7 +117,6 @@ public record AndyConfig(
     public synchronized void saveHeldMotorAction(HeldMotorAction action) {
         StoredConfig stored = readStored(configPath);
         stored.role = role.name();
-        stored.socket_path = socketPath.toString();
         stored.show_motor_hud = stored.show_motor_hud == null ? showMotorHud : stored.show_motor_hud;
         stored.held_motor_action = action.id();
         writeStored(configPath, stored);
@@ -134,14 +157,22 @@ public record AndyConfig(
             return Path.of(override).toAbsolutePath().normalize();
         }
 
+        return resolveAgentLogDirectory("keystroke log");
+    }
+
+    public Path shortTermMemoryDirectory() {
+        return resolveAgentLogDirectory("short-term-memory");
+    }
+
+    private static Path resolveAgentLogDirectory(String folder) {
         Path gameDirectory = FabricLoader.getInstance().getGameDir().toAbsolutePath().normalize();
         for (Path current = gameDirectory; current != null; current = current.getParent()) {
             Path agentDirectory = current.resolve("bots").resolve("andy");
             if (Files.isDirectory(agentDirectory)) {
-                return agentDirectory.resolve("keystroke log");
+                return agentDirectory.resolve(folder);
             }
         }
-        return gameDirectory.resolve("keystroke log");
+        return gameDirectory.resolve(folder);
     }
 
     private static Path resolveMotionTrajectoryLogDirectory() {
@@ -232,9 +263,12 @@ public record AndyConfig(
     }
 
     private static final class StoredConfig {
+        java.util.List<String> concept_pathfinding_blacklist = java.util.List.of();
         String role = ClientRole.DISABLED.name();
         String socket_path;
         Boolean show_motor_hud;
+        Boolean show_concept_hud;
+        String concept_hud_mode;
         String held_motor_action = HeldMotorAction.DIG_DOWN.id();
     }
 }

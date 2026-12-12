@@ -1,30 +1,22 @@
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { expandNativeProcedures } from './procedural_chains.js';
 import path from 'node:path';
 import { NativeRunLogger, formatNativeRunResult } from './run_logger.js';
-import { inventoryItemCount, planNativeChain } from './chain_preflight.js';
+import { inventoryBindings, inventoryItemCount, planNativeChain } from './chain_preflight.js';
+import { sequenceEntries, sequenceNodes } from './chain_sequence.js';
+import { RepairMemoryStore, makeRepairCircuit, executeRepairCircuit } from './repair_memory.js';
+import { AUTOPORTING_ID, expandAutoporting, loadAutoporting } from './autoporting.js';
+import { executeNeeds, needGoalsSatisfied, validateNeedEntry } from './chain_needs.js';
+import { createStarterNeeds } from './starter_needs.js';
 
-const MATERIAL_FAILURE_REASONS = new Set([
-    'RECIPE_NOT_CRAFTABLE',
-    'CRAFT_OUTPUT_NOT_AVAILABLE',
-    'SMELT_INPUT_NOT_AVAILABLE',
-    'SMELT_INPUT_STACK_NOT_AVAILABLE',
-    'SMELT_FUEL_NOT_AVAILABLE',
-    'USE_ON_TOOL_NOT_AVAILABLE',
-    'CRAFTING_TABLE_REQUIRED',
-    'FURNACE_REQUIRED',
-]);
-
-const REQUIRED_STATION_ITEMS = new Map([
-    ['CRAFTING_TABLE_REQUIRED', 'crafting_table'],
-    ['FURNACE_REQUIRED', 'furnace'],
-]);
+const defaultRepairPolicy = JSON.parse(readFileSync(new URL('../../bots/andy/memories/material-repair-policy.json', import.meta.url), 'utf8'));
 
 function normalizeEntries(document) {
     if (Array.isArray(document)) return document;
     if (Array.isArray(document?.entries)) return document.entries;
     if (Array.isArray(document?.chains)) return document.chains;
-    return [];
+    throw new Error('Invalid native chain document: expected an array, entries array, or chains array');
 }
 
 function entryTargets(entry) {
@@ -49,11 +41,14 @@ function composedChildren(entry, entries, active = new Set()) {
 }
 
 function entrySatisfiedByState(entry, state) {
+    if (entry.need_execution?.resource_supplies) return needGoalsSatisfied(entry.need_execution, state);
     const evidence = entry?.preflight?.completion_evidence;
     if (evidence) {
         const inventory = Array.isArray(evidence.inventory) ? evidence.inventory : [];
         const status = Array.isArray(evidence.status) ? evidence.status : [];
-        return inventory.every(({ key, count = 1 }) => stateItemCount(state, key) >= Number(count))
+        return inventory.every(({ key, count = 1 }) => (
+            String(key).startsWith('#') ? inventoryItemCount(state, key) : stateItemCount(state, key)
+        ) >= Number(count))
             && status.every(({ path, equals }) => {
                 const value = String(path || '').split('.').filter(Boolean)
                     .reduce((current, key) => current?.[key], state);
@@ -98,19 +93,20 @@ function labelForCommand(command) {
 
 function commandsForEntry(entry) {
     if (Array.isArray(entry.instruction_chain_nodes) && entry.instruction_chain_nodes.length) {
-        return entry.instruction_chain_nodes.map((node, index) => ({
+        const declared = sequenceNodes(entry.instruction_chain_nodes, { chain: entry.id || entry.instruction });
+        return sequenceNodes(declared.map((node, index) => ({
             ...node,
             id: node.id || node.key || `command_${index + 1}`,
             label: node.label || node.name || node.key || `command ${index + 1}`,
             commands: node.command ? [node.command] : (node.executable_commands || []),
             executable: node.executable !== false,
-        })).filter((node) => node.executable && node.commands.length);
+        })).filter((node) => node.executable && node.commands.length), { regenerate: true });
     }
-    return (entry.replay_steps || []).map((command) => ({
+    return sequenceNodes((entry.replay_steps || []).map((command) => ({
         label: labelForCommand(command),
         commands: [command],
         executable: true,
-    }));
+    })), { regenerate: true });
 }
 
 function resolvePlaceholders(command, bindings) {
@@ -190,16 +186,16 @@ function plannedExecutionNodes(entry, allNodes, state) {
             executions: planned.executions,
         };
     });
-    return { plan, nodes, bindings: plan.bindings };
+    return { plan, nodes: sequenceNodes(nodes, { regenerate: true }), bindings: plan.bindings };
 }
 
 function materialFailureReason(error) {
     return String(error?.status?.reason || error?.code || error?.message || '').trim().toUpperCase();
 }
 
-function missingNodeMaterials(node, state, error) {
+function missingNodeMaterials(node, state, error, policy = defaultRepairPolicy) {
     const failureReason = materialFailureReason(error);
-    if (!MATERIAL_FAILURE_REASONS.has(failureReason) && !failureReason.startsWith('MISSING_MATERIAL')) return [];
+    if (!policy.material_failure_reasons.includes(failureReason) && !failureReason.startsWith('MISSING_MATERIAL')) return [];
     const reported = Array.isArray(error?.status?.missing_materials)
         ? error.status.missing_materials
         : [];
@@ -216,7 +212,7 @@ function missingNodeMaterials(node, state, error) {
             };
         }).filter(({ key, required, missing }) => key && Number.isFinite(required) && required > 0 && missing > 0);
     }
-    const requiredStation = REQUIRED_STATION_ITEMS.get(failureReason);
+    const requiredStation = policy.station_items[failureReason];
     if (requiredStation) {
         const available = inventoryItemCount(state, requiredStation);
         return available >= 1 ? [] : [{
@@ -293,6 +289,11 @@ export class NativeChainRunner {
         this.chainFiles = options.chainFiles ?? [
             path.join(this.rootDir, 'bots', this.agentName, 'native_chains.json'),
         ];
+        this.lastValidEntries = null;
+        this.lastMemoryError = null;
+        this.onMemoryError = options.onMemoryError ?? (error => console.warn(`[native-memory] Rejected update; retaining last valid catalog: ${error.message}`));
+        this.repairStore = new RepairMemoryStore(this.rootDir, this.agentName);
+        this.repairMemory = { policy: defaultRepairPolicy, circuits: [] };
     }
 
     isRunChain(input) {
@@ -301,19 +302,44 @@ export class NativeChainRunner {
     }
 
     async loadEntries() {
-        const entries = [];
-        for (const file of this.chainFiles) {
-            try {
-                entries.push(...normalizeEntries(JSON.parse(await readFile(file, 'utf8'))));
-            } catch (error) {
-                if (error.code !== 'ENOENT') throw error;
+        try {
+            const entries = [];
+            for (const file of this.chainFiles) {
+                try {
+                    entries.push(...normalizeEntries(JSON.parse(await readFile(file, 'utf8'))));
+                } catch (error) {
+                    if (error.code !== 'ENOENT' || this.lastValidEntries) throw error;
+                }
             }
+            const repairs = await this.repairStore.load();
+            const stored = repairs.circuits.flatMap(circuit => circuit.acquisition_entry ? [circuit.acquisition_entry] : []);
+            const seen = new Set(entries.map(entry => entry.id));
+            for (const entry of stored) {
+                if (!seen.has(entry.id)) { entries.push(entry); seen.add(entry.id); }
+                else if (!entries.some(candidate => candidate.id === entry.id && JSON.stringify(candidate) === JSON.stringify(entry))) {
+                    throw new Error(`Conflicting stored acquisition ${entry.id}`);
+                }
+            }
+            const expanded = expandNativeProcedures(sequenceEntries(entries));
+            const validated = sequenceEntries(expanded.some(entry => entry.id === AUTOPORTING_ID)
+                ? expandAutoporting(expanded, await loadAutoporting(this.rootDir, this.agentName))
+                : expanded);
+            for (const entry of validated) if (entry.need_execution) validateNeedEntry(entry, commandsForEntry(entry));
+            this.lastValidEntries = structuredClone(validated);
+            this.repairMemory = repairs;
+            this.lastMemoryError = null;
+            return validated;
+        } catch (error) {
+            const changed = this.lastMemoryError?.message !== error.message;
+            this.lastMemoryError = error;
+            if (!this.lastValidEntries) throw error;
+            if (changed) this.onMemoryError(error);
+            return structuredClone(this.lastValidEntries);
         }
-        return expandNativeProcedures(entries);
     }
 
-    async resolve(instruction) {
-        const entries = await this.loadEntries();
+    async resolve(instruction, entries = null) {
+        entries ??= await this.loadEntries();
         const requested = normalizeLookup(instruction);
         const candidates = entries.map((entry, index) => {
             const names = [entry.id, entry.instruction, entry.goal, entry.target_item, ...(entry.aliases || [])]
@@ -332,7 +358,10 @@ export class NativeChainRunner {
     async run(input, options = {}) {
         const normalizedLine = String(input).trim().replace(/^\/(?:andy|nd)\s+/i, '');
         const requested = runChainTarget(normalizedLine);
-        const resolvedEntry = options._resolvedEntry ?? await this.resolve(requested);
+        const entries = options._entries ?? await this.loadEntries();
+        options = { ...options, _repairMemory: options._repairMemory ?? structuredClone(this.repairMemory),
+            _repairCounters: options._repairCounters ?? new Map() };
+        const resolvedEntry = options._resolvedEntry ?? await this.resolve(requested, entries);
         const label = resolvedEntry?.instruction || requested;
         const ownsLogger = !options._logger;
         const logger = options._logger ?? new NativeRunLogger({
@@ -353,8 +382,12 @@ export class NativeChainRunner {
             return formatNativeRunResult({ state: 'failure', logger, chain: requested, failedNode: requested, reason });
         }
 
-        const entries = options._entries ?? await this.loadEntries();
         logger.chainId = resolvedEntry.id || label;
+        if (resolvedEntry.id === AUTOPORTING_ID && resolvedEntry.autoporting_all_skipped) {
+            logger.signal(label, 'complete', true, 'All Autoporting stages skipped');
+            if (ownsLogger) logger.finish('success', { nodes: 0, all_stages_skipped: true });
+            return formatNativeRunResult({ state: 'success', logger, chain: label });
+        }
         if (resolvedEntry.compose_entries?.length) {
             return this.#runComposedEntry(resolvedEntry, entries, options, logger, ownsLogger);
         }
@@ -380,6 +413,7 @@ export class NativeChainRunner {
             if (ownsLogger) logger.finish('failure', { reason });
             return formatNativeRunResult({ state: 'failure', logger, chain: label, failedNode: label, reason });
         }
+        if (entry.need_execution) return this.#runNeedEntry(entry, allNodes, options, logger, ownsLogger);
 
         let selection;
         try {
@@ -412,12 +446,11 @@ export class NativeChainRunner {
         }
 
         logger.signal(label, nodes[0].label, true);
-        for (let nodeIndex = 0; nodeIndex < nodes.length; nodeIndex++) {
+        const nodesById = new Map(nodes.map(node => [node.id, node]));
+        for (let node = nodes[0]; node; node = nodesById.get(node.success_edge_target)) {
             logger.chainId = entry.id || label;
-            const node = nodes[nodeIndex];
             for (const template of node.commands) {
                 let command;
-                let repairAttempts = 0;
                 while (true) {
                     try {
                         command = resolvePlaceholders(template, bindings);
@@ -430,7 +463,7 @@ export class NativeChainRunner {
                         const reason = error?.message || String(error);
                         if (error?.status) logger.output(error.status);
                         else logger.output(reason);
-                        const repair = !options.signal?.aborted && repairAttempts < 4
+                        const repair = !options.signal?.aborted && !entry.autoporting_no_repair
                             ? await this.#repairMissingMaterial({
                                 node,
                                 error,
@@ -442,7 +475,6 @@ export class NativeChainRunner {
                             : { repaired: false };
                         if (repair.repaired) {
                             logger.chainId = entry.id || label;
-                            repairAttempts++;
                             continue;
                         }
                         if (logger.currentNode !== node.label) {
@@ -471,7 +503,7 @@ export class NativeChainRunner {
                     }
                 }
             }
-            const nextLabel = nodes[nodeIndex + 1]?.label || options._continuationLabel || 'complete';
+            const nextLabel = nodesById.get(node.success_edge_target)?.label || options._continuationLabel || 'complete';
             logger.succeedNode(nextLabel);
         }
 
@@ -481,6 +513,9 @@ export class NativeChainRunner {
 
     async #repairMissingMaterial({ node, error, entries, options, logger, sourceEntry }) {
         if (options.signal?.aborted) return { repaired: false, reason: 'Stopped by operator' };
+        const memory = options._repairMemory;
+        const failureReason = materialFailureReason(error);
+        if (!memory.policy.material_failure_reasons.includes(failureReason) && !failureReason.startsWith('MISSING_MATERIAL')) return { repaired: false };
         let state;
         try {
             state = await this.router.execute('!state', {
@@ -492,63 +527,84 @@ export class NativeChainRunner {
         } catch {
             return { repaired: false };
         }
-        const deficits = missingNodeMaterials(node, state, error);
+        const deficits = missingNodeMaterials(node, state, error, memory.policy);
         if (!deficits.length) return { repaired: false };
         for (const deficit of deficits) logger.missingMaterial(node.label, deficit);
 
         const repairStack = new Set(options._repairStack ?? []);
+        const repairMaterials = new Set(options._repairMaterials ?? []);
         const sourceId = sourceEntry.id || sourceEntry.instruction;
         repairStack.add(sourceId);
-        const repair = deficits.map((candidate) => ({
-            deficit: candidate,
-            acquisition: acquisitionEntryFor(entries, candidate.key, repairStack)
-                ?? synthesizedAcquisitionEntry(sourceEntry, candidate.key),
-        })).find(({ acquisition }) => (
-            acquisition && !repairStack.has(acquisition.id || acquisition.instruction)
+        const definition = commandsForEntry(sourceEntry).find(candidate => candidate.id === node.id);
+        const source = { chain_id: sourceId, node_id: node.id, command: definition.commands.join('\n') };
+        const repair = deficits.map((candidate) => {
+            const circuit = memory.circuits.find(value => value.source.chain_id === sourceId
+                && value.source.node_id === node.id && value.source.command === source.command && value.item === candidate.key);
+            return { deficit: candidate, circuit,
+                acquisition: circuit
+                    ? entries.find(entry => entry.id === circuit.acquisition_chain_id)
+                    : acquisitionEntryFor(entries, candidate.key, repairStack) ?? synthesizedAcquisitionEntry(sourceEntry, candidate.key) };
+        }).find(({ acquisition, deficit }) => (
+            acquisition && !repairMaterials.has(deficit.key) && !repairStack.has(acquisition.id || acquisition.instruction)
         ));
         if (!repair) {
             const summary = deficits.map(({ key, missing }) => `${key} x${missing}`).join(', ');
             return { repaired: false, reason: `missing material ${summary}; no producer-backed acquisition chain is available` };
         }
         const { deficit, acquisition } = repair;
+        repairMaterials.add(deficit.key);
+        let circuit = repair.circuit;
+        if (!circuit) {
+            try {
+                circuit = await this.repairStore.remember(makeRepairCircuit({ source, item: deficit.key, acquisition,
+                    synthesized: !entries.some(entry => entry.id === acquisition.id), policy: memory.policy }));
+            } catch (storageError) {
+                return { repaired: false, reason: `Could not persist material repair: ${storageError.message}` };
+            }
+            memory.circuits.push(circuit);
+            if (circuit.acquisition_entry && !entries.some(entry => entry.id === acquisition.id)) entries.push(circuit.acquisition_entry);
+        }
         const acquisitionId = acquisition.id || acquisition.instruction;
         repairStack.add(acquisitionId);
         const reason = `missing ${deficit.key} x${deficit.missing} (required=${deficit.required}, available=${deficit.available})`;
-        logger.signal(node.label, acquisition.instruction || acquisition.id, false, reason);
-
-        const targetedEntry = withTargetCount(acquisition, deficit.key, deficit.required);
-        const result = await this.run(`!runChain(${JSON.stringify(acquisition.id || acquisition.instruction)})`, {
-            ...options,
-            _logger: logger,
-            _entries: entries,
-            _resolvedEntry: targetedEntry,
-            _repairStack: repairStack,
-            _continuationLabel: node.label,
-        });
-        if (!/^\[RUN_CHAIN\] state=success$/m.test(result)) {
-            const childReason = result.match(/^\[RUN_CHAIN\] reason=(.+)$/m)?.[1]
-                || `acquisition chain ${acquisition.instruction || acquisition.id} failed`;
-            return { repaired: false, reason: `missing ${deficit.key} x${deficit.missing}; ${childReason}` };
-        }
 
         let refreshed;
         try {
-            refreshed = await this.router.execute('!state', {
-                waitForCompletion: true,
-                recordMotionTrajectory: false,
-                timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
-                onStatus: (event, payload) => logger.status(event, payload),
+            const result = await executeRepairCircuit(circuit, {
+                counters: options._repairCounters, required: deficit.required, stateCount: inventoryItemCount, signal: options.signal,
+                onNode: (control, context) => {
+                    logger.debug(`[REPAIR_NODE] ${JSON.stringify({ circuit: circuit.id, node: control.id, operation: control.type,
+                        source, item: deficit.key, ...context, max_count: control.max_count })}`);
+                    if (control.type === 'suppress-source') logger.append(`[SUPPRESSION] ${JSON.stringify({
+                        circuit: circuit.id, source, signal: 'SUPPRESS', reason: context.reason,
+                    })}`, { concise: true });
+                },
+                acquire: async chainId => {
+                    const entry = entries.find(candidate => candidate.id === chainId);
+                    if (!entry) return { ok: false, reason: `Stored repair chain ${chainId} is unavailable` };
+                    logger.signal(node.label, entry.instruction || chainId, false, reason);
+                    const output = await this.run(`!runChain(${JSON.stringify(chainId)})`, {
+                        ...options, _logger: logger, _entries: entries,
+                        _resolvedEntry: withTargetCount(entry, deficit.key, deficit.required),
+                        _repairStack: repairStack, _repairMaterials: repairMaterials, _continuationLabel: node.label,
+                    });
+                    return { ok: /^\[RUN_CHAIN\] state=success$/m.test(output),
+                        reason: output.match(/^\[RUN_CHAIN\] reason=(.+)$/m)?.[1] || 'material acquisition failed' };
+                },
+                verify: async () => {
+                    refreshed = await this.router.execute('!state', {
+                        waitForCompletion: true, recordMotionTrajectory: false,
+                        timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+                        onStatus: (event, payload) => logger.status(event, payload),
+                    });
+                    return refreshed;
+                },
             });
+            if (!result.repaired) return result;
         } catch (stateError) {
             return { repaired: false, reason: `material repair completed but inventory verification failed: ${stateError?.message || stateError}` };
         }
         const observed = inventoryItemCount(refreshed, deficit.key);
-        if (observed < deficit.required) {
-            return {
-                repaired: false,
-                reason: `material repair did not obtain ${deficit.key} x${deficit.required}; observed=${observed}`,
-            };
-        }
         logger.debug(`[FAILURE_EDGE] repaired=${JSON.stringify(deficit.key)} required=${deficit.required} observed=${observed} retry=${JSON.stringify(node.label)}`);
         return { repaired: true };
     }
@@ -594,6 +650,17 @@ export class NativeChainRunner {
             return formatNativeRunResult({ state: 'failure', logger, chain: entry.instruction, failedNode: 'preflight', reason });
         }
 
+        if ((entry.autoporting_version && state?.autoporting_version !== entry.autoporting_version)
+            || (entry.autoporting_navigation && !state?.autoporting_local_planners?.includes(entry.autoporting_navigation))
+            || (entry.autoporting_task_traversal && !state?.autoporting_task_planners?.includes(entry.autoporting_task_traversal))
+            || (entry.autoporting_close_source && !state?.autoporting_close_sources?.includes(entry.autoporting_close_source))
+            || (entry.autoporting_dirt_quantity && state?.autoporting_dirt_quantity !== true)) {
+            const reason = 'Autoporting requires the updated Andy BODY.';
+            logger.beginNode('preflight', '!state');
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: entry.instruction, failedNode: 'preflight', reason });
+        }
         const decisions = children.map((child) => ({
             id: child.id,
             label: child.instruction || child.id,
@@ -601,6 +668,14 @@ export class NativeChainRunner {
         }));
         const firstUnsatisfied = decisions.findIndex(({ satisfied }) => !satisfied);
         logger.preflight(decisions, firstUnsatisfied < 0 ? 'complete' : decisions[firstUnsatisfied].label);
+        if (children.some((child, index) => child.need_execution?.starter && !decisions[index].satisfied)
+            && !state?.starter_need_evidence) {
+            const reason = 'Autoporting need execution requires updated Andy BODY starter evidence';
+            logger.beginNode('preflight', '!state');
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain: entry.instruction, failedNode: 'preflight', reason });
+        }
         if (firstUnsatisfied < 0) {
             const continuation = options._continuationLabel ?? 'complete';
             logger.signal(entry.instruction, continuation, true, 'all child-chain targets already satisfied');
@@ -645,6 +720,69 @@ export class NativeChainRunner {
         return formatNativeRunResult({ state: 'success', logger, chain: entry.instruction });
     }
 
+    async #runNeedEntry(entry, allNodes, options, logger, ownsLogger) {
+        const chain = entry.instruction;
+        const starter = entry.need_execution.starter ? createStarterNeeds(entry) : null;
+        const nodes = allNodes.map(node => node.need_command ? { ...node, commands: [node.need_command] } : node);
+        const bindings = {};
+        let failedNode = 'preflight';
+        let verifiedNode = false;
+        try {
+            const count = await executeNeeds({
+                nodes, signal: options.signal,
+                definition: state => starter ? starter.definition(state) : entry.need_execution,
+                readState: () => this.router.execute('!state', {
+                    signal: options.signal, waitForCompletion: true, recordMotionTrajectory: false, freshState: true,
+                    timeoutMs: Math.min(options.timeoutMs ?? 5000, 5000),
+                    onStatus: (event, payload) => logger.status(event, payload),
+                }),
+                log: (tag, data) => {
+                    logger.debug(`[${tag}] ${JSON.stringify(data)}`);
+                    if (tag === 'NEED_OUTCOME') {
+                        verifiedNode = !data.dispatch_error && data.effects.every(effect => effect.verified);
+                        if (!verifiedNode && !data.retry) logger.failNode(data.dispatch_error || 'expected effects not verified');
+                    }
+                },
+                dispatch: async (node, batches, state) => {
+                    const label = applyExecutionCount(node.need_label || node.label, batches);
+                    if (verifiedNode) logger.succeedNode(label, 'effects verified');
+                    else logger.signal(chain, label, true, 'selected by active need');
+                    verifiedNode = false;
+                    failedNode = label;
+                    Object.assign(bindings, inventoryBindings(state));
+                    for (const template of node.commands) {
+                        const command = resolvePlaceholders(applyExecutionCount(template, batches), bindings);
+                        logger.beginNode(label, command);
+                        const repeat = node.need.repeat_from_inventory && node.repeat_until;
+                        const repeatUntil = repeat ? { ...repeat,
+                            count: inventoryItemCount(state, repeat.key) + batches,
+                        } : node.repeat_until;
+                        const result = await this.#executeNodeCommand({ ...node, executions: batches, repeat_until: repeatUntil }, command,
+                            { ...options,
+                                requireBoundTable: Boolean(starter && node.id === 'recover_crafting_table'),
+                                requirePreparedWorkspace: Boolean(starter && node.id === 'place_crafting_table'),
+                            }, logger);
+                        if (result?.state && result.state !== 'succeeded') throw new Error(result.reason || result.state);
+                        captureBindings(result, bindings);
+                        logger.output(result);
+                        starter?.record(node, result, state);
+                    }
+                },
+            });
+            const continuation = options._continuationLabel || 'complete';
+            if (verifiedNode) logger.succeedNode(continuation, 'effects verified');
+            else logger.signal(chain, continuation, true, 'remaining needs already satisfied');
+            if (ownsLogger) logger.finish('success', { nodes: count, need_execution: true });
+            return formatNativeRunResult({ state: 'success', logger, chain });
+        } catch (error) {
+            const reason = error?.message || String(error);
+            if (!logger.currentNode) logger.beginNode(failedNode, 'need execution');
+            logger.failNode(reason);
+            if (ownsLogger) logger.finish('failure', { failed_node: failedNode, reason });
+            return formatNativeRunResult({ state: 'failure', logger, chain, failedNode, reason });
+        }
+    }
+
     async #executeNodeCommand(node, command, options, logger) {
         const execute = async (repeatUntil = null) => {
             options.signal?.throwIfAborted();
@@ -654,6 +792,12 @@ export class NativeChainRunner {
                 timeoutMs: options.timeoutMs,
                 onStatus: (event, payload) => logger.status(event, payload),
                 ...(options.conceptApproachTrial ? { conceptApproachTrial: options.conceptApproachTrial } : {}),
+                ...(node.autoporting_approach ? { conceptApproachTrial: node.autoporting_approach } : {}),
+                ...(node.autoporting_traversal ? { autoportingTraversal: node.autoporting_traversal } : {}),
+                ...(node.autoporting_tree ? { autoportingTree: node.autoporting_tree } : {}),
+                ...(node.autoporting_scaffold_dirt && { autoportingScaffoldDirt: node.autoporting_scaffold_dirt }),
+                ...(options.requireBoundTable && { requireBoundTable: true }),
+                ...(options.requirePreparedWorkspace && { requirePreparedWorkspace: true }),
                 ...(repeatUntil ? { repeatUntil } : {}),
             });
             options.signal?.throwIfAborted();
@@ -683,7 +827,8 @@ export class NativeChainRunner {
         let result;
         let firstAttempt = 1;
         if (persistentCollection) {
-            result = await execute({ key: repeat.key, count: desired, maxAttempts });
+            result = await execute({ key: repeat.key, count: desired, maxAttempts,
+                ...(repeat.finish_at_drop === true && { finishAtDrop: true }) });
             state = await readState();
             const observed = stateItemCount(state, repeat.key);
             if (observed >= desired) {

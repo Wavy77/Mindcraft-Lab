@@ -91,6 +91,7 @@ final class NativeCommandProgramsTest {
         );
         var actions = placement.program().getAsJsonArray("actions");
         assertEquals(1, actions.size());
+        assertTrue(placement.clearanceProgram().isEmpty());
         var fields = actions.get(0).getAsJsonObject().getAsJsonObject("fields");
         assertEquals("current_eye_support", fields.get("placement_strategy").getAsString());
         assertEquals("place", fields.get("primitive_action").getAsString());
@@ -125,6 +126,10 @@ final class NativeCommandProgramsTest {
         assertEquals("clear_target", actions.get(1).getAsJsonObject()
             .getAsJsonObject("fields").get("primitive_role").getAsString());
         assertEquals("place_block", actions.get(2).getAsJsonObject().get("type").getAsString());
+        var clearance = placement.clearanceProgram().orElseThrow();
+        assertTrue(clearance.get("fail_stop").getAsBoolean());
+        assertEquals(actions.asList().subList(0, 2), clearance.getAsJsonArray("actions").asList());
+        assertEquals(3, actions.size());
         assertEquals(retainedFloor.getY(), actions.get(2).getAsJsonObject()
             .getAsJsonObject("fields").getAsJsonObject("clicked_block").get("y").getAsInt());
         for (int index = 0; index < 2; index++) {

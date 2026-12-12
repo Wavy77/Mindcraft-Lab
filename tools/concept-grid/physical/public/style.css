@@ -1,0 +1,78 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #e3edec;
+  background: #10191e;
+  accent-color: #87d9c0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1320px; margin: auto; padding: 28px clamp(14px, 4vw, 44px); }
+header, .stage-bar, .actions, .transport, .legend, .toggles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+header, .stage-bar { justify-content: space-between; }
+header { margin-bottom: 20px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); font-weight: 650; }
+h2 { margin-bottom: 13px; font-size: 1rem; }
+.eyebrow { font-size: .69rem; letter-spacing: .13em; color: #9ab1b5; }
+a { color: #93d8c3; font-size: .82rem; }
+.panel { border: 1px solid #32464d; border-radius: 10px; background: #17262c; }
+.stage { overflow: hidden; }
+.stage-bar, .transport, .readout { padding: 11px 14px; font-size: .8rem; }
+.legend, .toggles { color: #b9cbd0; gap: 15px; }
+.swatch::before { display: inline-block; content: ''; width: .7em; height: .7em; margin-right: .4em; border-radius: 2px; background: #708b9c; }
+.challenge::before { background: #a17f52; }
+.end::before { background: #80b591; }
+.branch::before { background: #e7ad62; }
+.palette { padding: 8px 14px; font-size: .72rem; }
+.palette .swatch::before { background: var(--material-color); }
+canvas { display: block; width: 100%; height: clamp(250px, 37vw, 485px); background: #0d171c; }
+.transport { border-bottom: 1px solid #32464d; }
+.transport input { flex: 1; min-width: 90px; }
+#tick { min-width: 6rem; font-variant-numeric: tabular-nums; }
+.readout { color: #bad1d3; font: .76rem ui-monospace, monospace; min-height: 2.5rem; overflow-wrap: anywhere; }
+.controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-top: 15px; }
+.controls-panel { padding: 15px; min-width: 0; }
+.fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.controls-panel label { display: grid; gap: 4px; min-width: 0; color: #b9cbd0; font-size: .75rem; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, input:not([type=range]):not([type=checkbox]), textarea {
+  border: 1px solid #46616a; border-radius: 5px; padding: 7px 8px; background: #142229;
+}
+button { cursor: pointer; font-size: .78rem; }
+button:hover { background: #284047; }
+button:disabled { opacity: .5; cursor: wait; }
+button.primary { background: #9cddc9; color: #122b24; border-color: #9cddc9; font-weight: 650; }
+textarea { width: 100%; font: .77rem ui-monospace, monospace; resize: vertical; }
+details { margin-top: 11px; font-size: .8rem; }
+details > :not(summary) { margin-top: 7px; }
+summary { cursor: pointer; }
+.actions { margin-top: 13px; }
+.actions output { font-size: .75rem; color: #b9cbd0; overflow-wrap: anywhere; }
+#status.error { color: #ffb099; }
+#manual:not([hidden]) { margin-top: 10px; }
+@media (max-width: 800px) { .controls { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+[hidden] { display: none !important; }
+.trace-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 0; font-size: .8rem; }
+.trace-tools label { display: flex; flex-direction: row; align-items: center; gap: 6px; min-width: 0; }
+.trace-tools select { max-width: min(400px, 65vw); }
+#expansions, #max-ticks { width: 5.5rem; }
+#tick-limit-seconds { color: #b9cbd0; }
+.stage > .trace-tools { border-top: 1px solid #32464d; padding: 9px 14px; }
+#motor-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+#motor-status { color: #b9cbd0; overflow-wrap: anywhere; }
+#motor-status.error { color: #ffb099; }
+#sensor-data { margin: 8px 0 0; padding: 10px; max-height: 330px; overflow: auto; background: #10191e; white-space: pre-wrap; overflow-wrap: anywhere; font: .76rem ui-monospace, monospace; }
+#hebbian { margin-top: 12px; padding-top: 12px; border-top: 1px solid #32464d; }
+#hebbian h2 { margin-bottom: 2px; }
+#learning-checkpoint, #learning-cell, #learning-summary { color: #b9cbd0; font-size: .8rem; }
+.policy-table { overflow-x: auto; }
+#learning-values { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#learning-values th, #learning-values td { padding: 6px; text-align: left; border-bottom: 1px solid #32464d; }
+#learning-weights { height: 110px; margin: 10px 0 5px; }

@@ -1,0 +1,39 @@
+.concept-replay-mode #cy { opacity: 0; pointer-events: none; }
+.concept-replay-view { position: absolute; inset: 0; z-index: 6; overflow: auto; padding: 86px clamp(16px, 3vw, 36px) 30px; background: radial-gradient(ellipse at 50% 20%, #24263d, #10171d 65%); }
+.concept-replay-view[hidden], #conceptRecentPicker[hidden] { display: none; }
+.concept-replay-shell { max-width: 1200px; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.concept-replay-shell > * { min-width: 0; }
+.concept-auto { display: flex; gap: 7px; align-items: center; font-size: 12px; color: var(--muted); }
+.concept-auto input { width: auto; min-height: 0; accent-color: #a99eff; }
+.concept-route-picker, .concept-progress-section { padding: 16px; background: #171f2d; border: 1px solid #3c425c; border-radius: 12px; }
+.concept-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.concept-picker-heading strong { font-size: 13px; color: #a7e6ce; }
+.concept-picker-heading button { font-size: 11px; min-height: 30px; }
+.concept-picker-controls { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: end; margin-bottom: 10px; }
+.concept-picker-controls label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: 11px; }
+.concept-replay-context { display: grid; gap: 8px; color: #b7c4d6; font-size: 12px; overflow-wrap: anywhere; }
+.concept-replay-context strong { color: #e2eafb; }
+#conceptReplayExecution { padding: 10px 12px; border: 1px solid #414153; border-radius: 8px; color: #c3bdea; }
+#conceptReplayExecution.called { border-color: #aa8053; color: #ffcb8d; }
+.concept-bank-network svg { display: block; width: 100%; max-height: 620px; }
+.concept-bank-node { --motor-color: #b2a7ff; --activation: 0; }
+.concept-bank-node text { font-size: 12px; }
+.concept-bank-node .motor-subtext { font-size: 12px; letter-spacing: 0; }
+.concept-bank-node.held .motor-disc { fill-opacity: calc(0.3 + var(--activation) * 0.7); }
+.concept-bank-node.held .motor-halo { opacity: calc(var(--activation) * 0.3); }
+.concept-bank-node.held text { fill: #12152b; }
+#conceptReplayBankRoot.final-route rect { stroke: #80dcba; }
+.concept-decision-strip { display: flex; gap: 9px; overflow: auto; padding-bottom: 10px; }
+.concept-decision { display: grid; gap: 5px; min-width: 145px; text-align: left; border-color: #3e4960; }
+.concept-decision strong { font-size: 12px; }
+.concept-decision span { color: #d1b4ef; font-size: 11px; }
+.concept-decision small { color: var(--muted); font: 10px ui-monospace, monospace; }
+.concept-decision.current { border-color: #baadff; background: #343151; }
+.concept-activation-timeline { position: relative; min-height: 30px; width: 100%; overflow: hidden; cursor: crosshair; touch-action: none; }
+.concept-activation-timeline canvas { display: block; width: 100%; }
+.concept-inspector { padding: 14px; border: 1px solid #333d53; border-radius: 10px; font-size: 12px; color: var(--muted); }
+.concept-inspector pre { max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px ui-monospace, monospace; color: #c3ccde; }
+#conceptRecentPicker { display: flex; gap: 10px; align-items: end; }
+#conceptRecentPicker label { display: grid; gap: 6px; flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
+.view-tabs #motorViewTab { grid-column: auto; }
+@media (max-width: 700px) { .concept-picker-controls { grid-template-columns: minmax(0, 1fr); } .concept-picker-heading { align-items: start; flex-direction: column; } }

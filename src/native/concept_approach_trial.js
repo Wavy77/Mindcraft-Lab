@@ -10,6 +10,8 @@ export function conceptApproachOptions(input) {
 
 export function conceptApproachPayload(block, options = {}) {
     const name = String(block).replace(/^minecraft:/, '').toLowerCase();
-    return ['iron_ore', 'deepslate_iron_ore', 'gravel', 'water'].includes(name)
-        ? { approach_trial: options.conceptApproachTrial ?? CONCEPT_APPROACH_TRIAL } : {};
+    const blacklist = options.conceptPathfindingBlacklist ?? [];
+    return blacklist.includes('*') || blacklist.includes(name)
+        ? { approach_trial: 'voxel' }
+        : { approach_trial: options.conceptApproachTrial ?? CONCEPT_APPROACH_TRIAL };
 }

@@ -63,6 +63,13 @@ The BODY keyboard hook consumes the configured F5/F6 bindings even while an inve
 
 The client-local commands `/andy <instruction>` and `/nd <instruction>` forward text over IPC to the native gateway.
 
+GETO and Autoporting’s GETO arrival stage use the **Close** relation trained in
+Concept Monitor → To. A saved TREE graph match binds its root to navigation
+attention and supplies the matched geometry for Close. GETO uses its current
+attended cell and the observed graph around it. Both require two fresh scores
+at or above the **Learned Close arrival** slider, which defaults to `0.40`.
+The threshold applies to the selected target throughout that approach.
+
 ## Native cognition commands
 
 Start the gateway after the BODY client creates its socket and secret:
@@ -120,6 +127,13 @@ The shared `environment_perception` stream also carries a 7×7 eye-ray grid samp
 
 ## Recording and learning artifacts
 
+Teleoperation automatically writes a rolling timeline to `bots/andy/short-term-memory/`
+for both direct BODY and remote OPERATOR control. It captures applied motor transitions,
+mouse deltas, client-observed block breaks, pose samples, and interaction events as soon
+as teleoperation begins in a world. The matching vision file stores all 49 observed
+view cells at client tick rate and joins to the event timeline by client tick. F6
+controls the separate motor episode recording.
+
 The BODY records crash-recoverable `.partial.jsonl` spools and atomically finalizes backward-compatible `raw_motor_episode_v1` files. Episodes include sparse applied motor transitions, raw ingress timestamps, body receipt times, mouse trajectories, sensitivity, per-tick pose/velocity/collision/vitals, raycast/block/fluid changes, inventory/hotbar changes, screen transitions, inventory slot actions, recipe selections, completed crafting outputs, dropped items, submitted commands, identity/version metadata, termination reason, and SHA-256. The header's `semantic_event_version` marks the added semantic stream without breaking existing v1 importers, which ignore unknown event types.
 
 The native gateway verifies the checksum and imports a file once into `bots/andy/motor-episodes/raw/`; it never overwrites or deletes raw evidence. `proposeProcedure()` requires at least two compatible episodes and produces an unapproved `procedural_memory_candidate_v1`; it does not mutate the graph or bypass hippocampal review.
@@ -151,3 +165,28 @@ The 2026-08-21 two-player session live-verified separate player connections, F5/
   in the same activation/hysteresis rule, independently of dominant cost. Ordered
   phases and motor associations preserve hillside transitions in nodes/edges and
   JSONL telemetry. GOINGUP is a concept; ASCENDING is its associated motor intent.
+
+### Learning V1 demonstrations
+
+Open **Primitive Motor → Learning V1**, enter Minecraft teleoperation with **F5**,
+then choose **Start Learning**. Learning enables the existing **Geospatial
+graphs → Live** processor and records Andy's applied inputs and observed breaks
+and placements. The F6 raw motor recorder has its own toggle. During Learning,
+the held-motor buttons share the current teleop session. Manual direction, look,
+and attack/use take priority when they use the same channels as a held motor.
+
+For simultaneous hands-on control, choose **Pair iPad or phone** and open its
+pairing link in Safari or another browser on the same private Wi-Fi. Keep
+Minecraft focused on the Mac. Hold a motor button on the other device while
+using the Mac mouse and keyboard. Releasing the button, leaving the page, or
+losing the hold's heartbeat releases its input. **Disconnect touch panel**
+revokes the link. **Stop & save**, ending teleop, or losing the BODY session
+also closes the paired panel. The visualizer and demonstration history stay on
+the Mac. Only the paired hold controls listen on the network while enabled.
+
+Under **Demonstrations**, select an edit to inspect its pre-action graph and
+scrub the associated motor ticks. A break links to the component containing
+the removed block. A placement links to the clicked support face and records
+the destination and any visible result feature. **Find demonstrated actions**
+on a live world blob or linear edge searches across sessions by material, kind,
+and axes spanned. [Learning journal format](bots/andy/long-term-memory/README.md)

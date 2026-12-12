@@ -11,6 +11,7 @@ import java.util.TreeMap;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.fluid.FluidState;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
@@ -23,6 +24,20 @@ import net.minecraft.world.RaycastContext;
 
 public final class BodyState {
     private BodyState() {
+    }
+
+    static String sensoryPose(MinecraftClient client) {
+        if (client.player == null || client.world == null) return null;
+        return sensoryPose(client.player.getPose(), client.player.isCrawling());
+    }
+
+    static String sensoryPose(EntityPose pose, boolean crawling) {
+        return switch (pose) {
+            case STANDING -> "stand";
+            case CROUCHING -> "sneak";
+            case SWIMMING -> crawling ? "crawl" : null;
+            default -> null;
+        };
     }
 
     public static JsonObject snapshot(MinecraftClient client, MotorExecutor executor, long tick, int peers) {
@@ -111,6 +126,7 @@ public final class BodyState {
             if (stack.isEmpty()) continue;
             JsonObject entry = item(stack);
             entry.addProperty("slot", slot);
+            if (slot < 36 && client.world != null) entry.addProperty("fuel_ticks", client.world.getFuelRegistry().getFuelTicks(stack));
             result.add(entry);
         }
         return result;

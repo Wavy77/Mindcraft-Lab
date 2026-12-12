@@ -9,10 +9,11 @@ import net.minecraft.util.math.BlockPos;
 public final class DigDownUntilStoneish {
     public static final int DEFAULT_MAX_DEPTH = 16;
     private static final long STEP_TIMEOUT = Duration.ofSeconds(30).toNanos();
+    private static final long ALIGN_TIMEOUT = Duration.ofSeconds(4).toNanos();
     private static final long INITIAL_FALL_GRACE = Duration.ofMillis(500).toNanos();
     private static final long INITIAL_FALL_TIMEOUT = Duration.ofSeconds(4).toNanos();
     private static final Set<String> CLEARABLE_PLANTS = Set.of(
-        "short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "vine", "glow_lichen"
+        "short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "vine", "glow_lichen", "leaf_litter"
     );
     private static final Set<String> DIG_THROUGH = Set.of(
         "grass_block", "dirt", "coarse_dirt", "rooted_dirt", "podzol", "mycelium",
@@ -23,12 +24,15 @@ public final class DigDownUntilStoneish {
     );
 
     public enum Outcome { RUNNING, FOUND_STONE, UNSAFE, BLOCKED, MAX_DEPTH }
-    public enum Phase { OBSERVE, BREAK, SETTLE, COMPLETE }
+    public enum Phase { ALIGN, OBSERVE, BREAK, SETTLE, COMPLETE }
     public record Cell(String block, boolean fluid, boolean solid, boolean breakable) {}
     public interface Port {
         BlockPos feet();
         boolean grounded();
+        default void recordInitialLanding(BlockPos feet) {}
         boolean immersed();
+        boolean isAligned(BlockPos column);
+        boolean align(BlockPos column);
         Cell observe(BlockPos position);
         void attackDown(BlockPos target);
         boolean overlapsColumnEdge(BlockPos column);
@@ -42,6 +46,8 @@ public final class DigDownUntilStoneish {
     private int depth;
     private long stepStarted;
     private long initialFallFixStarted = -1L;
+    private boolean initialAlignmentComplete;
+    private boolean waitingForInitialLanding;
     private Outcome outcome = Outcome.RUNNING;
     private Phase phase = Phase.OBSERVE;
     private String detail = "";
@@ -57,6 +63,8 @@ public final class DigDownUntilStoneish {
         depth = 0;
         stepStarted = now;
         initialFallFixStarted = -1L;
+        initialAlignmentComplete = false;
+        waitingForInitialLanding = false;
         outcome = Outcome.RUNNING;
         phase = Phase.OBSERVE;
         detail = "observe_current_support";
@@ -66,11 +74,44 @@ public final class DigDownUntilStoneish {
         if (outcome != Outcome.RUNNING) { port.release(); return; }
         BlockPos feet = port.feet();
         if (port.immersed()) { finish(port, Outcome.UNSAFE, "fluid_at_player"); return; }
+        if (now - stepStarted > STEP_TIMEOUT) {
+            finish(port, Outcome.BLOCKED, "step_timeout_" + phase.name().toLowerCase()); return;
+        }
+        if (!initialAlignmentComplete && !port.grounded()) {
+            waitingForInitialLanding = true;
+            detail = "waiting_for_initial_landing";
+            port.release();
+            return;
+        }
+        if (waitingForInitialLanding) {
+            origin = feet.toImmutable();
+            port.recordInitialLanding(origin);
+            waitingForInitialLanding = false;
+            phase = Phase.OBSERVE;
+            stepStarted = now;
+        }
         if (feet.getX() != origin.getX() || feet.getZ() != origin.getZ()) {
             finish(port, Outcome.BLOCKED, "left_digging_column"); return;
         }
-        if (now - stepStarted > STEP_TIMEOUT) {
-            finish(port, Outcome.BLOCKED, "step_timeout_" + phase.name().toLowerCase()); return;
+        if (!initialAlignmentComplete) {
+            if (phase != Phase.ALIGN && port.isAligned(origin)) {
+                initialAlignmentComplete = true;
+            } else {
+                if (phase != Phase.ALIGN) {
+                    phase = Phase.ALIGN;
+                    stepStarted = now;
+                }
+                if (now - stepStarted >= ALIGN_TIMEOUT) {
+                    finish(port, Outcome.BLOCKED, "initial_alignment_timeout"); return;
+                }
+                detail = "align_before_digging";
+                // Once started, finish align()'s tighter centering contract;
+                // do not stop early just because the looser isaligned() passes.
+                if (!port.align(origin)) return;
+                initialAlignmentComplete = true;
+                phase = Phase.OBSERVE;
+                stepStarted = now;
+            }
         }
         if (phase == Phase.BREAK) {
             Cell current = port.observe(target);
@@ -105,7 +146,11 @@ public final class DigDownUntilStoneish {
             }
             return;
         }
-        if (!port.grounded()) { finish(port, Outcome.UNSAFE, "not_grounded"); return; }
+        if (!port.grounded()) {
+            detail = "waiting_for_landing";
+            port.release();
+            return;
+        }
         target = feet.down().toImmutable();
         Cell support = port.observe(target);
         Outcome classification = classify(support);
@@ -182,6 +227,10 @@ public final class DigDownUntilStoneish {
     }
 
     public Outcome outcome() { return outcome; }
+    public void pauseForSafety(long elapsed) {
+        stepStarted += Math.max(0L, elapsed);
+        if (initialFallFixStarted >= 0L) initialFallFixStarted += Math.max(0L, elapsed);
+    }
     public Phase phase() { return phase; }
     public String detail() { return detail; }
     public int depth() { return depth; }

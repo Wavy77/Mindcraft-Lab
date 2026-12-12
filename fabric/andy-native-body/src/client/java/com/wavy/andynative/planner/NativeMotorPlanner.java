@@ -82,6 +82,14 @@ public final class NativeMotorPlanner implements PlannerPort {
     private final NativeInventoryAutomation inventoryAutomation;
     private final ScaffoldMaterialService scaffoldMaterials;
     private final TowerBlockSkillFollower towerSkill;
+    private final RouteEquipment routeEquipment;
+    private ConstructionRequirements constructionRequirements;
+    @Override public void setConstructionRequirements(ConstructionRequirements requirements) {
+        constructionRequirements=requirements;
+    }
+    private com.wavy.andynative.motor.PlannedTowerUp primitiveTower;
+    private com.wavy.andynative.motor.AlignFunction.Execution towerAlignment;
+    private boolean primitiveTowerFallback;
     private final SlowBridgeSkillFollower slowBridgeSkill = new SlowBridgeSkillFollower();
     private final SprintJumpSkillFollower sprintJumpSkill = new SprintJumpSkillFollower();
     private final NativeDigDownTask routeDigDown = new NativeDigDownTask();
@@ -131,6 +139,12 @@ public final class NativeMotorPlanner implements PlannerPort {
     private boolean allowWaterThrust = true;
     private boolean allowRoutePlacement = true;
     private boolean primitiveRouteCosts;
+    private boolean diffuserRoute;
+    private com.wavy.andynative.motor.RunMotor diffuserRun;
+    private boolean diffuserJumpStarted;
+    private VoxelRoutePlanner.JumpLaunch diffuserJumpLaunch;
+    private boolean diffuserJumpAirborne;
+    private com.wavy.andynative.motor.AlignFunction.Execution diffuserShaftAlignment;
     private DestinationFilter.Mode routeDestinationFilter = DestinationFilter.Mode.APPLY;
     private Set<BlockPos> preservedRouteBlocks = Set.of();
     private int routeMaxExpanded = VoxelRoutePlanner.DEFAULT_MAX_EXPANDED;
@@ -146,6 +160,14 @@ public final class NativeMotorPlanner implements PlannerPort {
     private final java.util.LinkedHashMap<QueryKey, PendingQuery> queries = new java.util.LinkedHashMap<>();
     private String lastPlanningReason = "";
     private boolean planningPending;
+    private boolean localTraversal;
+
+    public synchronized void localTraversal(boolean enabled) {
+        if (localTraversal == enabled) return;
+        localTraversal = enabled;
+        queries.clear();
+        planningPending = false;
+    }
     private boolean routePartial;
     private final TransitionFailureMemory transitionFailures = new TransitionFailureMemory();
     private record QueryKey(Object world, BlockPos start, List<BlockPos> goals, boolean digging,
@@ -180,13 +202,18 @@ public final class NativeMotorPlanner implements PlannerPort {
         PendingQuery query = queries.get(key);
         if (query == null || now - query.started() > Duration.ofSeconds(30).toNanos()) {
             if (queries.size() >= 128) queries.remove(queries.keySet().iterator().next());
-            query = new PendingQuery(VoxelRoutePlanner.startSearch(terrain, start, goals, limit,
-                horizontalRadius, verticalRadius, interaction, destinationFilter), now);
+            var session = localTraversal
+                ? LocalTraversalPlanner.start(new com.wavy.andynative.conceptpath.MinecraftConceptWorld(client),
+                    start, goals, interaction, destinationFilter)
+                : VoxelRoutePlanner.startSearch(terrain, start, goals, limit, horizontalRadius,
+                    verticalRadius, interaction, destinationFilter);
+            query = new PendingQuery(session, now);
             queries.put(key, query);
         }
         var result = now - query.started() > Duration.ofSeconds(5).toNanos()
             ? query.search().stopAtBudget()
-            : query.search().advance(512, PlanningBudget.deadline());
+            : localTraversal ? LocalTraversalPlanner.advance(query.search())
+                : query.search().advance(512, PlanningBudget.deadline());
         planningPending = result.status() == VoxelRoutePlanner.Status.SEARCHING;
         lastPlanningReason = result.status().name() + ":" + result.reason();
         return result;
@@ -227,6 +254,7 @@ public final class NativeMotorPlanner implements PlannerPort {
         this.functionLogger = functionLogger;
         this.scaffoldMaterials = java.util.Objects.requireNonNull(scaffoldMaterials);
         this.inventoryAutomation = java.util.Objects.requireNonNull(inventoryAutomation);
+        routeEquipment = new RouteEquipment(scaffoldMaterials, inventoryAutomation);
     }
 
     @Override
@@ -364,6 +392,14 @@ public final class NativeMotorPlanner implements PlannerPort {
         quantizedStanceGoal = nextGoal;
         allowSprintJumpTransition = !nextGoal.forbidSprintJump();
         beginRoute(nextGoal.navigationPoint(), source, nextGoal.arrivalRadius(), false, Set.of());
+    }
+
+    @Override
+    public synchronized void goToStanceWithoutEdits(QuantizedStanceGoal nextGoal, MotorSource source) {
+        quantizedStanceGoal = nextGoal;
+        allowSprintJumpTransition = !nextGoal.forbidSprintJump();
+        beginRoute(nextGoal.navigationPoint(), source, nextGoal.arrivalRadius(), false, Set.of(),
+            1_536, 12, 8, false);
     }
 
     @Override
@@ -534,6 +570,7 @@ public final class NativeMotorPlanner implements PlannerPort {
         allowWaterThrust = true;
         allowRoutePlacement = allowPlacement;
         primitiveRouteCosts = usePrimitiveRouteCosts;
+        diffuserRoute = false;
         tacticalStepGoal = null;
         disturbanceCompensator.reset();
         preservedRouteBlocks = immutablePositions(preservedBlocks);
@@ -899,7 +936,8 @@ public final class NativeMotorPlanner implements PlannerPort {
             VoxelRoutePlanner.DEFAULT_HORIZONTAL_RADIUS,
             VoxelRoutePlanner.DEFAULT_VERTICAL_RADIUS, allowPlacement, usePrimitiveRouteCosts,
             routeDetail.replaceFirst("_route$", ""));
-        allowWaterThrust = !usePrimitiveRouteCosts;
+        allowWaterThrust = !localTraversal && !usePrimitiveRouteCosts;
+        if (localTraversal) return; // Replan supplied routes under the active travel constraints.
         route = plannedRoute.steps();
         if (resourceRouteDisplay != null) publishRouteDisplay(RouteVisualization.found(plannedRoute, route.size()));
         routeCost = plannedRoute.cost();
@@ -911,6 +949,15 @@ public final class NativeMotorPlanner implements PlannerPort {
         lastProgressNanos = System.nanoTime();
         detail = routeDetail;
         state = route.size() <= 1 ? "settling" : "running";
+    }
+
+    public synchronized void followDiffuserRoute(Vec3d goal, MotorSource source, double radius,
+        Set<BlockPos> protectedBlocks, VoxelRoutePlanner.Result route, QuantizedStanceGoal stance,
+        boolean allowPlacement, boolean allowDigging) {
+        followPlannedRoute(goal, source, radius, allowDigging, protectedBlocks, allowPlacement,
+            route, "physics_diffuser_route", false);
+        quantizedStanceGoal = stance;
+        diffuserRoute = true;
     }
 
     private Optional<BlockPos> findReachableGoal(
@@ -1029,7 +1076,7 @@ public final class NativeMotorPlanner implements PlannerPort {
         BlockPos requestedGoal = quantizedStanceGoal == null
             ? BlockPos.ofFloored(goal)
             : quantizedStanceGoal.feet();
-        Optional<VoxelRoutePlanner.Result> direct = anyAngleWalking
+        Optional<VoxelRoutePlanner.Result> direct = !localTraversal && anyAngleWalking
             && requestedStart.getSquaredDistance(requestedGoal) <= (double) routeHorizontalRadius * routeHorizontalRadius
             ? WalkRouteRefiner.direct(dryWalkingTerrain(client, terrain), requestedStart, requestedGoal, client.player.getX(), client.player.getZ())
             : Optional.empty();
@@ -1048,7 +1095,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos);
             return;
         }
-        if (anyAngleWalking && result.found()) {
+        if (!localTraversal && anyAngleWalking && result.found()) {
             result = WalkRouteRefiner.refine(dryWalkingTerrain(client, terrain), result, client.player.getX(), client.player.getZ());
         }
         recordPathPlanAttempt(
@@ -1101,6 +1148,11 @@ public final class NativeMotorPlanner implements PlannerPort {
             }
             waypoint = route.get(waypointIndex);
             routeMove = waypoint.move().name().toLowerCase();
+            if (localTraversal && !LocalTraversalPlanner.canTraverse(
+                new com.wavy.andynative.conceptpath.MinecraftConceptWorld(client), route.get(waypointIndex - 1).feet(), waypoint)) {
+                replanOrFail(client, bus, nowNanos, "local_traversal_terrain_changed");
+                return;
+            }
 
             if (isStraightDownStep(route.get(waypointIndex - 1).feet(), waypoint)) {
                 forwardEngaged = false;
@@ -1113,6 +1165,10 @@ public final class NativeMotorPlanner implements PlannerPort {
             if (waypoint.move() == VoxelRoutePlanner.Move.SLOW_BRIDGE) {
                 forwardEngaged = false;
                 executeSlowBridge(client, bus, waypoint, nowNanos);
+                return;
+            }
+            if (waypoint.motion() != null && waypoint.motion().launch() != null) {
+                followDiffuserJump(client, bus, waypoint, nowNanos);
                 return;
             }
             if (waypoint.move() == VoxelRoutePlanner.Move.SPRINT_JUMP) {
@@ -1187,7 +1243,7 @@ public final class NativeMotorPlanner implements PlannerPort {
                 return;
             }
 
-            Vec3d waypointCenter = Vec3d.ofBottomCenter(waypoint.feet());
+            Vec3d waypointCenter = waypoint.position();
             double waypointDx = waypointCenter.x - client.player.getX();
             double waypointDz = waypointCenter.z - client.player.getZ();
             dy = waypointCenter.y - client.player.getY();
@@ -1232,7 +1288,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             steeringIndex = waypointIndex + 1;
         }
         VoxelRoutePlanner.RouteStep steeringWaypoint = route.get(steeringIndex);
-        Vec3d steeringCenter = Vec3d.ofBottomCenter(steeringWaypoint.feet());
+        Vec3d steeringCenter = steeringWaypoint.position();
         double dx = steeringCenter.x - client.player.getX();
         double dz = steeringCenter.z - client.player.getZ();
         float desiredYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
@@ -1277,12 +1333,91 @@ public final class NativeMotorPlanner implements PlannerPort {
             client.player.isSubmergedInWater(),
             client.player.isSwimming()
         );
-        detail = "following_route";
+        boolean run = waypoint.motion() != null && waypoint.motion().run() && !recordedFinalApproachSneak
+            && forwardEngaged && Math.abs(yawError) < 8 && horizontal >= 4.8
+            && (!client.player.isOnGround() && diffuserRun != null
+                || client.player.isOnGround() && com.wavy.andynative.diffuser.ResourceDiffuser.canRun(client, steeringCenter));
+        if (run) {
+            var held = diffuserRun(client).tick();
+            jump = held.jump();
+            sprint = held.sprint();
+        } else if (client.player.isOnGround()) releaseDiffuserRun();
+        if (waypoint.motion() != null && waypoint.move() == VoxelRoutePlanner.Move.WALK
+            && !run && !maintainSwimControls) jump = false;
+        detail = run ? "diffuser_run_motor" : "following_route";
         bus.submit(motorSource, new MotorSnapshot(
             forwardEngaged, false, false, false, jump, sprint,
             recordedFinalApproachSneak || descend, false, false,
             -1, rawDx, rawDy
         ), nowNanos);
+    }
+
+    private com.wavy.andynative.motor.RunMotor diffuserRun(MinecraftClient client) {
+        if (diffuserRun == null) {
+            diffuserRun = new com.wavy.andynative.motor.RunMotor();
+            if (functionDuty != null) functionDuty.motorCall(client.world.getTime(),
+                "run()", "RunMotor", "physics diffuser sprint-jump");
+        }
+        return diffuserRun;
+    }
+
+    private void releaseDiffuserRun() {
+        if (diffuserRun != null) diffuserRun.release();
+        diffuserRun = null;
+    }
+
+    private void followDiffuserJump(MinecraftClient client, MotorIntentBus bus,
+        VoxelRoutePlanner.RouteStep waypoint, long now) {
+        var position = client.player.getEntityPos();
+        var target = waypoint.position();
+        var planned = waypoint.motion().launch();
+        double horizontal = target.subtract(position).horizontalLength();
+        if (diffuserJumpAirborne && client.player.isOnGround()) {
+            if (horizontal <= .65 && Math.abs(position.y - target.y) <= .2) advanceMotorSkillWaypoint(now);
+            else replanOrFail(client, bus, now, "diffuser_jump_landing_missed");
+            bus.submit(motorSource, MotorSnapshot.NEUTRAL, now);
+            return;
+        }
+        if (now - lastProgressNanos > STUCK_TIMEOUT_NANOS || !isWaypointClear(client, waypoint)) {
+            replanOrFail(client, bus, now, "diffuser_jump_unavailable");
+            return;
+        }
+        if (diffuserJumpLaunch == null && client.player.isOnGround()) {
+            diffuserJumpLaunch = com.wavy.andynative.diffuser.ResourceDiffuser.liveJump(client, target, planned);
+            if (diffuserJumpLaunch == null) {
+                var takeoffOffset = planned.takeoff().subtract(position);
+                if (Math.abs(takeoffOffset.y) > .22 || takeoffOffset.horizontalLength() <= .12
+                    || takeoffOffset.horizontalLength() > 1.0) {
+                    replanOrFail(client, bus, now, "diffuser_jump_no_live_landing");
+                    return;
+                }
+                var aim = NativeLookController.aimAt(client, planned.takeoff().add(0, client.player.getEyeY() - client.player.getY(), 0));
+                detail = "diffuser_jump_recover_takeoff";
+                bus.submit(motorSource, new MotorSnapshot(aim.aligned(6), false, false, false,
+                    false, false, true, false, false, -1, aim.mouseDx(), aim.mouseDy()), now);
+                return;
+            }
+        }
+        if (diffuserJumpLaunch == null) {
+            bus.submit(motorSource, MotorSnapshot.NEUTRAL, now);
+            return;
+        }
+        double yawError = NativeLookController.shortestYawError(diffuserJumpLaunch.yaw(), client.player.getYaw());
+        if (!diffuserJumpStarted && client.player.isOnGround() && Math.abs(yawError) <= 3) {
+            if (!com.wavy.andynative.diffuser.ResourceDiffuser.matchesLiveJump(client, target, diffuserJumpLaunch.sprint())) {
+                diffuserJumpLaunch = null;
+                bus.submit(motorSource, MotorSnapshot.NEUTRAL, now);
+                return;
+            }
+            recordPathPlanEvent(client, "diffuser_jump_validated", "live arc reaches planned landing");
+            diffuserJumpStarted = true;
+        }
+        boolean sprint = diffuserJumpLaunch.sprint();
+        diffuserJumpAirborne |= diffuserJumpStarted && !client.player.isOnGround();
+        detail = diffuserJumpStarted ? "diffuser_jump_motor" : "diffuser_jump_align";
+        bus.submit(motorSource, new MotorSnapshot(diffuserJumpStarted, false, false, false,
+            diffuserJumpStarted && !diffuserJumpAirborne, sprint && diffuserJumpStarted, false, false, false,
+            -1, NativeLookController.yawCounts(client, yawError), levelPitchCounts(client)), now);
     }
 
     private void executeSlowBridge(
@@ -1305,7 +1440,7 @@ public final class NativeMotorPlanner implements PlannerPort {
         if (!slowBridgeSkill.isActive()) {
             slowBridgeSkill.begin(takeoff, destination);
             placingBlock = support.toImmutable();
-            placingItem = placementItem(client, support);
+            placingItem = routeEquipment.placementItem(client, support, diffuserRoute);
             inventoryAutomation.reset();
             lastProgressNanos = nowNanos;
         }
@@ -1318,7 +1453,7 @@ public final class NativeMotorPlanner implements PlannerPort {
                 replanOrFail(client, bus, nowNanos, "slow_bridge_material_unavailable");
                 return;
             }
-            NativeInventoryAutomation.Outcome outcome = inventoryAutomation.ensureHotbar(client, item);
+            NativeInventoryAutomation.Outcome outcome = routeEquipment.equip(client, item);
             if (outcome == NativeInventoryAutomation.Outcome.WAITING) {
                 detail = "selecting_slow_bridge_block";
                 bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos);
@@ -1562,10 +1697,12 @@ public final class NativeMotorPlanner implements PlannerPort {
     }
 
     static boolean isStraightDownStep(BlockPos from, VoxelRoutePlanner.RouteStep step) {
-        return step.move() == VoxelRoutePlanner.Move.DIG_DOWN
-            && step.feet().equals(from.down())
-            && step.blocksToPlace().isEmpty()
-            && step.blocksToBreak().equals(List.of(step.feet()));
+        if (step.move() != VoxelRoutePlanner.Move.DIG_DOWN || !step.blocksToPlace().isEmpty()) return false;
+        if (step.motion() == null)
+            return step.feet().equals(from.down()) && step.blocksToBreak().equals(List.of(step.feet()));
+        int depth = from.getY() - step.feet().getY();
+        return depth >= 1 && depth <= 3 && step.feet().equals(from.down(depth))
+            && step.blocksToBreak().equals(List.of(from.down()));
     }
 
     private void executeDigDown(MinecraftClient client, MotorIntentBus bus,
@@ -1573,9 +1710,11 @@ public final class NativeMotorPlanner implements PlannerPort {
         BlockPos floor = waypoint.feet();
         MinecraftTerrain terrain = new MinecraftTerrain(client, allowRouteDigging,
             false, false, preservedRouteBlocks, false);
-        boolean obstructed = hasMiningObstruction(client, floor);
+        BlockPos cut = waypoint.blocksToBreak().getFirst();
+        boolean obstructed = hasMiningObstruction(client, cut);
         if (!terrain.hasSupport(floor.down())
-            || obstructed && !Double.isFinite(terrain.breakCost(floor))) {
+            || obstructed && (!Double.isFinite(terrain.breakCost(cut))
+                || waypoint.motion() != null && !com.wavy.andynative.diffuser.ResourceDiffuser.safeShaftEdit(client, cut))) {
             replanOrFail(client, bus, nowNanos, "digdown_terrain_changed");
             return;
         }
@@ -1585,7 +1724,27 @@ public final class NativeMotorPlanner implements PlannerPort {
                 replanOrFail(client, bus, nowNanos, "digdown_start_changed");
                 return;
             }
-            routeDigDown.startPlanned(from, floor, motorSource);
+            if (waypoint.motion() != null) {
+                if (diffuserShaftAlignment == null) {
+                    diffuserShaftAlignment = com.wavy.andynative.motor.AlignFunction.align();
+                    if (functionDuty != null) functionDuty.motorCall(functionWorldTick, "align()", "AlignFunction",
+                        "physics diffuser shaft " + from.toShortString());
+                }
+                var observation = com.wavy.andynative.task.NativeColumnAlignment.observe(client, from, false, false);
+                var alignment = diffuserShaftAlignment.tick(new com.wavy.andynative.motor.AlignFunction.Observation(
+                    observation.centered(), observation.moveTowardCenter(), observation.aim().mouseDx(), observation.aim().mouseDy()));
+                if (!alignment.completed()) {
+                    if (nowNanos - lastProgressNanos > STUCK_TIMEOUT_NANOS) {
+                        replanOrFail(client, bus, nowNanos, "diffuser_digdown_alignment_timeout");
+                        return;
+                    }
+                    bus.submit(motorSource, new MotorSnapshot(alignment.forward(), false, false, false,
+                        false, false, false, false, false, -1, alignment.mouseDx(), alignment.mouseDy()), nowNanos);
+                    return;
+                }
+                diffuserShaftAlignment = null;
+            }
+            routeDigDown.startPlannedColumn(from, floor, motorSource, Set.copyOf(waypoint.blocksToBreak()));
             if (functionDuty != null) functionDuty.beginStep(functionWorldTick, waypointIndex, from, waypoint, true);
             routeDigDownFloor = floor;
             routeDigDownBreakObserved = false;
@@ -1593,8 +1752,8 @@ public final class NativeMotorPlanner implements PlannerPort {
             lastProgressNanos = nowNanos;
         }
         if (obstructed) {
-            BlockState block = client.world.getBlockState(floor);
-            String tool = bestToolItem(client, block);
+            BlockState block = client.world.getBlockState(cut);
+            String tool = RouteEquipment.bestToolItem(client, block);
             if (!tool.isBlank() || inventoryAutomation.hasActiveRequest()) {
                 var outcome = inventoryAutomation.ensureHotbar(client, tool);
                 if (outcome == NativeInventoryAutomation.Outcome.WAITING) {
@@ -1608,7 +1767,7 @@ public final class NativeMotorPlanner implements PlannerPort {
                 }
             }
             double delta = client.interactionManager == null ? 0.0
-                : block.calcBlockBreakingDelta(client.player, client.world, floor);
+                : block.calcBlockBreakingDelta(client.player, client.world, cut);
             long expected = delta > 0 ? (long) (50_000_000.0 / delta) : STUCK_TIMEOUT_NANOS * 4;
             long budget = Math.max(STUCK_TIMEOUT_NANOS * 2,
                 Math.min(Duration.ofMinutes(2).toNanos(), expected * 3));
@@ -1675,7 +1834,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             lastProgressNanos = nowNanos;
             return;
         }
-        String tool = bestToolItem(client, targetState);
+        String tool = RouteEquipment.bestToolItem(client, targetState);
         if (targetState.isToolRequired() && tool.isBlank() && !inventoryAutomation.hasActiveRequest()) {
             fail(bus, nowNanos, "route_tool_required:" + blockId(targetState));
             return;
@@ -1702,6 +1861,19 @@ public final class NativeMotorPlanner implements PlannerPort {
         digAim = digAcquisition.acquireAimFromCurrentEye(client, block,
             digAim == null ? Vec3d.ofCenter(block) : digAim, null).orElse(null);
         if (digAim == null) {
+            var plant = NativeTargeting.findClearablePlantAimFromCurrentEye(client, block)
+                .filter(hit -> !preservedRouteBlocks.contains(hit.position())
+                    && (constructionRequirements == null || constructionRequirements.restorationCost(hit.position()) == 0));
+            if (plant.isPresent()) {
+                var obstruction = plant.get();
+                var aim = NativeLookController.aimAt(client, obstruction.aim());
+                boolean hitsPlant = client.crosshairTarget instanceof BlockHitResult hit
+                    && hit.getBlockPos().equals(obstruction.position());
+                detail = "clearing_route_plant";
+                bus.submit(motorSource, new MotorSnapshot(false, false, false, false, false, false, false,
+                    aim.aligned(3.0) && hitsPlant, false, hotbar, aim.mouseDx(), aim.mouseDy()), nowNanos);
+                return;
+            }
             // The obstruction list is only a prediction. Retry local geometry
             // promptly; never hold a center ray through a restored upper lip.
             bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos);
@@ -1731,11 +1903,14 @@ public final class NativeMotorPlanner implements PlannerPort {
     ) {
         if (!block.equals(placingBlock)) {
             placingBlock = block.toImmutable();
-            placingItem = placementItem(client, block);
+            placingItem = "";
             inventoryAutomation.reset();
             lastPlacementUseNanos = 0L;
             lastProgressNanos = nowNanos;
             cancelMotorSkills();
+            primitiveTowerFallback = false;
+            if (move == VoxelRoutePlanner.Move.PLACE_UP && functionDuty != null) functionDuty.motorCall(client.world.getTime(),
+                "isaligned()", "IsAlignedFunction", Boolean.toString(com.wavy.andynative.motor.IsAlignedFunction.isAligned(client.player.getBoundingBox(), block)));
         }
         if (isPlacedSupport(client, block)) {
             if (move == VoxelRoutePlanner.Move.PLACE_UP) {
@@ -1765,34 +1940,37 @@ public final class NativeMotorPlanner implements PlannerPort {
             return;
         }
         if (move == VoxelRoutePlanner.Move.PLACE_UP) {
-            var alignment = com.wavy.andynative.task.NativeColumnAlignment.observe(client, block, false, false);
-            if (client.player.isOnGround() && !alignment.centered()) {
-                towerSkill.cancel();
-                detail = "centering_before_route_tower";
-                bus.submit(motorSource, new MotorSnapshot(
-                    alignment.moveTowardCenter(), false, false, false, false, false, false, false, false,
-                    -1, alignment.aim().mouseDx(), alignment.aim().mouseDy()), nowNanos);
-                return;
+            boolean aligned = com.wavy.andynative.motor.IsAlignedFunction.isAligned(client.player.getBoundingBox(), block);
+            if (towerAlignment != null || !aligned) {
+                if (!client.player.isOnGround()) { bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos); return; }
+                if (towerAlignment == null) {
+                    towerAlignment = com.wavy.andynative.motor.AlignFunction.align();
+                    if (functionDuty != null) functionDuty.motorCall(client.world.getTime(), "align()", "AlignFunction", block.toShortString());
+                }
+                var a = com.wavy.andynative.task.NativeColumnAlignment.observe(client, block, false, false);
+                var d = towerAlignment.tick(new com.wavy.andynative.motor.AlignFunction.Observation(
+                    a.centered(), a.moveTowardCenter(), a.aim().mouseDx(), a.aim().mouseDy()));
+                if (!d.completed()) {
+                    detail = "centering_before_route_tower";
+                    bus.submit(motorSource, new MotorSnapshot(d.forward(), false, false, false, false, false,
+                        false, false, false, -1, d.mouseDx(), d.mouseDy()), nowNanos); return;
+                }
+                towerAlignment = null;
             }
-            if (towerSkill.status().get("phase").getAsString().equals("idle")) {
-                if (!client.player.isOnGround()) {
-                    bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos);
-                    return;
-                }
-                // A blocked jump is geometry failure, never evidence for learning click timing.
+            if (primitiveTower == null && towerSkill.status().get("phase").getAsString().equals("idle")) {
+                if (!client.player.isOnGround()) { bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos); return; }
                 if (!client.world.isSpaceEmpty(client.player, client.player.getBoundingBox().stretch(0, 1.01, 0))) {
-                    replanOrFail(client, bus, nowNanos, "tower_headroom_blocked");
-                    return;
+                    replanOrFail(client, bus, nowNanos, "tower_headroom_blocked"); return;
                 }
-                towerSkill.begin(block, client.player.getY());
             }
         }
+        if (placingItem.isBlank()) placingItem = routeEquipment.placementItem(client, block, diffuserRoute);
         String item = placingItem;
         if (item.isBlank()) {
             replanOrFail(client, bus, nowNanos, "placement_material_unavailable");
             return;
         }
-        NativeInventoryAutomation.Outcome outcome = inventoryAutomation.ensureHotbar(client, item);
+        NativeInventoryAutomation.Outcome outcome = routeEquipment.equip(client, item);
         if (outcome == NativeInventoryAutomation.Outcome.WAITING) {
             detail = "selecting_route_placement_block";
             bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos);
@@ -1812,14 +1990,37 @@ public final class NativeMotorPlanner implements PlannerPort {
             face.face().getOffsetY() * 0.499,
             face.face().getOffsetZ() * 0.499
         );
-        NativeLookController.Aim aim = NativeLookController.aimAt(client, aimPoint);
+        NativeLookController.Aim aim = move == VoxelRoutePlanner.Move.PLACE_UP && face.face() == Direction.UP
+            ? NativeLookController.aimVertical(client, false) : NativeLookController.aimAt(client, aimPoint);
         boolean raycastMatches = client.crosshairTarget instanceof BlockHitResult hit
             && hit.getBlockPos().equals(face.clicked())
             && hit.getSide() == face.face();
         boolean tower = move == VoxelRoutePlanner.Move.PLACE_UP;
         boolean playerClear = !client.player.getBoundingBox().intersects(new Box(block));
         boolean ready = aim.aligned(3.0) && raycastMatches && (!tower || playerClear);
+        if (tower && !primitiveTowerFallback) {
+            if (primitiveTower == null) {
+                primitiveTower = new com.wavy.andynative.motor.PlannedTowerUp(block.getY(), block.getY() + 1, nowNanos);
+                if (functionDuty != null) functionDuty.motorCall(client.world.getTime(),
+                    "towerup(" + block.getY() + "," + (block.getY() + 1) + ")", "TowerUpFunction", "equipment_ready:" + placingItem);
+            }
+            var d = primitiveTower.tick(new com.wavy.andynative.motor.PlannedTowerUp.Observation(
+                client.player.getBlockPos().getY(), false, raycastMatches, aim.mouseDx(), aim.mouseDy(), nowNanos));
+            if (!d.fallback()) {
+                detail = "primitive_towerup:" + d.detail();
+                bus.submit(motorSource, new MotorSnapshot(false, false, false, false, d.jump(), false,
+                    false, false, d.use(), inventoryAutomation.readyHotbarSlot(), d.mouseDx(), d.mouseDy()), nowNanos); return;
+            }
+            primitiveTower.cancel(); primitiveTower = null; primitiveTowerFallback = true;
+            detail = "primitive_towerup_failed_using_ordinary_tower";
+            if (functionDuty != null) functionDuty.motorCall(client.world.getTime(), "ordinary_towerup", "TowerBlockSkillFollower", d.detail());
+            bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos); return;
+        }
         if (tower) {
+            if (towerSkill.status().get("phase").getAsString().equals("idle")) {
+                if (!client.player.isOnGround()) { bus.submit(motorSource, MotorSnapshot.NEUTRAL, nowNanos); return; }
+                towerSkill.begin(block, client.player.getY());
+            }
             TowerBlockSkillFollower.Decision decision = towerSkill.tick(
                 new TowerBlockSkillFollower.Observation(
                     false,
@@ -1827,7 +2028,7 @@ public final class NativeMotorPlanner implements PlannerPort {
                     client.player.getY(),
                     client.player.getVelocity().y,
                     playerClear,
-                    aim.aligned(3.0) && raycastMatches
+                    raycastMatches
                 )
             );
             if (decision.failed()) {
@@ -1999,7 +2200,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             var edge = new TransitionFailureMemory.Edge(route.get(waypointIndex - 1).feet(), step.feet(), step.move());
             transitionFailures.record(edge, transitionSignature(client, edge.from(), edge.to()), nowNanos);
         }
-        if (replans >= MAX_REPLANS) {
+        if (diffuserRoute || replans >= MAX_REPLANS) {
             recordPathPlanEvent(client, "route_failed", "replan_limit:" + why);
             fail(bus, nowNanos, "replan_limit:" + why);
             return;
@@ -2081,10 +2282,16 @@ public final class NativeMotorPlanner implements PlannerPort {
     }
 
     private void cancelMotorSkills() {
+        releaseDiffuserRun();
+        diffuserJumpStarted = diffuserJumpAirborne = false;
+        diffuserJumpLaunch = null;
+        diffuserShaftAlignment = null;
         routeDigDown.cancel("route_reset");
         routeDigDownFloor = null;
         routeDigDownBreakObserved = false;
         towerSkill.cancel();
+        if (primitiveTower != null) primitiveTower.cancel();
+        primitiveTower = null; towerAlignment = null;
         slowBridgeSkill.cancel();
         sprintJumpSkill.cancel();
     }
@@ -2190,7 +2397,7 @@ public final class NativeMotorPlanner implements PlannerPort {
     private int straightLookaheadIndex(MinecraftClient client) {
         if (waypointIndex <= 0 || waypointIndex >= route.size()) return waypointIndex;
         VoxelRoutePlanner.RouteStep current = route.get(waypointIndex);
-        if (current.move() != VoxelRoutePlanner.Move.WALK || !current.blocksToBreak().isEmpty()) {
+        if (current.motion() != null || current.move() != VoxelRoutePlanner.Move.WALK || !current.blocksToBreak().isEmpty()) {
             return waypointIndex;
         }
         BlockPos previous = route.get(waypointIndex - 1).feet();
@@ -2231,6 +2438,21 @@ public final class NativeMotorPlanner implements PlannerPort {
         double horizontal,
         double dy
     ) {
+        if (waypoint.motion() != null) {
+            if (waypointIndex + 1 < route.size()) {
+                var nextMotion = route.get(waypointIndex + 1).motion();
+                if (nextMotion != null && nextMotion.launch() != null)
+                    return Math.abs(dy) <= .18 && horizontal <= .18 && client.player.isOnGround();
+            }
+            if (Math.abs(dy) <= .24 && horizontal <= .25 && (client.player.isOnGround()
+                || waypoint.move() == VoxelRoutePlanner.Move.SWIM)) return true;
+            if (waypoint.move() != VoxelRoutePlanner.Move.WALK || waypointIndex <= 0 || !client.player.isOnGround()) return false;
+            var axis = waypoint.position().subtract(route.get(waypointIndex - 1).position()).multiply(1, 0, 1).normalize();
+            var fromTarget = client.player.getEntityPos().subtract(waypoint.position()).multiply(1, 0, 1);
+            double passed = fromTarget.dotProduct(axis);
+            return Math.abs(dy) <= .24 && passed >= 0 && passed <= .45
+                && fromTarget.subtract(axis.multiply(passed)).horizontalLength() <= .23;
+        }
         if (Math.abs(dy) <= 0.72 && horizontal <= WAYPOINT_RADIUS) return true;
         if (waypointIndex <= 0 || (waypoint.move() != VoxelRoutePlanner.Move.WALK
             && waypoint.move() != VoxelRoutePlanner.Move.DROP)) return false;
@@ -2456,10 +2678,16 @@ public final class NativeMotorPlanner implements PlannerPort {
         else functionDuty.finish(functionWorldTick, outcome, reason);
     }
 
+    public synchronized BlockPos nextTravelWaypoint() {
+        if (goal == null || waypointIndex >= route.size()) return null;
+        return route.get(waypointIndex).feet();
+    }
+
     @Override
     public synchronized JsonObject status() {
         JsonObject result = new JsonObject();
-        result.addProperty("implementation", "native_voxel_astar_v1");
+        if (localTraversal) result.addProperty("traversal_policy", LocalTraversalPlanner.ID);
+        result.addProperty("implementation", diffuserRoute ? "physics_diffuser_execution" : "native_voxel_astar_v1");
         result.addProperty("scaffold_item", scaffoldMaterials.item());
         result.addProperty("scaffold_allowance_remaining", scaffoldMaterials.remaining());
         result.addProperty("scaffold_scope", scaffoldMaterials.scope());
@@ -2604,6 +2832,9 @@ public final class NativeMotorPlanner implements PlannerPort {
         MinecraftClient client,
         VoxelRoutePlanner.RouteStep waypoint
     ) {
+        if (waypoint.motion() != null && waypoint.move() != VoxelRoutePlanner.Move.SWIM)
+            return client.world.isSpaceEmpty(client.player, client.player.getBoundingBox()
+                .offset(waypoint.position().subtract(client.player.getEntityPos())).contract(1e-6));
         if (waypoint.move() != VoxelRoutePlanner.Move.SWIM) return isBodyClear(client, waypoint.feet());
         BlockPos feet = waypoint.feet();
         return client.world.getFluidState(feet).isIn(FluidTags.WATER)
@@ -2641,42 +2872,6 @@ public final class NativeMotorPlanner implements PlannerPort {
             return new PlacementFace(clicked.toImmutable(), fromTarget.getOpposite());
         }
         return null;
-    }
-
-    private String placementItem(MinecraftClient client, BlockPos support) {
-        // Keep the choice until its initial allowance is spent. New inventory
-        // does not trigger repeated scoring. An invalid falling support must reselect.
-        var choice = scaffoldMaterials.selectForPlacement(
-            client,
-            isPlacedSupport(client, support.down()),
-            nearHeat(client, support)
-        );
-        return choice == null ? "" : choice.item();
-    }
-
-    private static boolean nearHeat(MinecraftClient client, BlockPos pos) {
-        for (BlockPos nearby : BlockPos.iterate(pos.add(-2, -1, -2), pos.add(2, 1, 2))) {
-            BlockState state = client.world.getBlockState(nearby);
-            if (state.getFluidState().isIn(FluidTags.LAVA) || blockId(state).contains("fire")) return true;
-        }
-        return false;
-    }
-
-
-    private static String bestToolItem(MinecraftClient client, BlockState state) {
-        float bestSpeed = 1.0F;
-        String best = "";
-        for (int slot = 0; slot < 36; slot++) {
-            ItemStack stack = client.player.getInventory().getStack(slot);
-            if (stack.isEmpty()) continue;
-            if (state.isToolRequired() && !stack.isSuitableFor(state)) continue;
-            float speed = stack.getMiningSpeedMultiplier(state);
-            if (speed > bestSpeed) {
-                bestSpeed = speed;
-                best = Registries.ITEM.getId(stack.getItem()).getPath();
-            }
-        }
-        return best;
     }
 
     private static String blockId(BlockState state) {
@@ -2848,7 +3043,7 @@ public final class NativeMotorPlanner implements PlannerPort {
             if (!state.isAir() || client.world.getBlockEntity(pos) != null) {
                 return Double.POSITIVE_INFINITY;
             }
-            boolean heat = heatCache.computeIfAbsent(pos.toImmutable(), p -> nearHeat(client, p));
+            boolean heat = heatCache.computeIfAbsent(pos.toImmutable(), p -> RouteEquipment.nearHeat(client, p));
             double materialCost = material == null ? Double.POSITIVE_INFINITY
                 : ScaffoldPolicy.score(
                     material,
@@ -2880,7 +3075,7 @@ public final class NativeMotorPlanner implements PlannerPort {
                 || state.isIn(BlockTags.LOGS)
                 || state.isIn(BlockTags.LEAVES);
             if (!natural) return Double.POSITIVE_INFINITY;
-            String tool = bestToolItem(client, state);
+            String tool = RouteEquipment.bestToolItem(client, state);
             if (state.isToolRequired() && tool.isBlank()) return Double.POSITIVE_INFINITY;
             float speed = 1.0F;
             if (!tool.isBlank()) {
@@ -2891,7 +3086,8 @@ public final class NativeMotorPlanner implements PlannerPort {
                     }
                 }
             }
-            return 4.0 + Math.max(0.0, hardness) * 5.0 / Math.max(1.0, speed);
+            return 4.0 + Math.max(0.0, hardness) * 5.0 / Math.max(1.0, speed)
+                +(constructionRequirements==null ? 0 : constructionRequirements.restorationCost(pos));
         }
 
         @Override

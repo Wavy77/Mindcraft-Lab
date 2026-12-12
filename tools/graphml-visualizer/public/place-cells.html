@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Andy — Concept cells</title><link rel="stylesheet" href="/cell-attribution.css"><style>body{background:#0c1724;color:#eef3fa;margin:24px;font-family:system-ui}main{max-width:1250px;margin:auto}a{color:#8bc7ff}h1{font-size:26px}</style></head><body><main><a href="/#concept-web">← Concept Web</a><h1>Andy’s visual concept cells</h1><div id="cells"></div></main><script type="module">
+import {mountCellAttribution} from './cell-attribution.js';
+const panel=mountCellAttribution(document.querySelector('#cells'));
+async function poll(){try{const response=await fetch('/api/concept-live',{cache:'no-store'});panel.update(response.ok?await response.json():null);}catch{panel.update(null);}setTimeout(poll,500);}void poll();
+</script></body></html>

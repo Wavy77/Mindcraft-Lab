@@ -12,6 +12,22 @@ import org.junit.jupiter.api.Test;
 final class ConceptPathPlannerTest {
     private static final BlockPos START = new BlockPos(0, 63, 0);
 
+    @Test void replayJournalPreservesBeamResultAndRecordsCandidateParentage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var goal = START.add(12, 0, 7);
+        var plain = ConceptPathPlanner.plan(new World(), START, goal);
+        var context = new JsonObject(); context.addProperty("origin", "conceptplan_synthetic_world_test");
+        var journal = new com.wavy.andynative.record.ConceptSearchJournal(directory, context);
+        var traced = ConceptPathPlanner.plan(new World(), START, goal, Long.MAX_VALUE, journal);
+        journal.close(); assertTrue(journal.awaitWrites());
+        assertEquals(plain.toJson("fixture"), traced.toJson("fixture"));
+        var rows = java.nio.file.Files.readAllLines(journal.path()).stream()
+            .map(line -> JsonParser.parseString(line).getAsJsonObject()).toList();
+        assertTrue(rows.stream().anyMatch(row -> row.get("event").getAsString().equals("route_finalized")));
+        assertTrue(rows.stream().filter(row -> row.get("event").getAsString().equals("route_assessed"))
+            .allMatch(row -> row.getAsJsonObject("data").has("parent")));
+        java.nio.file.Files.copy(journal.path(), java.nio.file.Path.of("build", "conceptplan-replay-fixture.jsonl"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
     @Test void hypotheticalConceptsMatchExistingSurfaceAndCaveCoefficients() {
         var features = JsonParser.parseString("""
             {"sky":0.25,"neighbor_sky":0.5,"terrain":0.75,"burial":0.6,

@@ -122,6 +122,11 @@ final class ResourceApproachPlanner {
     }
 
     static <P> List<Candidate<P>> rank(Collection<Candidate<P>> candidates, int limit) {
+        return rank(candidates, limit, Candidate::estimatedCostTenths);
+    }
+
+    static <P> List<Candidate<P>> rank(Collection<Candidate<P>> candidates, int limit,
+        java.util.function.ToLongFunction<Candidate<P>> score) {
         if (candidates == null || candidates.isEmpty() || limit <= 0) return List.of();
         Set<String> keys = new HashSet<>();
         List<Candidate<P>> ranked = new ArrayList<>();
@@ -130,7 +135,7 @@ final class ResourceApproachPlanner {
             ranked.add(candidate);
         }
         ranked.sort(Comparator
-            .comparingLong((Candidate<P> candidate) -> candidate.estimatedCostTenths())
+            .comparingLong(score)
             .thenComparing(candidate -> candidate.mode() == Mode.DIRECT ? 0 : 1)
             .thenComparingInt(candidate -> candidate.marker().getX())
             .thenComparingInt(candidate -> candidate.marker().getY())

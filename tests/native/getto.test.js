@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { NativeCommandRouter } from '../../src/native/command_router.js';
 
-test('getto routes terminal and Minecraft resource coordinates to BODY', async () => {
+test('getto routes terminal and Minecraft feet coordinates to BODY', async () => {
     const requests = [];
     const router = new NativeCommandRouter({
         async request(type, payload) {
@@ -24,7 +24,8 @@ test('getto routes terminal and Minecraft resource coordinates to BODY', async (
     assert.equal(requests.length, 6);
     assert.ok(requests.every(({ type, payload }) => {
         assert.equal(type, 'planner.getto');
-        assert.deepEqual(payload, { goal: { x: 12, y: 64, z: -7 }, source: 'AUTONOMOUS' });
+        assert.deepEqual(payload.goal, { x: 12, y: 64, z: -7 });
+        assert.equal(payload.source,'AUTONOMOUS');assert.equal(typeof payload.request_id,'string');
         return true;
     }));
     await router.execute('getto(-.5, 63.25, 1.5)');
@@ -119,15 +120,16 @@ test('legacy preserves direct planner failures rather than resource approach fai
     }), /A\*_expansion_limit_reached/);
 });
 
-for (const command of ['getto', 'gettownodes']) test(`${command} waits for its approach task completion without polling a standalone planner`, async () => {
+for (const command of ['getto', 'gettownodes']) test(`${command} waits for its own terminal task rather than an intermediate planner status`, async () => {
     const body = new EventEmitter();
     const requests = [];
     body.request = async (type, payload) => {
         requests.push({ type, payload });
         body.emit('task.status', { task: 'collect_blocks', state: 'succeeded' });
+        if(command==='getto')body.emit('task.status',{task:command,request_id:'previous-duty',state:'cancelled'});
         body.emit('task.status', { task: command, state: 'running', phase: 'approaching_mining_target' });
         body.emit('planner.status', { state: 'succeeded' }); // An intermediate access route is not command completion.
-        queueMicrotask(() => body.emit('task.status', { task: command, state: 'succeeded', reason: command === 'gettownodes' ? 'block_approach_acquired' : 'ready_to_mine',
+        queueMicrotask(() => body.emit('task.status', { task: command, request_id:payload.request_id, state: 'succeeded', reason: command === 'gettownodes' ? 'block_approach_acquired' : 'feet_destination_reached',
             approach_only: true, collected: 0, function_log: `/tmp/2026-10-03T19-30-00Z_${command}.txt` }));
         return { status: 'accepted' };
     };
@@ -136,7 +138,7 @@ for (const command of ['getto', 'gettownodes']) test(`${command} waits for its a
         waitForCompletion: true, recordMotionTrajectory: false,
     });
     assert.equal(result.state, 'succeeded');
-    assert.equal(result.reason, command === 'gettownodes' ? 'block_approach_acquired' : 'ready_to_mine');
+    assert.equal(result.reason, command === 'gettownodes' ? 'block_approach_acquired' : 'feet_destination_reached');
     assert.equal(result.collected, 0);
     assert.ok(result.function_log.endsWith(`_${command}.txt`));
     assert.deepEqual(requests.map(({ type }) => type), [`planner.${command}`]);
@@ -145,14 +147,14 @@ for (const command of ['getto', 'gettownodes']) test(`${command} waits for its a
 
 for (const command of ['getto', 'gettownodes']) test(`${command} propagates its approach failure`, async () => {
     const body = new EventEmitter();
-    body.request = async (type) => {
+    body.request = async (type,payload) => {
         queueMicrotask(() => body.emit('task.status', {
-            task: command, state: 'failed', reason: command === 'gettownodes' ? 'BLOCK_APPROACH_NO_SAFE_STEP' : 'NO_AFFORDABLE_ORE_APPROACH',
+            task: command, request_id:payload.request_id, state: 'failed', reason: command === 'gettownodes' ? 'BLOCK_APPROACH_NO_SAFE_STEP' : 'CONCEPT_PLAN_unavailable',
         }));
         return { status: 'accepted' };
     };
     const router = new NativeCommandRouter(body);
     await assert.rejects(router.execute(`${command}(0,63,0)`, {
         waitForCompletion: true, recordMotionTrajectory: false,
-    }), command === 'gettownodes' ? /BLOCK_APPROACH_NO_SAFE_STEP/ : /NO_AFFORDABLE_ORE_APPROACH/);
+    }), command === 'gettownodes' ? /BLOCK_APPROACH_NO_SAFE_STEP/ : /CONCEPT_PLAN_unavailable/);
 });

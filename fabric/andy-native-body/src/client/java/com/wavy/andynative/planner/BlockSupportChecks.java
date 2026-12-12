@@ -4,6 +4,8 @@ import java.util.Set;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.FallingBlock;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.math.BlockPos;
 
@@ -52,6 +54,17 @@ public final class BlockSupportChecks {
 
     public static boolean isSafeSolidSupport(MinecraftClient client, BlockPos position) {
         return classify(client, position).solidSupport();
+    }
+
+    public static boolean isDiffuserScaffold(MinecraftClient client, ItemStack stack) {
+        if (!(stack.getItem() instanceof BlockItem item) || stack.isEmpty()) return false;
+        var state = item.getBlock().getDefaultState();
+        var pos = client.player.getBlockPos();
+        var properties = classify(client, pos, state);
+        var block = item.getBlock();
+        return properties.solidSupport() && !properties.gravityAffected() && !state.hasBlockEntity()
+            && state.isFullCube(client.world, pos) && block.getSlipperiness() == .6f
+            && block.getJumpVelocityMultiplier() == 1 && block.getVelocityMultiplier() == 1;
     }
 
     public static boolean satisfies(

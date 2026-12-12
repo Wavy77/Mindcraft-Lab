@@ -10,6 +10,8 @@
     "CraftingResultSlotMixin",
     "HandledScreenAccessor",
     "KeyboardMixin",
+    "TeleopKeyBindingMixin",
+    "BlockItemPlacementMixin",
     "LightmapTextureManagerMixin",
     "MouseMixin",
     "MinecraftClientInputMixin",

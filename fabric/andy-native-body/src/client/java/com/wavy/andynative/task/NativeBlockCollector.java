@@ -43,6 +43,7 @@ public final class NativeBlockCollector {
     /** Safety owns the motor this tick; task deadlines must not consume its time. */
     public synchronized void pauseForSafety(long elapsedNanos) {
         localItemPickup.pause(Math.max(0L, elapsedNanos));
+        pickupArrivalRecovery.pause(Math.max(0L, elapsedNanos));
         if (phaseStartedNanos > 0) phaseStartedNanos += Math.max(0L, elapsedNanos);
         if (pickupStartedNanos > 0) pickupStartedNanos += Math.max(0L, elapsedNanos);
         if (nextPickupSearchNanos > 0) nextPickupSearchNanos += Math.max(0L, elapsedNanos);
@@ -51,6 +52,7 @@ public final class NativeBlockCollector {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("andy_native_body/collect_blocks");
     private static final BlockSearch.Options SEARCH_OPTIONS = BlockSearch.Options.defaults().withLimit(60);
+    private static final BlockSearch.Options DEEP_DIAMOND_SEARCH = SEARCH_OPTIONS.withRadius(128);
     private static final long BREAK_TIMEOUT = Duration.ofMinutes(5).toNanos();
     private static final long PICKUP_TIMEOUT = Duration.ofSeconds(12).toNanos();
     private static final long DROP_SETTLE_GRACE = Duration.ofMillis(750).toNanos();
@@ -85,12 +87,17 @@ public final class NativeBlockCollector {
     private int repeatMaxAttempts;
     private int repeatAttempts;
     private int repeatObserved;
+    private boolean finishAtDrop;
     private String pendingSuccessReason = "requested_blocks_collected";
     private BlockPos target;
     private Block originalBlock;
     private NativeTargeting.ExcavationApproach excavationApproach;
     private final NativeBlockSearch blockSearch = new NativeBlockSearch();
     private CompletableFuture<BlockSearch.Result> pendingSearch;
+    private boolean localHarvestOnly;
+    private String woodSearchRequest = "";
+    private Set<BlockPos> selectedLocalLogs;
+    private boolean directPickupFirst = true;
     private List<BlockSearch.Candidate> searchCandidates = List.of();
     private List<BlockSearch.Candidate> allSearchCandidates = List.of();
     private final Map<String, List<BlockPos>> gravelPatchMembers = new HashMap<>();
@@ -117,6 +124,7 @@ public final class NativeBlockCollector {
     private int pickupRetargets;
     private long pickupStartedNanos;
     private final LocalItemPickup localItemPickup = new LocalItemPickup();
+    private final PickupArrivalRecovery pickupArrivalRecovery = new PickupArrivalRecovery();
     private long nextPickupSearchNanos;
     private long phaseStartedNanos;
     private boolean statusChanged;
@@ -167,11 +175,11 @@ public final class NativeBlockCollector {
         this.rankingDecisions = rankingDecisions;
     }
 
-    public synchronized void startPortalDirt(BlockPos anchor, Set<BlockPos> protectedBlocks,
+    public synchronized void startPortalDirt(BlockPos anchor, Set<BlockPos> protectedBlocks, int count,
         PlannerPort planner, MotorProgramReplay replay, MotorIntentBus bus) {
         // Dirt is still an exact material for the temporary water plug. The
         // six structural placements are supplied by ScaffoldMaterialService.
-        start("dirt", 1, planner, replay, bus);
+        start("dirt", count, planner, replay, bus);
         portalDirtAnchor = anchor.toImmutable();
         portalProtected = Set.copyOf(protectedBlocks);
         selectionStrategy = "anchor_local_dirt_inventory_target";
@@ -237,6 +245,7 @@ public final class NativeBlockCollector {
         replay.cancel(bus, planner, "collect_blocks_started");
         bus.release(MotorSource.AUTONOMOUS);
         requestedBlock = normalized;
+        woodSearchRequest = "";
         approachOnly = null;
         approachFunctionLog = "";
         pinnedOriginalBlock = null;
@@ -248,6 +257,9 @@ public final class NativeBlockCollector {
         selectedPlankType = "";
         acceptedBlocks = isAnyLog(normalized) ? Set.of() : acceptedBlockPaths(normalized);
         acceptedDrops = isAnyLog(normalized) ? Set.of() : acceptedDropPaths(normalized);
+        localHarvestOnly=false;
+        selectedLocalLogs = null;
+        directPickupFirst = true;
         requested = count;
         collected = 0;
         repeatUntilItem = "";
@@ -255,6 +267,7 @@ public final class NativeBlockCollector {
         repeatMaxAttempts = 0;
         repeatAttempts = 0;
         repeatObserved = 0;
+        finishAtDrop = false;
         pendingSuccessReason = "requested_blocks_collected";
         inventoryBefore = 0;
         inventoryFloor = 0;
@@ -307,6 +320,44 @@ public final class NativeBlockCollector {
         setPhase("searching", System.nanoTime());
     }
 
+    /** Use full block discovery and route planning when TREE harvest could not finish. */
+    public synchronized void startWoodSearch(int count, String requestId, PlannerPort planner,
+        MotorProgramReplay replay, MotorIntentBus bus) {
+        start("any_log", count, planner, replay, bus);
+        woodSearchRequest = requestId;
+    }
+
+    /** Tree steering owns travel. This collector only acquires current-eye blocks and their drops. */
+    public synchronized void startLocalHarvest(int count,PlannerPort planner,MotorProgramReplay replay,MotorIntentBus bus) {
+        startLocalHarvest(count,planner,replay,bus,true);
+    }
+
+    public synchronized void startLocalHarvest(int count,PlannerPort planner,MotorProgramReplay replay,MotorIntentBus bus,
+        boolean directPickupFirst) {
+        start("any_log",count,planner,replay,bus);localHarvestOnly=true;
+        this.directPickupFirst = directPickupFirst;
+        selectionStrategy="current_eye_tree_harvest";
+    }
+    public synchronized void offerLocalHarvestCandidates(List<BlockSearch.Candidate> candidates) {
+        if(!localHarvestOnly||!state.equals("running"))return;
+        var merged=new LinkedHashMap<BlockPos,BlockSearch.Candidate>();
+        for(var candidate:candidates)merged.put(candidate.coord(),candidate);
+        for(var candidate:allSearchCandidates)merged.putIfAbsent(candidate.coord(),candidate);
+        allSearchCandidates=merged.values().stream().limit(256).toList();
+        searchCandidates=allSearchCandidates;
+    }
+    public synchronized void selectLocalHarvestCandidates(List<BlockSearch.Candidate> candidates) {
+        if (!localHarvestOnly || !state.equals("running")) throw new IllegalStateException("Local harvest is not running");
+        selectedLocalLogs = candidates.stream().map(BlockSearch.Candidate::coord)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        offerLocalHarvestCandidates(candidates);
+    }
+    public synchronized boolean localHarvestInteractionActive() {
+        return localHarvestOnly&&state.equals("running")&&!phase.equals("searching");
+    }
+    public synchronized List<BlockSearch.Candidate> localHarvestCandidates() {
+        return localHarvestOnly ? allSearchCandidates : List.of();
+    }
     /** Reuse ordinary resource acquisition, but pin discovery and stop before its target attack. */
     public synchronized void startApproach(MinecraftClient client, BlockPos coord, String command,
         PlannerPort planner, MotorProgramReplay replay, MotorIntentBus bus,
@@ -330,6 +381,7 @@ public final class NativeBlockCollector {
         String untilItem,
         int untilCount,
         int maxAttempts,
+        boolean finishAtDrop,
         PlannerPort planner,
         MotorProgramReplay replay,
         MotorIntentBus bus
@@ -342,6 +394,8 @@ public final class NativeBlockCollector {
         repeatUntilItem = normalizedUntil;
         repeatUntilCount = untilCount;
         repeatMaxAttempts = maxAttempts;
+        this.finishAtDrop = finishAtDrop && (isGravelRequest() && "flint".equals(normalizedUntil)
+            || "diamond_ore".equals(requestedBlock) && "diamond".equals(normalizedUntil));
         statusChanged = true;
     }
 
@@ -412,8 +466,8 @@ public final class NativeBlockCollector {
             case "breaking" -> monitorBreak(client, planner, replay, bus, nowNanos);
             case "preparing_resource_interaction" -> monitorBreak(client, planner, replay, bus, nowNanos);
             case "clearing_resource_plant" -> monitorResourcePlantClearance(client, planner, replay, bus, nowNanos);
-            case "locating_drop" -> locateDrop(client, planner, replay, bus, nowNanos);
-            case "collecting_drop" -> collectDrop(client, planner, replay, bus, nowNanos);
+            case "locating_drop" -> locateDrop(client, planner.forDropPickup(), replay, bus, nowNanos);
+            case "collecting_drop" -> collectDrop(client, planner.forDropPickup(), replay, bus, nowNanos);
             case "retreating_to_air" -> monitorPlannedRetreat(client, planner, replay, bus, nowNanos);
             case "recovering_air" -> monitorAirRecovery(client, planner, bus, nowNanos);
             case "placing_gravel_door" -> monitorGravelDoorPlacement(client, planner, replay, bus, nowNanos);
@@ -446,7 +500,8 @@ public final class NativeBlockCollector {
         if (!client.player.isOnGround() && !client.player.isSwimming()) return false;
         var match = LocalResourceAcquisition.find(nearby, new LocalResourceAcquisition.World() {
             public boolean mineable(BlockPos p) {
-                return !client.player.getBlockPos().equals(failedLocalResources.get(p)) && client.world.isChunkLoaded(p)
+                return (selectedLocalLogs == null || selectedLocalLogs.contains(p))
+                    && !client.player.getBlockPos().equals(failedLocalResources.get(p)) && client.world.isChunkLoaded(p)
                     && currentlyAccepted(client, p, Registries.BLOCK.getId(client.world.getBlockState(p).getBlock()).getPath())
                     && NativeTargeting.canMineResourceBlock(client, p);
             }
@@ -475,7 +530,10 @@ public final class NativeBlockCollector {
         } else {
             clearedResourcePlants.merge(target, 1, Integer::sum);
             selectionStrategy = "clear_resource_plant";
-            replay.load(NativeCommandPrograms.breakBlock(acquired.plant(), "clear plant before mining " + target));
+            var plantProgram=localHarvestOnly
+                ? NativeCommandPrograms.breakBlockFromCurrentPosition(acquired.plant(),Vec3d.ofCenter(acquired.plant()),"clear plant before mining "+target)
+                : NativeCommandPrograms.breakBlock(acquired.plant(), "clear plant before mining " + target);
+            replay.load(plantProgram);
             replay.start(bus);
             setPhase("clearing_resource_plant", nowNanos);
         }
@@ -505,6 +563,9 @@ public final class NativeBlockCollector {
         MotorIntentBus bus,
         long nowNanos
     ) {
+        // No discovery, stance generation, route search or approach motor in local harvest mode.
+        // tick() already tried the shared current-eye acquisition before reaching this entry.
+        if(localHarvestOnly)return;
         if (portalDirtAnchor != null) {
             searchPortalDirt(client, planner, replay, bus, nowNanos);
             return;
@@ -520,7 +581,8 @@ public final class NativeBlockCollector {
                 pendingSearch = approachOnly == null ? blockSearch.findCandidates(
                     searchTarget,
                     NativeBlockSearch.context(client),
-                    SEARCH_OPTIONS
+                    finishAtDrop && "diamond_ore".equals(requestedBlock) && client.player.getBlockY() > 32
+                        ? DEEP_DIAMOND_SEARCH : SEARCH_OPTIONS
                 ) : blockSearch.findPinnedCandidate(searchTarget, NativeBlockSearch.context(client),
                     SEARCH_OPTIONS, approachOnly.block());
                 statusChanged = true;
@@ -615,6 +677,7 @@ public final class NativeBlockCollector {
             beginAcquiredTarget(client, currentAim.get(), "current_eye_patch_target", planner, replay, bus, nowNanos);
             return;
         }
+        if (tryDirectResourceStance(client, planner, nowNanos)) return;
         // Underground gravel can be exposed inside a cave. Try the cheap surface
         // decomposition before any stance search, not just for fully buried patches.
         if (trySurfaceColumn(client, planner, nowNanos)) return;
@@ -697,6 +760,41 @@ public final class NativeBlockCollector {
         int yield = Math.min(requested - collected, Math.max(1, representative.clusterSize()));
         int durability = remainingToolDurability(client, BlockSearch.Family.ORE);
 
+        boolean deepDiamond = finishAtDrop && "diamond_ore".equals(requestedBlock)
+            && client.player.getBlockY() > 32 && representative.coord().getY() < 16;
+        if ("iron_ore".equals(requestedBlock) || deepDiamond) {
+            for (BlockSearch.Candidate candidate : viable) {
+                BlockPos ore = candidate.coord();
+                if (!attemptedSurfaceColumns.add(ore.toImmutable())) continue;
+                if (!NativeTargeting.canMineResourceBlock(client, ore)) continue;
+                BlockPos marker = surfaceMarker(client, ore);
+                if (deepDiamond && Math.abs(marker.getY() - client.player.getBlockY()) > 16) continue;
+                var column = inspectSurfaceColumn(client, ore, marker, protectedOre);
+                if (column.isEmpty() || durability < column.get().breaks().size() + yield + 4) continue;
+                selectPatch(candidate);
+                target = ore;
+                originalBlock = client.world.getBlockState(ore).getBlock();
+                attemptedPatchIds.add(patchId);
+                searchCandidateIndex = attemptedPatchIds.size();
+                approachBreakBudget = MiningApproachChoice.breakBudget(
+                    MiningApproachChoice.MAX_APPROACH_BREAKS, durability, yield);
+                approachBreaksUsed = approachRouteBreaksObserved = 0;
+                startSurfaceColumn(client, planner, column.get(), nowNanos);
+                return;
+            }
+        }
+
+        if (planner.prefersDirectStanceTravel()) {
+            selectPatch(representative);
+            target=representative.coord();
+            originalBlock=client.world.getBlockState(target).getBlock();
+            if (tryDirectResourceStance(client,planner,nowNanos)) {
+                attemptedPatchIds.add(patchId);
+                searchCandidateIndex=attemptedPatchIds.size();
+                return;
+            }
+        }
+
         if (!isBuriedPatch(viable)) {
             Optional<PlannerPort.MiningApproach> approach = planner.planMiningApproach(
                 client, viable.stream().map(BlockSearch.Candidate::coord).toList());
@@ -741,6 +839,12 @@ public final class NativeBlockCollector {
                     client.world.getBlockState(c.coord()).getBlock()).getPath())
                 && !client.player.getBlockPos().equals(failedLocalResources.get(c.coord()))).toList();
         if (nearby.isEmpty()) return false;
+        if (planner.prefersDirectStanceTravel()) {
+            target=nearby.getFirst().coord();
+            originalBlock=client.world.getBlockState(target).getBlock();
+            selectPatch(nearby.getFirst());
+            if (tryDirectResourceStance(client,planner,nowNanos)) return true;
+        }
         String key = activePatchId + ":" + feet + ":" + nearby.stream().map(BlockSearch.Candidate::coord).toList();
         if (key.equals(failedPatchContinuation)) return false;
         Set<BlockPos> preserved = allSearchCandidates.stream()
@@ -823,6 +927,7 @@ public final class NativeBlockCollector {
         excavationStepFeet = null;
         queuedExcavationFeet = null;
         rejectedExcavationSteps.clear();
+        if (tryDirectResourceStance(client, planner, nowNanos)) return;
         if (option.kind() == MiningApproachChoice.Kind.UPPER_ENTRY) {
             excavationStaging = option.entry();
             planner.followPatchAccess(option.access(), protectedActivePatchBlocks());
@@ -836,6 +941,8 @@ public final class NativeBlockCollector {
         MinecraftClient client, PlannerPort planner, MotorProgramReplay replay,
         MotorIntentBus bus, long nowNanos
     ) {
+        if ("concept_final_resource_stance".equals(selectionStrategy)
+            && !recordApproachBreaks(planner,nowNanos)) return;
         String plannerState = planner.status().has("state") ? planner.status().get("state").getAsString() : "";
         if ("failed".equals(plannerState) || "cancelled".equals(plannerState)) {
             if ("active_patch_local_approach".equals(selectionStrategy) && target != null)
@@ -896,6 +1003,7 @@ public final class NativeBlockCollector {
             client.player.getBlockPos(), searchCandidates, searchCandidates.indexOf(representative),
             provisional, candidateOutcomes);
 
+        if (tryDirectResourceStance(client, planner, nowNanos)) return;
         if (trySurfaceColumn(client, planner, nowNanos)) return;
         setPhase("planning_excavation_column", nowNanos);
         planExcavationColumn(client, planner, replay, bus, nowNanos);
@@ -903,6 +1011,7 @@ public final class NativeBlockCollector {
 
     private void planExcavationColumn(MinecraftClient client, PlannerPort planner,
         MotorProgramReplay replay, MotorIntentBus bus, long nowNanos) {
+        if (tryDirectResourceStance(client, planner, nowNanos)) return;
         List<BlockPos> stagingCandidates = ResourceTravelHierarchy.stagingCandidates(client, target);
         excavationStaging = planner.findReachableGroundGoal(client, stagingCandidates).orElse(null);
         if (planner.planningPending()) return;
@@ -934,18 +1043,42 @@ public final class NativeBlockCollector {
             public boolean breakable(BlockPos p) {
                 return NativeTargeting.isSafeNaturalBreakable(client, p);
             }
+            public boolean wet(BlockPos p) {
+                return !client.world.getFluidState(p).isEmpty();
+            }
         };
     }
 
     private boolean trySurfaceColumn(MinecraftClient client, PlannerPort planner, long nowNanos) {
         if (!isGravelRequest() || target == null || !attemptedSurfaceColumns.add(target.toImmutable())) return false;
-        BlockPos marker = new BlockPos(target.getX(), client.world.getTopY(
-            net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
-            target.getX(), target.getZ()), target.getZ());
-        var inspected = SurfaceDigDownApproach.inspect(target, marker,
-            protectedActivePatchBlocks(), columnWorld(client));
+        var inspected = inspectSurfaceColumn(client, target, surfaceMarker(client, target), protectedActivePatchBlocks());
         if (inspected.isEmpty()) return false;
-        surfaceColumn = inspected.get();
+        startSurfaceColumn(client, planner, inspected.get(), nowNanos);
+        return true;
+    }
+
+    private static BlockPos surfaceMarker(MinecraftClient client, BlockPos ore) {
+        return new BlockPos(ore.getX(), client.world.getTopY(
+            net.minecraft.world.Heightmap.Type.MOTION_BLOCKING_NO_LEAVES,
+            ore.getX(), ore.getZ()), ore.getZ());
+    }
+
+    private Optional<SurfaceDigDownApproach.Plan> inspectSurfaceColumn(
+        MinecraftClient client, BlockPos resource, BlockPos marker, Set<BlockPos> protectedBlocks
+    ) {
+        var world = columnWorld(client);
+        if (finishAtDrop && "diamond_ore".equals(requestedBlock)) {
+            return SurfaceDigDownApproach.inspectDiamond(resource, marker, protectedBlocks, world);
+        }
+        return isOreRequest()
+            ? SurfaceDigDownApproach.inspectIron(resource, marker, protectedBlocks, world)
+            : SurfaceDigDownApproach.inspect(resource, marker, protectedBlocks, world);
+    }
+
+    private void startSurfaceColumn(MinecraftClient client, PlannerPort planner, SurfaceDigDownApproach.Plan plan,
+        long nowNanos) {
+        surfaceColumn = plan;
+        BlockPos marker = plan.surface();
         surfaceColumnAttempts++;
         if (excavationServiceAnchor == null) excavationServiceAnchor = client.player.getBlockPos().toImmutable();
         reactiveExcavationUsed = true;
@@ -959,7 +1092,6 @@ public final class NativeBlockCollector {
             client.player.getBlockPos(), marker, marker.getY(), surfaceColumn.landing().getY(), target);
         planner.cancel("surface_column_macro_selected");
         setPhase("planning_surface_column", nowNanos);
-        return true;
     }
 
     private void planSurfaceColumnRun(MinecraftClient client, PlannerPort planner,
@@ -980,7 +1112,8 @@ public final class NativeBlockCollector {
     private boolean acquireColumnResource(MinecraftClient client, PlannerPort planner,
         MotorProgramReplay replay, MotorIntentBus bus, long nowNanos) {
         // One nearby resource, not another broad patch/ray scan before every RUN planning slice.
-        if (target == null
+        if (target == null || surfaceColumn == null
+            || isOreRequest() && !client.player.getBlockPos().equals(surfaceColumn.landing())
             || client.player.getEyePos().squaredDistanceTo(Vec3d.ofCenter(target))
                 > Math.pow(client.player.getBlockInteractionRange() + 0.9, 2)) return false;
         // Reuse visible-first acquisition, replay, and pickup verification. Shaft plants
@@ -1003,8 +1136,8 @@ public final class NativeBlockCollector {
             return;
         }
         // Validate again after travel; world changes must not authorize a now-dangerous shaft.
-        var inspected = SurfaceDigDownApproach.inspect(target, surfaceColumn.surface(),
-            protectedActivePatchBlocks(), columnWorld(client));
+        var inspected = inspectSurfaceColumn(client, target, surfaceColumn.surface(),
+            protectedActivePatchBlocks());
         if (inspected.isEmpty()) {
             fallbackSurfaceColumn(client, planner, replay, bus, nowNanos, "surface_column_changed");
             return;
@@ -1042,7 +1175,7 @@ public final class NativeBlockCollector {
             client.player.getBlockPos().getY() + 1); y++) {
             BlockPos p = new BlockPos(target.getX(), y, target.getZ());
             for (BlockPos checked : List.of(p, p.north(), p.south(), p.east(), p.west())) {
-                if (!world.loaded(checked) || world.hazardous(checked)) {
+                if (!world.loaded(checked) || world.hazardous(checked) || isOreRequest() && world.wet(checked)) {
                     fallbackSurfaceColumn(client, planner, replay, bus, nowNanos, "column_hazard_changed");
                     return;
                 }
@@ -1059,7 +1192,8 @@ public final class NativeBlockCollector {
         if (Set.of("failed", "cancelled").contains(digState)) {
             fallbackSurfaceColumn(client, planner, replay, bus, nowNanos, "column_dig_" + digState);
         } else if ("succeeded".equals(digState)
-            && (client.player.isOnGround() || client.player.isSwimming())) {
+            && (client.player.isOnGround() || client.player.isSwimming())
+            && !acquireColumnResource(client, planner, replay, bus, nowNanos)) {
             fallbackSurfaceColumn(client, planner, replay, bus, nowNanos, "column_landed_local_approach");
         }
     }
@@ -1068,10 +1202,20 @@ public final class NativeBlockCollector {
         MotorProgramReplay replay, MotorIntentBus bus, long nowNanos, String why) {
         resourceDigDown.cancel(bus, why);
         planner.cancel(why);
+        boolean startedIronDig = isOreRequest() && "digging_resource_column".equals(phase) && surfaceColumn != null;
+        if (startedIronDig) {
+            var world = columnWorld(client);
+            approachBreaksUsed += (int) surfaceColumn.breaks().stream()
+                .filter(pos -> world.loaded(pos) && world.clear(pos)).count();
+        }
         surfaceColumn = null;
         surfaceColumnFallbacks++;
         selectionStrategy = "reactive_single_patch_excavation";
         LOGGER.info("resource surface shortcut fallback={} target={}", why, target);
+        if (startedIronDig && client.player.isOnGround()) {
+            beginNextReactiveExcavation(client, planner, replay, bus, nowNanos);
+            return;
+        }
         setPhase("planning_excavation_column", nowNanos);
         planExcavationColumn(client, planner, replay, bus, nowNanos); // reuse the ordinary approach fallback
     }
@@ -1185,6 +1329,31 @@ public final class NativeBlockCollector {
         fail(planner, replay, bus, "SERVICE_ANCHOR_RETURN_FAILED", nowNanos);
     }
 
+    private boolean tryDirectResourceStance(MinecraftClient client, PlannerPort planner, long nowNanos) {
+        if (!planner.prefersDirectStanceTravel() || target == null) return false;
+        var stance = com.wavy.andynative.planner.BlockInteractionGoal.constructibleStance(
+            client, target, protectedActivePatchBlocks());
+        if (stance.isEmpty()) return false;
+        var chosen=stance.get();
+        if (isOreRequest() && approachOnly == null) {
+            approachBreakBudget=MiningApproachChoice.breakBudget(MiningApproachChoice.MAX_APPROACH_BREAKS,
+                remainingToolDurability(client,BlockSearch.Family.ORE),Math.max(1,requested-collected));
+            approachBreaksUsed=approachRouteBreaksObserved=0;
+        }
+        miningApproach=new PlannerPort.MiningApproach(target,chosen.feet(),chosen.aim(),
+            chosen.submerged(),chosen.swimming(),chosen.route());
+        selectionStrategy="concept_final_resource_stance";
+        if (chosen.submerged() || chosen.swimming()) {
+            prepareManagedDive(client);
+            planner.goToPreserving(Vec3d.ofBottomCenter(chosen.feet()),MotorSource.AUTONOMOUS,.18,
+                protectedActivePatchBlocks());
+        } else planner.goToStancePreserving(com.wavy.andynative.planner.QuantizedStanceGoal.aboveSupport(
+            chosen.feet().down(),Vec3d.ofBottomCenter(chosen.feet()),.18,true,true),
+            MotorSource.AUTONOMOUS,protectedActivePatchBlocks());
+        setPhase("approaching_mining_target",nowNanos);
+        return true;
+    }
+
     private void beginNextReactiveExcavation(
         MinecraftClient client,
         PlannerPort planner,
@@ -1291,6 +1460,14 @@ public final class NativeBlockCollector {
             48,
             excluded
         );
+        // Reuse visible-first mining within this worksite, before committing to
+        // any generated stance. Support stone retains its separate safe-landing check.
+        if (tryLocalResourceAcquisition(client, planner, replay, bus, nowNanos,
+            grounded.stream().map(NativeTargeting.InteractionTarget::block).toList(), false)) {
+            activePatchId = "starter_stone_worksite";
+            selectedPatchRank = 1;
+            return;
+        }
         NativeTargeting.InteractionTarget selected = grounded.isEmpty()
             ? NativeTargeting.findStarterSupportStone(client).orElse(null) : grounded.getFirst();
         if (selected == null) {
@@ -1420,7 +1597,14 @@ public final class NativeBlockCollector {
             bus.release(MotorSource.AUTONOMOUS);
             if (target != null) {
                 candidateOutcomes.put(target, "DEFERRED_BREAK_FAILED:" + replayReason);
-                failedLocalResources.put(target, client.player.getBlockPos().toImmutable());
+                BlockPos currentFeet = client.player.getBlockPos();
+                // Residual steering can carry a local harvester across a cell
+                // boundary after replay binds its viewpoint. The failed aim
+                // belonged to the old cell, not the newly reached stance.
+                BlockPos failedFeet = localHarvestOnly && miningApproach != null
+                    && "MINING_APPROACH_DISPLACED".equals(replayReason)
+                    ? miningApproach.feet() : currentFeet;
+                failedLocalResources.put(target, failedFeet.toImmutable());
             }
             resetTargetForRetry(nowNanos);
             return;
@@ -1484,7 +1668,7 @@ public final class NativeBlockCollector {
                 ? null
                 : BlockPos.ofFloored(trackedDropPosition);
             observeDrop(drop);
-            if (localItemPickup.tick(client, drop, planner, bus, nowNanos)) {
+            if (directPickupFirst && localItemPickup.tick(client, drop, planner, bus, nowNanos)) {
                 pickupStrategy = "direct_item_run";
                 setPhase("collecting_drop", nowNanos);
                 return;
@@ -1584,6 +1768,10 @@ public final class NativeBlockCollector {
         }
         Optional<ItemEntity> liveDrop = findProducedDropEntity(client);
         liveDrop.ifPresent(this::observeDrop);
+        if (pickupArrivalRecovery.tick(client, liveDrop.orElse(null), planner, bus, nowNanos)) {
+            pickupStrategy = "arrival_item_run";
+            return;
+        }
         if ("direct_item_run".equals(pickupStrategy)) {
             if (liveDrop.isPresent() && localItemPickup.tick(client, liveDrop.get(), planner, bus, nowNanos)) return;
             bus.release(MotorSource.AUTONOMOUS);
@@ -1702,6 +1890,7 @@ public final class NativeBlockCollector {
         long nowNanos,
         BlockPos itemVoxel
     ) {
+        pickupArrivalRecovery.reset();
         pickupStrategy = strategy;
         var protectedRoute = new java.util.HashSet<>(portalProtected);
         if (itemVoxel != null) protectedRoute.add(itemVoxel);
@@ -1827,7 +2016,7 @@ public final class NativeBlockCollector {
     ) {
         resetPickupTracking();
         pendingSuccessReason = successReason;
-        if (shouldReturnToServiceAnchor(
+        if (!finishAtDrop && shouldReturnToServiceAnchor(
             reactiveExcavationUsed,
             excavationServiceAnchor,
             client.player.getBlockPos()
@@ -2301,6 +2490,7 @@ public final class NativeBlockCollector {
     }
 
     private void resetPickupTracking() {
+        pickupArrivalRecovery.reset();
         localItemPickup.reset();
         preBreakDropEntities = Map.of();
         trackedDropUuid = null;
@@ -2371,6 +2561,8 @@ public final class NativeBlockCollector {
         result.addProperty("surface_column_fallbacks", surfaceColumnFallbacks);
         result.add("resource_digdown", resourceDigDown.status());
         result.addProperty("schema", "native_task_status_v1");
+        result.addProperty("local_harvest_only",localHarvestOnly);
+        if (!woodSearchRequest.isBlank()) result.addProperty("request_id", woodSearchRequest);
         if (portalDirtAnchor != null) {
             JsonObject anchor = new JsonObject();
             anchor.addProperty("x", portalDirtAnchor.getX());

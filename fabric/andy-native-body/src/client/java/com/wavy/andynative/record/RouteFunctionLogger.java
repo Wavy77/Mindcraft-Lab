@@ -116,6 +116,11 @@ public final class RouteFunctionLogger implements Closeable {
                 positions(step.blocksToPlace()), callsDigDown ? " declared_cost=" + (from.getY() - step.feet().getY()) : ""));
         }
 
+        public synchronized void motorCall(long tick, String function, String adapter, String detail) {
+            write(String.format(Locale.ROOT, "[motor call] time=%s tick=%d function=%s adapter=%s detail=%s",
+                Instant.now(), tick, safe(function), safe(adapter), safe(detail)));
+        }
+
         public synchronized void completeThrough(long tick, int nextWaypoint) {
             if (activeWaypoint >= 0 && activeWaypoint < nextWaypoint) {
                 endStep(tick, "completed", "waypoint_verified");

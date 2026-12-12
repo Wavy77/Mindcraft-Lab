@@ -24,6 +24,50 @@ function writeBotFiles(agentDir, {
     }
 }
 
+test('native portal display quotes the symbolic runtime branches instead of the legacy template chain', (t) => {
+    const botsDir = makeTempDir(t);
+    const agentDir = path.join(botsDir, 'andy');
+    const functionalDir = path.join(agentDir, 'functional logs');
+    mkdirSync(functionalDir, { recursive: true });
+    writeFileSync(path.join(functionalDir, 'portal_rot0.txt'),
+        readFileSync('bots/andy/functional logs/portal_rot0.txt', 'utf8'));
+    writeBotFiles(agentDir, {
+        nativeChains: { entries: [{
+            id: 'native-build-nether-portal-action-line-v1',
+            instruction: 'build nether portal from lava pool',
+            instruction_chain_nodes: [{ key: 'execute', command: '!replayMotorProgram {{portal_symbolic_plan_path}}' }],
+        }] },
+        taskMemories: { entries: [{
+            id: 'goal-portal-template-replay-v1',
+            instruction: 'replay portal template action chain',
+            instruction_chain_nodes: [{ key: 'obsolete', label: 'legacy template step' }],
+        }] },
+    });
+    const agent = buildStaticMemoryGraph({ botsDir }).agents[0];
+    const chain = agent.chains.find(({ id }) => id === 'goal-portal-template-replay-v1');
+    const step = (key) => agent.nodes.find(({ id }) =>
+        id === `agent:andy:chain-node:goal-portal-template-replay-v1:${key}`);
+    const left = step('check_bottom_left_obsidian');
+    const right = step('check_bottom_right_obsidian');
+    assert.ok(left && right);
+    assert.equal(left.blueEdgeTarget, right.id);
+    assert.equal(left.redEdgeTarget, step('clear_bottom_left').id);
+    assert.equal(right.blueEdgeTarget, step('recover_bottom_casting_water').id);
+    assert.equal(right.redEdgeTarget, step('clear_bottom_right').id);
+    assert.equal(step('clear_bottom_left').blueEdgeTarget, step('acquire_lava_bottom_left').id);
+    assert.equal(step('cast_bottom_left').blueEdgeTarget, right.id);
+    assert.ok(step('cast_bottom_left_failure_case_1'));
+    assert.equal(step('recover_top_casting_water').portalReplaySource, 'native_symbolic_plan_projection');
+    assert.doesNotMatch(step('recover_top_casting_water').actionLines[0], /clicked_face=/);
+    assert.doesNotMatch(step('recover_top_casting_water').actionLines[0], /player_pos=|yaw=|pitch=/);
+    assert.equal(step('place_temporary_dirt').executable, false);
+    assert.equal(chain.steps.some(({ label }) => label === 'legacy template step'), false);
+    const ids = new Set(agent.nodes.map(({ id }) => id));
+    assert.ok(agent.edges.every(({ source, target }) => ids.has(source) && ids.has(target)));
+    assert.ok(agent.edges.some(({ type, target }) => type === 'instruction-reference'
+        && target === 'agent:andy:instruction:goal-portal-template-replay-v1'));
+});
+
 test('buildStaticMemoryGraph renders native chain overlays as executable command nodes', (t) => {
     const botsDir = makeTempDir(t);
     const agentDir = path.join(botsDir, 'andy');

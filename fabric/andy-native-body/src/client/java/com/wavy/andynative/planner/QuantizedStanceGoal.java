@@ -105,6 +105,23 @@ public record QuantizedStanceGoal(
             client.player.supportingBlockPos
         );
     }
+    /** Recorded sneaking may deliberately put the body center beyond its supporting block. */
+    public static QuantizedStanceGoal recordedAboveSupport(BlockPos support, Vec3d position,
+        double radius, boolean requireOnGround, boolean forbidSprintJump) {
+        return new QuantizedStanceGoal(support.up(), support, position, position, radius,
+            requireOnGround, forbidSprintJump, true);
+    }
+    public boolean needsRecordedEdgeApproach() {
+        return replayRecordedSneakOnFinalApproach && (navigationPoint.x - .30 < requiredSupport.getX()
+            || navigationPoint.x + .30 > requiredSupport.getX() + 1
+            || navigationPoint.z - .30 < requiredSupport.getZ()
+            || navigationPoint.z + .30 > requiredSupport.getZ() + 1);
+    }
+    /** Travel first to the support's interior; the replay adapter owns the final sneaking alignment. */
+    public QuantizedStanceGoal stagingGoal() {
+        return needsRecordedEdgeApproach() ? aboveSupport(requiredSupport, Vec3d.ofBottomCenter(feet),
+            arrivalRadius, requireOnGround, forbidSprintJump, true) : this;
+    }
 
     boolean hasRequiredDiscreteStance(
         BlockPos geometricFeet,

@@ -11,6 +11,21 @@ import net.minecraft.util.math.BlockPos;
 import org.junit.jupiter.api.Test;
 
 final class ConceptGrowSearchTest {
+    @Test void breakableWallSelectsDigsideAndAnUnbreakableWallCannotBecomeRun() {
+        World world=new World(); BlockPos wall=START.east(2), goal=START.east(4);
+        world.blocks.put(wall,"dirt"); world.blocks.put(wall.up(),"dirt");
+        var from=new com.wavy.andynative.conceptpath.ConceptNodeGenerator.Node(
+            com.wavy.andynative.conceptpath.ConceptProbe.at(world,START),0,"start");
+        var to=new com.wavy.andynative.conceptpath.ConceptNodeGenerator.Node(
+            com.wavy.andynative.conceptpath.ConceptProbe.at(world,goal),0,"goal");
+        var edge=GrowEdgeGenerator.connect(world,from,to).getFirst();
+        assertEquals(GrowEdge.Skill.DIG_SIDE,edge.skill());
+        assertTrue(edge.breaks().containsAll(Set.of(wall,wall.up())));
+        assertEquals(1,RouteConcepts.evaluate(edge,null,goal,world,Set.of())
+            .concepts().get("DIGSIDE").activation());
+        world.blocks.put(wall,"protected");
+        assertTrue(GrowEdgeGenerator.connect(world,from,to).isEmpty());
+    }
     static final BlockPos START=new BlockPos(0,63,0);
     static JsonObject finish(ConceptGrowSearch search) {
         for(int i=0;i<950 && search.running();i++) search.advance(Long.MAX_VALUE);
@@ -25,7 +40,7 @@ final class ConceptGrowSearchTest {
         assertEquals(0,world.blocks.size());
         assertEquals("conceptgrow",result.getAsJsonObject("graph").get("channel").getAsString());
     }
-    @Test void shaftRetainsMotorAndConceptBoundariesAfterSurfaceApproach() {
+    @Test void shaftRetainsMotorBoundaryAfterSurfaceApproach() {
         World world=new World(); BlockPos goal=START.add(4,-4,0);
         world.blocks.put(goal.up(3),"dirt"); world.blocks.put(goal.up(2),"dirt");
         world.blocks.put(goal.up(),"air"); world.blocks.put(goal,"air");
@@ -38,34 +53,30 @@ final class ConceptGrowSearchTest {
         assertEquals(59,steps.get(steps.size()-1).getAsJsonObject().getAsJsonObject("to").get("y").getAsInt());
         assertTrue(result.getAsJsonArray("nodes").size()>=3); assertEquals(4,world.blocks.size());
     }
-    @Test void perceivedSurfaceTravelIsAHypothesisRatherThanAWallDetourSearch() {
+    @Test void aProtectedWallCannotBeReturnedAsAnExecutableRun() {
         World world=new World(); world.corridor=new HashSet<>(); world.open(0,0); world.open(6,0);
         var result=finish(new ConceptGrowSearch(world,START,START.east(6),42));
-        assertEquals("preview",result.get("state").getAsString(),result.toString());
-        assertEquals(2,result.getAsJsonArray("nodes").size());
-        assertFalse(result.getAsJsonArray("steps").get(0).getAsJsonObject().getAsJsonObject("motor_intent")
-            .get("terrain_safety_checked").getAsBoolean());
+        assertFalse(result.get("found").getAsBoolean(),result.toString());
     }
-    @Test void unknownGoalIsUnavailableButTravelDoesNotCertifyALanding() {
+    @Test void unknownGoalAndMissingDigLandingCannotProduceAUsableRoute() {
         World unknown=new World(); unknown.unknown=START.add(2,0,0);
         assertEquals("unavailable",finish(new ConceptGrowSearch(unknown,START,unknown.unknown,1)).get("state").getAsString());
         World empty=new World(); BlockPos goal=START.down(4); empty.noSupport=goal.down();
         var result=finish(new ConceptGrowSearch(empty,START,goal,1));
-        assertTrue(result.get("found").getAsBoolean(),result.toString());
-        assertTrue(result.getAsJsonArray("steps").asList().stream().anyMatch(e ->
-            e.getAsJsonObject().has("motor_intent")));
+        assertFalse(result.get("found").getAsBoolean(),result.toString());
     }
-    @Test void anUnobservedObstacleDoesNotInvalidateAPerceptionOnlyTravelHypothesis() {
+    @Test void aChangedWallInvalidatesAnObservedCorridor() {
         World world=new World(); var search=new ConceptGrowSearch(world,START,START.add(8,0,0),42);
         search.advance(Long.MAX_VALUE);
         assertTrue(search.snapshot("test","minecraft:overworld").get("found").getAsBoolean());
         world.blocks.put(START.add(4,0,0),"protected");
         var result=finish(search);
-        assertEquals("preview",result.get("state").getAsString(),result.toString());
-        assertTrue(result.get("found").getAsBoolean());
+        assertEquals("terrain_changed",result.get("state").getAsString(),result.toString());
+        assertFalse(result.get("found").getAsBoolean());
     }
-    @Test void pruningFramesChargeOnlyTheirDominantConcept() {
-        var search=new ConceptGrowSearch(new World(),START,START.add(24,0,0),42);
+    @Test void weightedBranchesChargeOnlyTheirDominantConcept() {
+        World world=new World(); world.blocks.put(START.east(24),"protected");
+        var search=new ConceptGrowSearch(world,START,START.east(24),42);
         boolean explained=false;
         for(int i=0;i<950 && search.running();i++) {
             search.advance(Long.MAX_VALUE); var frame=search.snapshot("test","minecraft:overworld");
@@ -76,11 +87,11 @@ final class ConceptGrowSearchTest {
                 double charged=score.getAsJsonObject("concepts").asMap().values().stream()
                     .mapToDouble(v -> v.getAsJsonObject().get("charged_cost").getAsDouble()).sum();
                 assertEquals(score.get("dislike").getAsDouble(),charged,1e-9);
-                explained |= c.get("state").getAsString().equals("pruned") && score.has("dominant_concept");
+                explained |= c.get("state").getAsString().equals("active") && c.has("expansion_cost");
             }
         }
         assertTrue(explained);
-        assertEquals("preview",search.snapshot("test","minecraft:overworld").get("state").getAsString());
+        assertFalse(search.snapshot("test","minecraft:overworld").get("found").getAsBoolean());
     }
     @Test void changedConceptEvidenceAlsoInvalidatesACachedPreview() {
         World world=new World(); var search=new ConceptGrowSearch(world,START,START.add(40,0,0),42);
@@ -109,11 +120,12 @@ final class ConceptGrowSearchTest {
         search.cancel("user"); var before=search.snapshot("test","minecraft:overworld"); search.advance(Long.MAX_VALUE);
         assertEquals(before,search.snapshot("test","minecraft:overworld"));
     }
-    @Test void majorConceptChangeCreatesBoundaryButNoiseDoesNot() {
+    @Test void majorConceptChangeKeepsStraightTravelInOneSegment() {
         World world=new World(); world.boundary=true;
         var result=finish(new ConceptGrowSearch(world,START,START.add(40,0,0),42));
         assertEquals("preview",result.get("state").getAsString(),result.toString());
-        assertTrue(result.getAsJsonArray("nodes").size()>=3,result.toString());
+        assertEquals(2,result.getAsJsonArray("nodes").size());
+        assertEquals(1,result.getAsJsonArray("steps").size());
     }
     static class World implements ConceptWorld {
         final Map<BlockPos,String> blocks=new HashMap<>(); Set<BlockPos> corridor;
@@ -122,7 +134,7 @@ final class ConceptGrowSearchTest {
         String material(BlockPos p) {
             if(blocks.containsKey(p)) return blocks.get(p);
             if(corridor!=null) return corridor.contains(p) ? "air" : "protected";
-            return p.getY()>=63 ? "air" : "stone";
+            return p.getY()>=surface(p.getX(),p.getZ()).getY() ? "air" : "stone";
         }
         public boolean known(BlockPos p) { return !p.equals(unknown) && Math.abs(p.getX())<150 && Math.abs(p.getZ())<150; }
         public boolean passable(BlockPos p) { return known(p) && material(p).equals("air"); }

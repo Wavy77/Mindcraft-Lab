@@ -89,6 +89,18 @@ public final class SkillEdgeGenerator {
         trace.supports.add(p.toImmutable()); return true;
     }
 
+    /** Reuse the body sweep for observed surface travel without changing its landing policy. */
+    public static boolean clearTravelBody(ConceptWorld world, BlockPos a, BlockPos b) {
+        if (b.getY()-a.getY()>1) return false; // A tall ledge needs another motor, not an ascending RUN.
+        Trace trace=new Trace();
+        int y=Math.max(a.getY(),b.getY());
+        for (BlockPos p : swept(new BlockPos(a.getX(),y,a.getZ()),new BlockPos(b.getX(),y,b.getZ()))) {
+            if (!body(world,trace,p,a) || !body(world,trace,p.up(),a)) return false;
+        }
+        if (!body(world,trace,b,a) || !body(world,trace,b.up(),a)) return false;
+        return trace.breaks.isEmpty();
+    }
+
     /** Continuous player-width sweep; arbitrary headings, including shallow non-45-degree lines. */
     private static Trace horizontal(ConceptWorld w, BlockPos a, BlockPos b) {
         Trace trace = new Trace();

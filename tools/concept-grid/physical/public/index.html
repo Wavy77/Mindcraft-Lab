@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Physical Diffuser · Mindcraft</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div><p class="eyebrow">MINDCRAFT / CONCEPT GRID</p><h1>Physical Diffuser</h1></div>
+    <nav class="trace-tools" aria-label="Related views">
+      <a href="http://127.0.0.1:8773">Gaussian Concept Grid</a>
+      <a href="http://127.0.0.1:8766/autoporting.html#architecture-evolution">Architecture evolution</a>
+    </nav>
+  </header>
+  <section class="panel stage" aria-label="Episode replay">
+    <div class="stage-bar">
+      <div class="legend"><span class="swatch flat">Start</span><span class="swatch challenge">Challenge</span><span class="swatch end">Endpoint</span><span class="swatch branch">Branch</span></div>
+      <div class="toggles"><label><input id="eye" type="checkbox" checked> Eye rays</label><label><input id="terrain" type="checkbox"> Terrain rays</label></div>
+    </div>
+    <canvas id="world" aria-label="Side view of the block terrain and Andy"></canvas>
+    <div id="palette" class="legend palette" aria-label="Materials in this episode"></div>
+    <div class="transport">
+      <button type="button" id="play">Play</button>
+      <button type="button" id="prev" aria-label="Previous tick">−1</button>
+      <button type="button" id="next" aria-label="Next tick">+1</button>
+      <input type="range" id="timeline" aria-label="Physics tick" min="0" max="0" value="0">
+      <output id="tick">Tick 0</output>
+      <button type="button" id="export">Export replay</button>
+    </div>
+    <div id="readout" class="readout" aria-live="off"></div>
+    <div class="trace-tools motor-tools" aria-label="Manual motor skills">
+      <strong>Run motor</strong>
+      <div id="motor-buttons"></div>
+      <output id="motor-status" role="status"></output>
+    </div>
+    <div id="diffuser-trace" class="trace-tools" hidden>
+      <label>Inspect branch <select id="diffuser-branch"></select></label>
+      <label><input id="show-branches" type="checkbox"> Show explored trajectories</label>
+    </div>
+    <div id="terrain-trace" class="trace-tools" hidden>
+      <label>Motor decision <select id="terrain-decision"></select></label>
+      <output id="terrain-recovery"></output>
+    </div>
+  </section>
+  <details id="perception-inspector" class="panel controls-panel">
+    <summary>Perception stream</summary>
+    <div class="trace-tools">
+      <label>Body <select id="sensor-body"><option value="main">Current trace</option><option value="branch">Manual fork</option></select></label>
+      <label><input id="graph-processor" type="checkbox"> Graph processor</label>
+      <label>Readout <select id="sensor-mode"><option value="rays">Rays and body state</option><option value="vectors">Feature vectors</option><option value="graph">Nodes and relationships</option><option value="attempt">Motor attempt</option></select></label>
+    </div>
+    <pre id="sensor-data" tabindex="0"></pre>
+  </details>
+  <div class="controls">
+    <section class="panel controls-panel" aria-labelledby="terrain-title">
+      <h2 id="terrain-title">Terrain</h2>
+      <div class="fields">
+        <label>Generation<select id="mode"><option value="isolated">Isolated</option><option value="flat">Flat</option><option value="mixed">Mixed</option><option value="impossible">Impossible barrier</option><option value="manual">Manual cells</option></select></label>
+        <label>Shape<select id="shape"><option value="any">Random type</option><option value="bump">Bump</option><option value="hill">Hill</option><option value="wall">Wall</option><option value="gap">Gap</option><option value="overhang">Overhang</option></select></label>
+        <label>Seed<input type="number" id="seed" min="0" max="4294967295" value="42"></label>
+        <label>Difficulty<input type="number" id="difficulty" min="1" max="5" value="1"></label>
+      </div>
+      <details>
+        <summary>Dimensions, spacing and materials</summary>
+        <div class="fields dimensions">
+          <label>Width<input id="width" type="number" value="64"></label>
+          <label>Height<input id="height" type="number" value="24"></label>
+          <label>Start width<input id="start" type="number" value="12"></label>
+          <label>End width<input id="end" type="number" value="12"></label>
+          <label>Floor Y<input id="floor" type="number" value="8"></label>
+          <label>Density<input id="density" type="number" min="0" max="1" step=".05" value=".35"></label>
+          <label>Max height<input id="maxHeight" type="number" placeholder="Auto"></label>
+          <label>Max width<input id="maxWidth" type="number" placeholder="Auto"></label>
+          <label>Max depth<input id="maxDepth" type="number" placeholder="Auto"></label>
+          <label>Spacing<input id="spacing" type="number" placeholder="Auto"></label>
+          <label>Clearance<input id="clearance" type="number" placeholder="Auto"></label>
+        </div>
+        <label>Material weights (JSON)<input id="materials" value='{"stone":3,"dirt":2,"oak_planks":1}'></label>
+      </details>
+      <div id="manual" hidden>
+        <label>Manual cells [x, y, material]<textarea id="cells" rows="4" spellcheck="false">[[22,8,"stone"],[23,8,"stone"]]</textarea></label>
+      </div>
+      <div class="actions"><button type="button" id="new">New seed</button><output id="fixture"></output></div>
+    </section>
+    <section class="panel controls-panel" aria-labelledby="input-title">
+      <div class="trace-tools">
+        <label>Run mode<select id="run-mode"><option value="replay">Raw input replay</option><option value="diffuser">Embodied diffuser</option><option value="hebbian">Hebbian motor learning · tick windows</option><option value="terrain-nodes">Terrain-triggered motor learning</option><option value="terrain-policy">Terrain associations</option></select></label>
+      </div>
+      <div id="diffuser-controls" hidden>
+        <h2>Motor episodes</h2>
+        <div id="skill-choices" class="trace-tools"></div>
+        <div class="trace-tools">
+          <label id="expansion-control">Expansion budget<input id="expansions" type="number" min="1" max="600" value="600"></label>
+          <label>Tick limit per path <input id="max-ticks" type="number" min="1" max="2400" value="1200" aria-describedby="tick-limit-seconds"></label>
+          <output id="tick-limit-seconds" for="max-ticks">60 s simulated</output>
+        </div>
+      </div>
+      <section id="hebbian" aria-labelledby="hebbian-title" hidden>
+        <h2 id="hebbian-title">Diffuser RL Policy</h2>
+        <div class="trace-tools">
+          <label>Perception <select id="learning-encoding"><option value="raw">Raw</option><option value="graphed">Graphed</option></select></label>
+          <label>Policy <select id="learning-mode"><option value="train">Train with diffuser</option><option value="unguided">Uniform diffuser baseline</option><option value="guided">Evaluate with diffuser</option><option value="independent">Evaluate independently</option></select></label>
+          <label id="learning-rule">Learning rule <select id="learning-regime"><option value="branch-preference">Branch preference</option><option value="outcome-modulated">Outcome-modulated</option></select></label>
+        </div>
+        <output id="learning-checkpoint"></output>
+        <button type="button" id="load-terrain-node-model" hidden>Load trained Raw policy</button>
+      </section>
+      <section id="terrain-policy" aria-labelledby="terrain-policy-title" hidden>
+        <h2 id="terrain-policy-title">Terrain associations</h2>
+        <div class="trace-tools">
+          <label>Policy <select id="terrain-policy-mode"><option value="independent">Independent</option><option value="assisted">Use diffuser if stuck</option></select></label>
+        </div>
+      </section>
+      <div id="raw-controls">
+      <h2 id="input-title">Raw input replay</h2>
+      <label>Input segments (JSON)<textarea id="inputs" rows="5" spellcheck="false">[
+  {"ticks": 300, "forward": true}
+]</textarea></label>
+      <details>
+        <summary>Compare a branch from the replay</summary>
+        <label>Fork tick<input type="number" id="fork" min="0" placeholder="Optional"></label>
+        <label>Branch input segments<textarea id="branch" rows="4" spellcheck="false">[
+  {"ticks": 1, "forward": true, "sprint": true, "jump": true},
+  {"ticks": 80, "forward": true, "sprint": true}
+]</textarea></label>
+        <button type="button" id="fork-here">Fork at current tick</button>
+      </details>
+      </div>
+      <div class="actions"><button type="button" id="run" class="primary">Run replay</button><output id="status" role="status"></output></div>
+    </section>
+  </div>
+  <details id="learning-inspector" class="panel controls-panel" hidden>
+    <summary>Hebbian policy trace</summary>
+    <p id="learning-summary"></p>
+    <div class="trace-tools">
+      <label>Decision <select id="learning-decision"></select></label>
+      <label>Matrix <select id="learning-matrix"><option value="weights">Association weights</option><option value="changes">Weight changes this episode</option></select></label>
+    </div>
+    <div class="policy-table"><table id="learning-values"></table></div>
+    <div class="policy-table" id="learning-proposals" hidden><table id="learning-proposal-values"></table></div>
+    <canvas id="learning-weights" role="img" aria-label="Perception-to-skill association matrix"></canvas>
+    <output id="learning-cell"></output>
+  </details>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -11,16 +11,28 @@ import net.minecraft.util.math.BlockPos;
 
 /** Cooperative Concept route pricing. Reuses resource stance geometry; voxel searches are recovery only. */
 class ConceptApproachQueries {
-    private record Key(Object world, BlockPos start, BlockPos goal, Set<BlockPos> protectedBlocks, boolean surfaceOnly) {}
+    private record Key(Object world, BlockPos start, BlockPos goal, Set<BlockPos> protectedBlocks, boolean surfaceOnly, long requirementsRevision) {}
+    private ConstructionRequirements requirements;
+    void requirements(ConstructionRequirements value) {
+        if(requirements!=value) { reset(); requirements=value; }
+    }
+    ConceptWorld world(MinecraftClient client,Set<BlockPos> preserved) { return world(client,preserved,requirements); }
     private record Query(ConceptGrowSearch search, long startedAt) {}
     private final Map<Key, Query> queries = new LinkedHashMap<>();
     private boolean pending, fallback;
     private String reason = "";
     private java.util.function.Consumer<JsonObject> observer = detail -> {};
 
+    record Preview(ConceptGrowSearch search, BlockPos goal, String state, String reason, String dimension) {}
+    private java.util.function.Consumer<Preview> visualization = preview -> {};
+    void visualizeWith(java.util.function.Consumer<Preview> visualization) { this.visualization = visualization; }
+
     void observeWith(java.util.function.Consumer<JsonObject> observer) { this.observer = observer; }
 
-    void reset() { queries.clear(); pending = fallback = false; reason = ""; }
+    private java.nio.file.Path replayDirectory;
+    private java.util.function.Supplier<String> replayRequest = () -> "";
+    void recordWith(java.nio.file.Path directory, java.util.function.Supplier<String> request) { replayDirectory = directory; replayRequest = request; }
+    void reset() { queries.values().forEach(query -> query.search().closeReplay()); queries.clear(); pending = fallback = false; reason = ""; }
     boolean pending() { return pending; }
     boolean fallback() { return fallback; }
     String reason() { return reason; }
@@ -31,6 +43,7 @@ class ConceptApproachQueries {
             var entry = iterator.next();
             var key = entry.getKey(); var value = entry.getValue();
             if (key.world() == client.world && key.start().equals(client.player.getBlockPos())
+                && key.requirementsRevision()==(requirements==null ? 0 : requirements.revision())
                 && key.goal().equals(goal) && value.search().state().equals("preview")
                 && System.nanoTime() - value.startedAt() < 30_000_000_000L
                 && value.search().executionRoute().stream().allMatch(edge ->
@@ -77,57 +90,73 @@ class ConceptApproachQueries {
                 value.submerged(), value.kind() == NativeTargeting.ResourceStanceKind.SUBMERGED_SWIM, result));
     }
 
-    private Optional<VoxelRoutePlanner.Result> route(MinecraftClient client, BlockPos goal,
+    Optional<VoxelRoutePlanner.Result> route(MinecraftClient client, BlockPos goal,
         Set<BlockPos> protectedBlocks, boolean surfaceOnly) {
         pending = fallback = false;
-        var key = new Key(client.world, client.player.getBlockPos(), goal, Set.copyOf(protectedBlocks), surfaceOnly);
+        var key = new Key(client.world, client.player.getBlockPos(), goal, Set.copyOf(protectedBlocks), surfaceOnly,
+            requirements==null ? 0 : requirements.revision());
         var query = queries.get(key);
         if (query == null) {
-            if (queries.size() >= 64) queries.remove(queries.keySet().iterator().next());
+            if (queries.size() >= 64) queries.remove(queries.keySet().iterator().next()).search().closeReplay();
             query = new Query(ConceptGrowSearch.forApproach(world(client, protectedBlocks), key.start(), goal,
                 key.hashCode()), System.nanoTime());
             queries.put(key, query);
-            report("started", goal, "concept_query", query.search());
+            if (replayDirectory != null) query.search().recordTo(replayDirectory, "concept_approach_query", replayRequest.get());
+            report("started", goal, "concept_query", query.search(), client);
         }
         var search = query.search();
         search.advance(PlanningBudget.deadline());
         if (search.running() && System.nanoTime() - query.startedAt() < 5_000_000_000L) {
-            pending = true; reason = "concept_query_pending"; return Optional.empty();
+            pending = true; reason = "concept_query_pending";
+            report("pending", goal, reason, search, client); return Optional.empty();
         }
         if (!search.state().equals("preview")) {
             fallback = true; reason = "concept_query_" + search.state();
-            report("voxel_fallback", goal, reason, search); return Optional.empty();
+            if (!search.running()) search.closeReplay();
+            report("voxel_fallback", goal, reason, search, client); return Optional.empty();
         }
         var route = search.executionRoute();
         String unavailable = route.stream().map(edge -> ConceptApproachTrial.unsupported(edge, protectedBlocks))
             .filter(s -> !s.isEmpty()).findFirst().orElse("");
         if (!unavailable.isEmpty() || (surfaceOnly && route.stream().anyMatch(edge -> !edge.travel()))) {
             fallback = true; reason = unavailable.isEmpty() ? "surface_route_requires_excavation" : unavailable;
-            report("voxel_fallback", goal, reason, search);
+            report("voxel_fallback", goal, reason, search, client);
+            search.closeReplay();
             return Optional.empty();
         }
         reason = "concept_route_found";
-        report("found", goal, reason, search);
+        report("found", goal, reason, search, client);
+        search.closeReplay();
         return Optional.of(receipt(search, route));
     }
 
-    private void report(String state, BlockPos goal, String reason, ConceptGrowSearch search) {
+    private void report(String state, BlockPos goal, String reason, ConceptGrowSearch search, MinecraftClient client) {
+        visualization.accept(new Preview(search, goal, state, reason, client.world.getRegistryKey().getValue().toString()));
+        if (state.equals("pending")) return;
         var detail = new JsonObject(); detail.addProperty("state", state); detail.addProperty("reason", reason);
         detail.add("goal", com.wavy.andynative.conceptpath.ConceptPlan.coord(goal));
         if (Double.isFinite(search.routeCost())) detail.addProperty("cost", search.routeCost());
         detail.addProperty("query_planner", "concept_grow"); observer.accept(detail);
     }
 
-    static ConceptWorld world(MinecraftClient client, Set<BlockPos> protectedBlocks) {
-        var world = new MinecraftGrowWorld(client);
+    static ConceptWorld world(MinecraftClient client, Set<BlockPos> protectedBlocks,ConstructionRequirements requirements) {
+        return withRequirements(new MinecraftGrowWorld(client),protectedBlocks,requirements);
+    }
+    static ConceptWorld withRequirements(ConceptWorld world,Set<BlockPos> protectedBlocks,ConstructionRequirements requirements) {
         return new ConceptWorld() {
             public boolean known(BlockPos p) { return world.known(p); }
             public boolean passable(BlockPos p) { return world.passable(p); }
             public boolean support(BlockPos p) { return world.support(p); }
             public boolean dry(BlockPos p) { return world.dry(p); }
+            public boolean placeable(BlockPos p) { return !protectedBlocks.contains(p) && world.placeable(p); }
             public double breakCost(BlockPos p) { return protectedBlocks.contains(p) ? Double.POSITIVE_INFINITY : world.breakCost(p); }
+            public double restorationCost(BlockPos p) { return requirements==null ? 0 : requirements.restorationCost(p); }
+            public com.google.gson.JsonArray predictedRepairs(Set<BlockPos> removed) {
+                return requirements==null ? new com.google.gson.JsonArray() : requirements.predictedRepairs(removed);
+            }
             public BlockPos surface(int x, int z) { return world.surface(x, z); }
             public JsonObject features(BlockPos p) { return world.features(p); }
+            public com.wavy.andynative.perception.ViewSensor vision() { return world.vision(); }
         };
     }
 
@@ -139,11 +168,13 @@ class ConceptApproachQueries {
             var move = switch (edge.skill()) {
                 case RUN -> edge.to().getY() < edge.from().getY() ? VoxelRoutePlanner.Move.DROP : VoxelRoutePlanner.Move.WALK;
                 case ASCENDING -> VoxelRoutePlanner.Move.STEP_UP;
+                case BRIDGE -> VoxelRoutePlanner.Move.SLOW_BRIDGE;
                 case DIG_DOWN -> VoxelRoutePlanner.Move.DIG_DOWN;
                 case DIG_SIDE -> VoxelRoutePlanner.Move.DIG_HORIZONTAL;
                 default -> throw new IllegalStateException("unsupported Concept route receipt");
             };
-            steps.add(new VoxelRoutePlanner.RouteStep(edge.to(), move, List.copyOf(edge.breaks()), List.of()));
+            steps.add(new VoxelRoutePlanner.RouteStep(edge.to(), move, List.copyOf(edge.breaks()),
+                edge.skill()==GrowEdge.Skill.BRIDGE ? List.copyOf(edge.requiredSupports()) : List.of()));
         }
         double cost = search.routeCost();
         return new VoxelRoutePlanner.Result(VoxelRoutePlanner.Status.FOUND, steps, 0, cost, "concept_macro_receipt");

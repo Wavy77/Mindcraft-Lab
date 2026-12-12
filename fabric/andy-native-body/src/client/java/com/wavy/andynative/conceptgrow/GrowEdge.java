@@ -11,7 +11,7 @@ import net.minecraft.util.math.BlockPos;
 record GrowEdge(Skill skill, BlockPos from, BlockPos to, Set<BlockPos> breaks,
     Set<BlockPos> requiredSupports, List<ConceptProbe.Sample> evidence, int conceptChanges,
     double rise, double descent, String direction) {
-    enum Skill { RUN, ASCENDING, DIG_DOWN, DIG_UP, DIG_SIDE, DIG_STAIR_DOWN, DIG_STAIR_UP, SWIM, PLACE }
+    enum Skill { RUN, ASCENDING, BRIDGE, DIG_DOWN, DIG_UP, DIG_SIDE, DIG_STAIR_DOWN, DIG_STAIR_UP, SWIM, PLACE }
     GrowEdge(Skill skill,BlockPos from,BlockPos to,Set<BlockPos> breaks,Set<BlockPos> supports,
         List<ConceptProbe.Sample> evidence,int changes,double rise,double descent) {
         this(skill,from,to,breaks,supports,evidence,changes,rise,descent,bearing(from,to));

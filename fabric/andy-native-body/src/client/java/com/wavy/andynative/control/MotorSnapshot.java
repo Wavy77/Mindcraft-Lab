@@ -33,6 +33,30 @@ public record MotorSnapshot(
         );
     }
 
+    /** Manual direction and aim take priority in the channels they actively use. */
+    public MotorSnapshot withPanelInput(MotorSnapshot panel) {
+        boolean longitudinal = forward || backward;
+        boolean lateral = left || right;
+        boolean interacting = attack || use;
+        boolean looking = mouseDx != 0 || mouseDy != 0;
+        return new MotorSnapshot(
+            longitudinal ? forward : panel.forward, longitudinal ? backward : panel.backward,
+            lateral ? left : panel.left, lateral ? right : panel.right,
+            jump || panel.jump, sprint || panel.sprint, sneak || panel.sneak,
+            interacting ? attack : panel.attack, interacting ? use : panel.use,
+            hotbarSlot >= 0 ? hotbarSlot : panel.hotbarSlot,
+            looking ? mouseDx : panel.mouseDx, looking ? mouseDy : panel.mouseDy
+        );
+    }
+
+    public MotorSnapshot extraKeysOver(MotorSnapshot physical) {
+        return new MotorSnapshot(
+            forward && !physical.forward, backward && !physical.backward, left && !physical.left, right && !physical.right,
+            jump && !physical.jump, sprint && !physical.sprint, sneak && !physical.sneak,
+            attack && !physical.attack, use && !physical.use, -1, 0, 0
+        );
+    }
+
     public JsonObject toJson() {
         JsonObject object = new JsonObject();
         object.addProperty("forward", forward);

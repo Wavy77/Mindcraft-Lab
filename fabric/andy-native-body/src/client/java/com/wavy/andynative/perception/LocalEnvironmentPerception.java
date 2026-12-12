@@ -19,6 +19,15 @@ public final class LocalEnvironmentPerception {
 
     public void tick(MinecraftClient client) { visible.tick(client); }
 
+    public long observationContext(MinecraftClient client) {
+        return client.world == world && client.player == player ? context : -1;
+    }
+
+    /** Tick-rate body concepts must use this eye pose, not the cached 500 ms environment. */
+    public JsonObject liveView(MinecraftClient client) {
+        return visible.sample(client, sequence, client.world!=null && client.player!=null);
+    }
+
     public interface Field {
         boolean loaded(int x, int z);
         boolean sky(int x, int y, int z);

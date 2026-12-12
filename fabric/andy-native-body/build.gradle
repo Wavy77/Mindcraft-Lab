@@ -22,6 +22,8 @@ loom {
             name = "Andy Native Body Client"
             runDir = "run/andy"
             vmArg "-Dandy.native.role=BODY"
+            def bodySocket = providers.environmentVariable("ANDY_NATIVE_SOCKET").orNull
+            if (bodySocket) vmArg "-Dandy.native.socket=${bodySocket}"
             programArgs "--username", "andy"
         }
         operatorClient {
@@ -50,6 +52,11 @@ dependencies {
 }
 
 processResources {
+    from("../../src/native") {
+        include "*_concept.json", "diffusion_concepts.json"
+        into "andy"
+    }
+    from("../../src/native/perception_schema.json") { into "andy" }
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") {
         expand "version": inputs.properties.version
@@ -77,3 +84,31 @@ publishing {
         }
     }
 }
+
+// Optional isolated observer/HUD runtime validation; excluded from the shipping JAR.
+sourceSets {
+    observationProbe {
+        java.srcDir '../../tools/observational-hud-probe/src'
+        resources.srcDir '../../tools/observational-hud-probe/resources'
+        compileClasspath += sourceSets.client.compileClasspath + sourceSets.client.output + sourceSets.main.output
+    }
+}
+tasks.named('compileObservationProbeJava') { dependsOn tasks.named('clientClasses') }
+tasks.register('observationProbeJar', Jar) {
+    dependsOn tasks.named('observationProbeClasses')
+    from sourceSets.observationProbe.output
+    archiveClassifier = 'observation-probe-dev'
+}
+tasks.register('remapObservationProbeJar', net.fabricmc.loom.task.RemapJarTask) {
+    dependsOn tasks.named('observationProbeJar')
+    inputFile = tasks.named('observationProbeJar').flatMap { it.archiveFile }
+    archiveClassifier = 'observation-probe'
+    addNestedDependencies = false
+}
+
+// Exercise the same pure goal policy in the dependency-free Gaussian grid on every native test run.
+tasks.register('conceptGridSmoke', Exec) {
+    workingDir rootProject.projectDir
+    commandLine 'sh', '../../tools/concept-grid/run.sh', 'test'
+}
+tasks.named('test') { dependsOn tasks.named('conceptGridSmoke') }

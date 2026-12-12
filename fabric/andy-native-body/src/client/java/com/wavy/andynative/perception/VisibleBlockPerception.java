@@ -71,57 +71,24 @@ public final class VisibleBlockPerception {
     }
 
     public JsonObject sample(MinecraftClient client, long sampleId, boolean environmentValid) {
-        long startedNanos = System.nanoTime();
         context(client);
-        JsonObject result = new JsonObject();
-        result.addProperty("source", "world_raycast");
-        result.addProperty("visibility_model", "outline_first_hit_with_fluids");
-        result.addProperty("sample_id", sampleId);
-        result.addProperty("observed_at_ms", System.currentTimeMillis());
-        result.addProperty("grid_width", ViewRayGrid.WIDTH);
-        result.addProperty("range", ViewRayGrid.RANGE);
-        boolean valid = environmentValid && client.world != null && client.player != null;
-        result.addProperty("valid", valid);
-        JsonArray hits = new JsonArray(), rays = new JsonArray();
-        result.add("blocks", hits); result.add("rays", rays);
-        if (!valid) { PerceptionView.publish(client, sampleId, List.of(), false); return result; }
-        Vec3d eye = client.player.getEyePos();
-        float yaw = client.player.getYaw(), pitch = client.player.getPitch();
-        // Use the most recently rendered dynamic FOV, observed without calling private client methods.
-        double fov = ViewRayGrid.renderedFov(client.options.getFov().getValue());
-        double aspect = client.getWindow().getFramebufferWidth() / (double) Math.max(1, client.getWindow().getFramebufferHeight());
-        result.add("eye", vector(eye)); result.addProperty("yaw", yaw); result.addProperty("pitch", pitch);
-        result.addProperty("vertical_fov", fov); result.addProperty("aspect", aspect);
-        var unique = new LinkedHashMap<BlockPos, JsonObject>();
-        int knownRays = 0;
-        for (Vec3d direction : ViewRayGrid.directions(yaw, pitch, fov, aspect)) {
-            double reach = ViewRayGrid.RANGE;
-            boolean clipped = false;
-            for (double distance = 0; distance <= ViewRayGrid.RANGE; distance += .5) {
-                if (!client.world.isChunkLoaded(BlockPos.ofFloored(eye.add(direction.multiply(distance))))) {
-                    reach = Math.max(0, distance - .5); clipped = true; break;
-                }
-            }
-            var hit = client.world.raycast(new RaycastContext(eye, eye.add(direction.multiply(reach)),
-                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.ANY, client.player));
-            JsonObject ray = new JsonObject(); ray.add("direction", vector(direction));
-            ray.addProperty("type", hit.getType() == HitResult.Type.BLOCK ? "block" : clipped ? "unavailable" : "miss");
-            if (hit.getType() == HitResult.Type.BLOCK && client.world.isChunkLoaded(hit.getBlockPos())) {
-                BlockPos position = hit.getBlockPos().toImmutable();
-                var state = client.world.getBlockState(position); var fluid = state.getFluidState();
-                JsonObject observed = coordinate(position);
-                observed.addProperty("block", Registries.BLOCK.getId(state.getBlock()).toString());
-                observed.addProperty("fluid", fluid.isEmpty() ? "empty" : Registries.FLUID.getId(fluid.getFluid()).toString());
-                observed.addProperty("source_fluid", !fluid.isEmpty() && fluid.isStill());
-                observed.addProperty("face", hit.getSide().asString());
-                observed.add("hit", vector(hit.getPos())); observed.addProperty("distance", eye.distanceTo(hit.getPos()));
-                unique.putIfAbsent(position, observed);
-                ray.add("block", coordinate(position)); knownRays++;
-            } else if (!clipped) knownRays++;
-            rays.add(ray);
+        boolean valid=environmentValid && client.world!=null && client.player!=null;
+        JsonObject result;
+        if(valid) result=EyeRayPerception.sample(EyeRayPerception.minecraft(client,java.util.Set.of(),java.util.Set.of()),
+            EyeRayPerception.livePose(client),false);
+        else {
+            result=new JsonObject(); result.addProperty("valid",false);
+            result.add("blocks",new JsonArray()); result.add("rays",new JsonArray());
         }
-        for (JsonObject observed : unique.values()) hits.add(observed);
-        result.addProperty("coverage", knownRays / 49.0);
+        result.addProperty("sample_id",sampleId);
+        result.addProperty("observed_at_ms",System.currentTimeMillis());
+        if(!valid) { PerceptionView.publish(client,sampleId,List.of(),false);return result; }
+        var unique=new LinkedHashMap<BlockPos,JsonObject>();
+        for(var entry:result.getAsJsonArray("blocks")) {
+            var observed=entry.getAsJsonObject();
+            unique.put(new BlockPos(observed.get("x").getAsInt(),observed.get("y").getAsInt(),observed.get("z").getAsInt()),observed);
+        }
+        int knownRays=(int)Math.round(result.get("coverage").getAsDouble()*49);
         // Any lava observation can seed a cycle; source hits take precedence over flowing-only hits.
         var lavaHit = unique.entrySet().stream().filter(e -> e.getValue().get("fluid").getAsString().contains("lava"))
             .min(java.util.Comparator.<java.util.Map.Entry<BlockPos, JsonObject>, Boolean>comparing(
@@ -140,8 +107,6 @@ public final class VisibleBlockPerception {
             assessment.addProperty("state", seed == null ? "no_lava_observed" : "probe_pending");
         }
         result.add("lava_patch", assessment);
-        result.addProperty("ray_count", rays.size());
-        result.addProperty("sampling_elapsed_us", (System.nanoTime() - startedNanos) / 1000);
         PerceptionView.publish(client, sampleId, List.copyOf(unique.keySet()), true);
         return result;
     }

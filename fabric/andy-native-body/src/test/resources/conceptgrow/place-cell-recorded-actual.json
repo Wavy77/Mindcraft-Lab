@@ -1,0 +1,1605 @@
+{
+  "source": "In-world geto TREE run, 2026-11-12 PST; cached environment view at body tick 2024; pose comes from the view itself",
+  "view": {
+    "source": "world_raycast",
+    "hypothetical": false,
+    "visibility_model": "outline_first_hit_with_fluids",
+    "grid_width": 7,
+    "range": 32,
+    "valid": true,
+    "observed_at_ms": 1794545783532,
+    "eye": {
+      "x": 1.7971480210398167,
+      "y": 65.62000000476837,
+      "z": -9.202568357270602
+    },
+    "yaw": 135.02312,
+    "pitch": 0,
+    "vertical_fov": 90,
+    "aspect": 1.7791666666666666,
+    "rays": [
+      {
+        "direction": {
+          "x": -0.8861407519174973,
+          "y": 0.42537615295273495,
+          "z": 0.18387413165049532
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 67,
+          "z": -9
+        },
+        "distance": 4.285039383216788,
+        "hit": {
+          "x": -2,
+          "y": 67.44275357285208,
+          "z": -8.41466046159344
+        }
+      },
+      {
+        "direction": {
+          "x": -0.8570646192148723,
+          "y": 0.5151648731301178,
+          "z": 0.006737357263470956
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.7553721947206481,
+          "y": 0.607140257096613,
+          "z": -0.2465634921385766
+        },
+        "type": "block",
+        "block": {
+          "x": -2,
+          "y": 68,
+          "z": -11
+        },
+        "distance": 3.9200167793401706,
+        "hit": {
+          "x": -1.1639236569121343,
+          "y": 68,
+          "z": -10.169101383626531
+        }
+      },
+      {
+        "direction": {
+          "x": -0.5366588359337838,
+          "y": 0.6507913734559685,
+          "z": -0.5370920610561007
+        },
+        "type": "block",
+        "block": {
+          "x": -1,
+          "y": 69,
+          "z": -12
+        },
+        "distance": 5.193676703614625,
+        "hit": {
+          "x": -0.9900844729384202,
+          "y": 69,
+          "z": -11.992050882474036
+        }
+      },
+      {
+        "direction": {
+          "x": -0.245953873545226,
+          "y": 0.607140257096613,
+          "z": -0.7555709101737292
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.007428952842014778,
+          "y": 0.5151648731301178,
+          "z": -0.8570589035489339
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.1845891321861669,
+          "y": 0.42537615295273495,
+          "z": -0.8859920884397834
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.9343468883801753,
+          "y": 0.29901110257596425,
+          "z": 0.19387690092063656
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 66,
+          "z": -9
+        },
+        "distance": 4.063959615280273,
+        "hit": {
+          "x": -2,
+          "y": 66.83516905015752,
+          "z": -8.41466046159344
+        }
+      },
+      {
+        "direction": {
+          "x": -0.9282212222106546,
+          "y": 0.37195714882026476,
+          "z": 0.007296717019187768
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.8470707142246634,
+          "y": 0.4538960923791736,
+          "z": -0.2764951038008365
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.613692857603658,
+          "y": 0.4961389383568337,
+          "z": -0.6141882694845371
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.2758114804680169,
+          "y": 0.45389609237917355,
+          "z": -0.8472935527696155
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.008045731362796424,
+          "y": 0.37195714882026476,
+          "z": -0.9282150320094676
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.19463079754964197,
+          "y": 0.2990111025759643,
+          "z": -0.9341901375959267
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.9673425531312231,
+          "y": 0.1547852125252245,
+          "z": 0.20072349858720526
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 66,
+          "z": -9
+        },
+        "distance": 3.925339590146946,
+        "hit": {
+          "x": -2,
+          "y": 66.22758452746294,
+          "z": -8.41466046159344
+        }
+      },
+      {
+        "direction": {
+          "x": -0.9804835758829,
+          "y": 0.19644986918201224,
+          "z": 0.0077075496918074205
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.9212277971062733,
+          "y": 0.24681628716224893,
+          "z": -0.3007009581464039
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.6796257297675966,
+          "y": 0.27472112789737796,
+          "z": -0.6801743668535695
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.2999574867851962,
+          "y": 0.2468162871622489,
+          "z": -0.9214701441245674
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.00849873636631585,
+          "y": 0.19644986918201224,
+          "z": -0.9804770371500527
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.2015040184337083,
+          "y": 0.1547852125252245,
+          "z": -0.9671802668265047
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.9791430427225356,
+          "y": 0,
+          "z": 0.20317209918700627
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 65,
+          "z": -9
+        },
+        "distance": 3.8780319681195268,
+        "hit": {
+          "x": -2,
+          "y": 65.62000000476837,
+          "z": -8.41466046159344
+        }
+      },
+      {
+        "direction": {
+          "x": -0.99996910402554,
+          "y": 0,
+          "z": 0.007860724798586002
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.9506383721176823,
+          "y": 0,
+          "z": -0.31030095948521186
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.7068214280415099,
+          "y": 0,
+          "z": -0.7073920192236838
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.30953375249606685,
+          "y": 0,
+          "z": -0.9508884561638675
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.008667635030929996,
+          "y": 0,
+          "z": -0.9999624353459337
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": 0.2039621404965057,
+          "y": 0,
+          "z": -0.9789787767076893
+        },
+        "type": "miss"
+      },
+      {
+        "direction": {
+          "x": -0.9673425531312231,
+          "y": -0.15478521252522456,
+          "z": 0.20072349858720526
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 65,
+          "z": -9
+        },
+        "distance": 3.925339590146946,
+        "hit": {
+          "x": -2,
+          "y": 65.0124154820738,
+          "z": -8.41466046159344
+        }
+      },
+      {
+        "direction": {
+          "x": -0.9804835758829,
+          "y": -0.19644986918201232,
+          "z": 0.0077075496918074205
+        },
+        "type": "block",
+        "block": {
+          "x": -7,
+          "y": 63,
+          "z": -10
+        },
+        "distance": 8.246378638549409,
+        "hit": {
+          "x": -6.288290794569468,
+          "y": 64,
+          "z": -9.139008984136524
+        }
+      },
+      {
+        "direction": {
+          "x": -0.9212277971062731,
+          "y": -0.246816287162249,
+          "z": -0.30070095814640385
+        },
+        "type": "block",
+        "block": {
+          "x": -5,
+          "y": 63,
+          "z": -12
+        },
+        "distance": 6.563586315126101,
+        "hit": {
+          "x": -4.2494101411606815,
+          "y": 64,
+          "z": -11.176245051105646
+        }
+      },
+      {
+        "direction": {
+          "x": -0.6796257297675966,
+          "y": -0.27472112789737807,
+          "z": -0.6801743668535695
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 63,
+          "z": -14
+        },
+        "distance": 5.896889027674355,
+        "hit": {
+          "x": -2.2105294877518995,
+          "y": 64,
+          "z": -13.213481118074768
+        }
+      },
+      {
+        "direction": {
+          "x": -0.2999574867851962,
+          "y": -0.246816287162249,
+          "z": -0.9214701441245674
+        },
+        "type": "block",
+        "block": {
+          "x": -1,
+          "y": 63,
+          "z": -16
+        },
+        "distance": 6.563586315126102,
+        "hit": {
+          "x": -0.1716488343431153,
+          "y": 64,
+          "z": -15.25071718504389
+        }
+      },
+      {
+        "direction": {
+          "x": 0.00849873636631585,
+          "y": -0.19644986918201232,
+          "z": -0.9804770371500527
+        },
+        "type": "block",
+        "block": {
+          "x": 1,
+          "y": 63,
+          "z": -18
+        },
+        "distance": 8.246378638549407,
+        "hit": {
+          "x": 1.8672318190656667,
+          "y": 64,
+          "z": -17.28795325201301
+        }
+      },
+      {
+        "direction": {
+          "x": 0.2015040184337083,
+          "y": -0.15478521252522456,
+          "z": -0.9671802668265047
+        },
+        "type": "block",
+        "block": {
+          "x": 3,
+          "y": 63,
+          "z": -20
+        },
+        "distance": 10.466116099458592,
+        "hit": {
+          "x": 3.906112472474452,
+          "y": 64,
+          "z": -19.32518931898214
+        }
+      },
+      {
+        "direction": {
+          "x": -0.9343468883801753,
+          "y": -0.29901110257596425,
+          "z": 0.19387690092063656
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 64,
+          "z": -9
+        },
+        "distance": 4.063959615280273,
+        "hit": {
+          "x": -2,
+          "y": 64.40483095937923,
+          "z": -8.41466046159344
+        }
+      },
+      {
+        "direction": {
+          "x": -0.9282212222106546,
+          "y": -0.37195714882026476,
+          "z": 0.007296717019187768
+        },
+        "type": "block",
+        "block": {
+          "x": -3,
+          "y": 63,
+          "z": -10
+        },
+        "distance": 4.355340420009457,
+        "hit": {
+          "x": -2.2455713867648273,
+          "y": 64,
+          "z": -9.170788670703562
+        }
+      },
+      {
+        "direction": {
+          "x": -0.8470707142246634,
+          "y": -0.4538960923791736,
+          "z": -0.2764951038008365
+        },
+        "type": "block",
+        "block": {
+          "x": -2,
+          "y": 63,
+          "z": -11
+        },
+        "distance": 3.569098813512287,
+        "hit": {
+          "x": -1.2261310600604352,
+          "y": 64,
+          "z": -10.189406704188125
+        }
+      },
+      {
+        "direction": {
+          "x": -0.613692857603658,
+          "y": -0.4961389383568337,
+          "z": -0.6141882694845371
+        },
+        "type": "block",
+        "block": {
+          "x": -1,
+          "y": 63,
+          "z": -12
+        },
+        "distance": 3.2652143976718726,
+        "hit": {
+          "x": -0.20669073335604193,
+          "y": 64,
+          "z": -11.208024737672684
+        }
+      },
+      {
+        "direction": {
+          "x": -0.2758114804680169,
+          "y": -0.45389609237917355,
+          "z": -0.8472935527696155
+        },
+        "type": "block",
+        "block": {
+          "x": 0,
+          "y": 63,
+          "z": -13
+        },
+        "distance": 3.5690988135122863,
+        "hit": {
+          "x": 0.8127495933483503,
+          "y": 64,
+          "z": -12.226642771157247
+        }
+      },
+      {
+        "direction": {
+          "x": 0.008045731362796424,
+          "y": -0.37195714882026476,
+          "z": -0.9282150320094676
+        },
+        "type": "block",
+        "block": {
+          "x": 1,
+          "y": 63,
+          "z": -14
+        },
+        "distance": 4.355340420009457,
+        "hit": {
+          "x": 1.8321899200527418,
+          "y": 64,
+          "z": -13.24526080464181
+        }
+      },
+      {
+        "direction": {
+          "x": 0.19463079754964197,
+          "y": -0.2990111025759643,
+          "z": -0.9341901375959267
+        },
+        "type": "block",
+        "block": {
+          "x": 2,
+          "y": 63,
+          "z": -15
+        },
+        "distance": 5.417859038718497,
+        "hit": {
+          "x": 2.851630246757134,
+          "y": 64,
+          "z": -14.26387883812637
+        }
+      },
+      {
+        "direction": {
+          "x": -0.8861407519174973,
+          "y": -0.42537615295273495,
+          "z": 0.18387413165049532
+        },
+        "type": "block",
+        "block": {
+          "x": -2,
+          "y": 63,
+          "z": -9
+        },
+        "distance": 3.808394037896091,
+        "hit": {
+          "x": -1.5776251352995396,
+          "y": 64,
+          "z": -8.502303210569535
+        }
+      },
+      {
+        "direction": {
+          "x": -0.8570646192148723,
+          "y": -0.5151648731301178,
+          "z": 0.006737357263470956
+        },
+        "type": "block",
+        "block": {
+          "x": -1,
+          "y": 63,
+          "z": -10
+        },
+        "distance": 3.1446243508904765,
+        "hit": {
+          "x": -0.897998250829944,
+          "y": 64,
+          "z": -9.181381899559243
+        }
+      },
+      {
+        "direction": {
+          "x": -0.7553721947206481,
+          "y": -0.607140257096613,
+          "z": -0.2465634921385766
+        },
+        "type": "block",
+        "block": {
+          "x": -1,
+          "y": 63,
+          "z": -10
+        },
+        "distance": 2.668246728548893,
+        "hit": {
+          "x": -0.2183713663603497,
+          "y": 64,
+          "z": -9.86046058854895
+        }
+      },
+      {
+        "direction": {
+          "x": -0.5366588359337838,
+          "y": -0.6507913734559685,
+          "z": -0.5370920610561007
+        },
+        "type": "block",
+        "block": {
+          "x": 0,
+          "y": 63,
+          "z": -11
+        },
+        "distance": 2.489277010796115,
+        "hit": {
+          "x": 0.46125551810924437,
+          "y": 64,
+          "z": -10.539539277538656
+        }
+      },
+      {
+        "direction": {
+          "x": -0.245953873545226,
+          "y": -0.607140257096613,
+          "z": -0.7555709101737292
+        },
+        "type": "block",
+        "block": {
+          "x": 1,
+          "y": 63,
+          "z": -12
+        },
+        "distance": 2.6682467285488936,
+        "hit": {
+          "x": 1.1408824025788395,
+          "y": 64,
+          "z": -11.218617966528365
+        }
+      },
+      {
+        "direction": {
+          "x": 0.007428952842014778,
+          "y": -0.5151648731301178,
+          "z": -0.8570589035489339
+        },
+        "type": "block",
+        "block": {
+          "x": 1,
+          "y": 63,
+          "z": -12
+        },
+        "distance": 3.1446243508904765,
+        "hit": {
+          "x": 1.8205092870484334,
+          "y": 64,
+          "z": -11.897696655518072
+        }
+      },
+      {
+        "direction": {
+          "x": 0.1845891321861669,
+          "y": -0.42537615295273495,
+          "z": -0.8859920884397834
+        },
+        "type": "block",
+        "block": {
+          "x": 2,
+          "y": 63,
+          "z": -13
+        },
+        "distance": 3.8083940378960914,
+        "hit": {
+          "x": 2.5001361715180286,
+          "y": 64,
+          "z": -12.57677534450778
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "x": -3,
+        "y": 67,
+        "z": -9,
+        "block": "minecraft:oak_log",
+        "block_state": "Block{minecraft:oak_log}[axis=y]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -3,
+            "min_y": 67,
+            "min_z": -9,
+            "max_x": -2,
+            "max_y": 68,
+            "max_z": -8
+          }
+        ],
+        "geological": false,
+        "face": "east",
+        "hit": {
+          "x": -2,
+          "y": 67.44275357285208,
+          "z": -8.41466046159344
+        },
+        "distance": 4.285039383216788
+      },
+      {
+        "x": -2,
+        "y": 68,
+        "z": -11,
+        "block": "minecraft:oak_log",
+        "block_state": "Block{minecraft:oak_log}[axis=z]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -2,
+            "min_y": 68,
+            "min_z": -11,
+            "max_x": -1,
+            "max_y": 69,
+            "max_z": -10
+          }
+        ],
+        "geological": false,
+        "face": "down",
+        "hit": {
+          "x": -1.1639236569121343,
+          "y": 68,
+          "z": -10.169101383626531
+        },
+        "distance": 3.9200167793401706
+      },
+      {
+        "x": -1,
+        "y": 69,
+        "z": -12,
+        "block": "minecraft:oak_log",
+        "block_state": "Block{minecraft:oak_log}[axis=z]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -1,
+            "min_y": 69,
+            "min_z": -12,
+            "max_x": 0,
+            "max_y": 70,
+            "max_z": -11
+          }
+        ],
+        "geological": false,
+        "face": "down",
+        "hit": {
+          "x": -0.9900844729384202,
+          "y": 69,
+          "z": -11.992050882474036
+        },
+        "distance": 5.193676703614625
+      },
+      {
+        "x": -3,
+        "y": 66,
+        "z": -9,
+        "block": "minecraft:oak_log",
+        "block_state": "Block{minecraft:oak_log}[axis=y]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -3,
+            "min_y": 66,
+            "min_z": -9,
+            "max_x": -2,
+            "max_y": 67,
+            "max_z": -8
+          }
+        ],
+        "geological": false,
+        "face": "east",
+        "hit": {
+          "x": -2,
+          "y": 66.83516905015752,
+          "z": -8.41466046159344
+        },
+        "distance": 4.063959615280273
+      },
+      {
+        "x": -3,
+        "y": 65,
+        "z": -9,
+        "block": "minecraft:oak_log",
+        "block_state": "Block{minecraft:oak_log}[axis=y]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -3,
+            "min_y": 65,
+            "min_z": -9,
+            "max_x": -2,
+            "max_y": 66,
+            "max_z": -8
+          }
+        ],
+        "geological": false,
+        "face": "east",
+        "hit": {
+          "x": -2,
+          "y": 65.62000000476837,
+          "z": -8.41466046159344
+        },
+        "distance": 3.8780319681195268
+      },
+      {
+        "x": -7,
+        "y": 63,
+        "z": -10,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -7,
+            "min_y": 63,
+            "min_z": -10,
+            "max_x": -6,
+            "max_y": 64,
+            "max_z": -9
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -6.288290794569468,
+          "y": 64,
+          "z": -9.139008984136524
+        },
+        "distance": 8.246378638549409
+      },
+      {
+        "x": -5,
+        "y": 63,
+        "z": -12,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -5,
+            "min_y": 63,
+            "min_z": -12,
+            "max_x": -4,
+            "max_y": 64,
+            "max_z": -11
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -4.2494101411606815,
+          "y": 64,
+          "z": -11.176245051105646
+        },
+        "distance": 6.563586315126101
+      },
+      {
+        "x": -3,
+        "y": 63,
+        "z": -14,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -3,
+            "min_y": 63,
+            "min_z": -14,
+            "max_x": -2,
+            "max_y": 64,
+            "max_z": -13
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -2.2105294877518995,
+          "y": 64,
+          "z": -13.213481118074768
+        },
+        "distance": 5.896889027674355
+      },
+      {
+        "x": -1,
+        "y": 63,
+        "z": -16,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -1,
+            "min_y": 63,
+            "min_z": -16,
+            "max_x": 0,
+            "max_y": 64,
+            "max_z": -15
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -0.1716488343431153,
+          "y": 64,
+          "z": -15.25071718504389
+        },
+        "distance": 6.563586315126102
+      },
+      {
+        "x": 1,
+        "y": 63,
+        "z": -18,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 1,
+            "min_y": 63,
+            "min_z": -18,
+            "max_x": 2,
+            "max_y": 64,
+            "max_z": -17
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 1.8672318190656667,
+          "y": 64,
+          "z": -17.28795325201301
+        },
+        "distance": 8.246378638549407
+      },
+      {
+        "x": 3,
+        "y": 63,
+        "z": -20,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 3,
+            "min_y": 63,
+            "min_z": -20,
+            "max_x": 4,
+            "max_y": 64,
+            "max_z": -19
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 3.906112472474452,
+          "y": 64,
+          "z": -19.32518931898214
+        },
+        "distance": 10.466116099458592
+      },
+      {
+        "x": -3,
+        "y": 64,
+        "z": -9,
+        "block": "minecraft:oak_log",
+        "block_state": "Block{minecraft:oak_log}[axis=y]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -3,
+            "min_y": 64,
+            "min_z": -9,
+            "max_x": -2,
+            "max_y": 65,
+            "max_z": -8
+          }
+        ],
+        "geological": false,
+        "face": "east",
+        "hit": {
+          "x": -2,
+          "y": 64.40483095937923,
+          "z": -8.41466046159344
+        },
+        "distance": 4.063959615280273
+      },
+      {
+        "x": -3,
+        "y": 63,
+        "z": -10,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -3,
+            "min_y": 63,
+            "min_z": -10,
+            "max_x": -2,
+            "max_y": 64,
+            "max_z": -9
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -2.2455713867648273,
+          "y": 64,
+          "z": -9.170788670703562
+        },
+        "distance": 4.355340420009457
+      },
+      {
+        "x": -2,
+        "y": 63,
+        "z": -11,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -2,
+            "min_y": 63,
+            "min_z": -11,
+            "max_x": -1,
+            "max_y": 64,
+            "max_z": -10
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -1.2261310600604352,
+          "y": 64,
+          "z": -10.189406704188125
+        },
+        "distance": 3.569098813512287
+      },
+      {
+        "x": -1,
+        "y": 63,
+        "z": -12,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -1,
+            "min_y": 63,
+            "min_z": -12,
+            "max_x": 0,
+            "max_y": 64,
+            "max_z": -11
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -0.20669073335604193,
+          "y": 64,
+          "z": -11.208024737672684
+        },
+        "distance": 3.2652143976718726
+      },
+      {
+        "x": 0,
+        "y": 63,
+        "z": -13,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 0,
+            "min_y": 63,
+            "min_z": -13,
+            "max_x": 1,
+            "max_y": 64,
+            "max_z": -12
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 0.8127495933483503,
+          "y": 64,
+          "z": -12.226642771157247
+        },
+        "distance": 3.5690988135122863
+      },
+      {
+        "x": 1,
+        "y": 63,
+        "z": -14,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 1,
+            "min_y": 63,
+            "min_z": -14,
+            "max_x": 2,
+            "max_y": 64,
+            "max_z": -13
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 1.8321899200527418,
+          "y": 64,
+          "z": -13.24526080464181
+        },
+        "distance": 4.355340420009457
+      },
+      {
+        "x": 2,
+        "y": 63,
+        "z": -15,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 2,
+            "min_y": 63,
+            "min_z": -15,
+            "max_x": 3,
+            "max_y": 64,
+            "max_z": -14
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 2.851630246757134,
+          "y": 64,
+          "z": -14.26387883812637
+        },
+        "distance": 5.417859038718497
+      },
+      {
+        "x": -2,
+        "y": 63,
+        "z": -9,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -2,
+            "min_y": 63,
+            "min_z": -9,
+            "max_x": -1,
+            "max_y": 64,
+            "max_z": -8
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -1.5776251352995396,
+          "y": 64,
+          "z": -8.502303210569535
+        },
+        "distance": 3.808394037896091
+      },
+      {
+        "x": -1,
+        "y": 63,
+        "z": -10,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": -1,
+            "min_y": 63,
+            "min_z": -10,
+            "max_x": 0,
+            "max_y": 64,
+            "max_z": -9
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": -0.897998250829944,
+          "y": 64,
+          "z": -9.181381899559243
+        },
+        "distance": 3.1446243508904765
+      },
+      {
+        "x": 0,
+        "y": 63,
+        "z": -11,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 0,
+            "min_y": 63,
+            "min_z": -11,
+            "max_x": 1,
+            "max_y": 64,
+            "max_z": -10
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 0.46125551810924437,
+          "y": 64,
+          "z": -10.539539277538656
+        },
+        "distance": 2.489277010796115
+      },
+      {
+        "x": 1,
+        "y": 63,
+        "z": -12,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 1,
+            "min_y": 63,
+            "min_z": -12,
+            "max_x": 2,
+            "max_y": 64,
+            "max_z": -11
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 1.1408824025788395,
+          "y": 64,
+          "z": -11.218617966528365
+        },
+        "distance": 2.6682467285488936
+      },
+      {
+        "x": 2,
+        "y": 63,
+        "z": -13,
+        "block": "minecraft:grass_block",
+        "block_state": "Block{minecraft:grass_block}[snowy=false]",
+        "fluid": "empty",
+        "source_fluid": false,
+        "blocking": true,
+        "collision_boxes": [
+          {
+            "min_x": 2,
+            "min_y": 63,
+            "min_z": -13,
+            "max_x": 3,
+            "max_y": 64,
+            "max_z": -12
+          }
+        ],
+        "geological": false,
+        "face": "up",
+        "hit": {
+          "x": 2.5001361715180286,
+          "y": 64,
+          "z": -12.57677534450778
+        },
+        "distance": 3.8083940378960914
+      }
+    ],
+    "ray_count": 49,
+    "coverage": 1,
+    "eye_fluid": "empty",
+    "features": {
+      "coverage": 1,
+      "tree_coverage": 1,
+      "sky": 0.7619047619047619,
+      "neighbor_sky": 0.7619047619047619,
+      "terrain": 1,
+      "burial": 0.23809523809523814,
+      "enclosure": 0.21428571428571427,
+      "geology": 0,
+      "submerged": 0,
+      "log": 0.65,
+      "leaves": 0,
+      "water": 0
+    },
+    "scene": {
+      "schema": "andy_observed_scene_geometry_v1",
+      "feet": {
+        "x": 1.7971480210398167,
+        "y": 64,
+        "z": -9.202568357270602
+      },
+      "body_width": 0.6000000238418579,
+      "body_height": 1.7999999523162842,
+      "floor": [
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown"
+      ],
+      "head": [
+        "clear",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown"
+      ],
+      "body": [
+        "unknown",
+        "unknown",
+        "clear",
+        "unknown",
+        "unknown",
+        "clear",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "clear",
+        "unknown",
+        "unknown",
+        "clear",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown",
+        "unknown"
+      ],
+      "forward": [
+        {
+          "distance": 0.5,
+          "state": "unknown"
+        },
+        {
+          "distance": 1,
+          "state": "unknown"
+        },
+        {
+          "distance": 1.5,
+          "state": "support"
+        },
+        {
+          "distance": 2,
+          "state": "support"
+        },
+        {
+          "distance": 2.5,
+          "state": "support"
+        },
+        {
+          "distance": 3,
+          "state": "support"
+        },
+        {
+          "distance": 3.5,
+          "state": "support"
+        },
+        {
+          "distance": 4,
+          "state": "unknown"
+        }
+      ],
+      "landings": [
+        {
+          "position": {
+            "x": -2.5,
+            "y": 64,
+            "z": -9.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.037037037037037035,
+          "clearance_clear": 0.037037037037037035,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": -1.5,
+            "y": 64,
+            "z": -10.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.037037037037037035,
+          "clearance_clear": 0.037037037037037035,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": -0.5,
+            "y": 64,
+            "z": -11.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.037037037037037035,
+          "clearance_clear": 0.037037037037037035,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": 0.5,
+            "y": 64,
+            "z": -12.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.037037037037037035,
+          "clearance_clear": 0.037037037037037035,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": 1.5,
+            "y": 64,
+            "z": -13.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.037037037037037035,
+          "clearance_clear": 0.037037037037037035,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": 2.5,
+            "y": 64,
+            "z": -14.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.037037037037037035,
+          "clearance_clear": 0.037037037037037035,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": -1.5,
+            "y": 64,
+            "z": -8.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.1111111111111111,
+          "clearance_clear": 0.1111111111111111,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": -0.5,
+            "y": 64,
+            "z": -9.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.2222222222222222,
+          "clearance_clear": 0.2222222222222222,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": 0.5,
+            "y": 64,
+            "z": -10.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.18518518518518517,
+          "clearance_clear": 0.18518518518518517,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": 1.5,
+            "y": 64,
+            "z": -11.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.2222222222222222,
+          "clearance_clear": 0.2222222222222222,
+          "blocked": false
+        },
+        {
+          "position": {
+            "x": 2.5,
+            "y": 64,
+            "z": -12.5
+          },
+          "capacity": 1,
+          "clearance_known": 0.1111111111111111,
+          "clearance_clear": 0.1111111111111111,
+          "blocked": false
+        }
+      ]
+    },
+    "features_source": "eye_ray_grid_v1",
+    "sampling_elapsed_us": 357,
+    "sample_id": 213,
+    "lava_patch": {
+      "valid": true,
+      "observed_at_ms": 1794545783532,
+      "source_blocks": 0,
+      "span_x": 0,
+      "span_z": 0,
+      "source": "world_raycast",
+      "state": "no_lava_observed"
+    }
+  }
+}

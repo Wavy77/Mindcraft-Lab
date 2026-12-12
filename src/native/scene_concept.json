@@ -1,0 +1,178 @@
+{
+  "schema": "andy_scene_concepts_v1",
+  "parameters": {
+    "fresh_ms": 1500,
+    "history_ms": 2500,
+    "minimum_geometry_coverage": 0.6,
+    "attention_hold_ms": 1500,
+    "attention_angle_cosine": 0.985,
+    "close_distance": 1.5,
+    "far_distance": 12,
+    "edge_near": 0.3,
+    "edge_far": 2.5,
+    "approach_min_rate": 0.05,
+    "approach_full_rate": 1.5,
+    "motion_window_ms": 1500,
+    "maximum_sample_gap_ms": 800,
+    "stuck_speed": 0.05,
+    "moving_speed": 0.4,
+    "ray_tolerance": 0.12,
+    "support_tolerance": 0.08,
+    "head_margin": 0.25,
+    "landing_radius": 6,
+    "landing_drop": 3
+  },
+  "concepts": [
+    {
+      "id": "SAFESTAND",
+      "label": "SAFESTAND",
+      "color": "#7BDC9A",
+      "requires": {
+        "floor_known": 0.6,
+        "head_known": 0.6,
+        "body_known": 0.6
+      },
+      "expression": {
+        "min": [
+          "floor_support",
+          "head_clear",
+          "hazard_free",
+          "body_clear"
+        ]
+      },
+      "description": "Observed footprint support, clearance, and absence of observed stance hazards; unknown space stays unavailable."
+    },
+    {
+      "id": "CLOSENESS",
+      "label": "CLOSENESS",
+      "color": "#7FD5E8",
+      "attention_scoped": true,
+      "requires": {
+        "target_visible": 1
+      },
+      "expression": {
+        "near": [
+          "target_distance",
+          "close_distance",
+          "far_distance"
+        ]
+      },
+      "description": "Distance to the stable observed attention target, including vertical separation."
+    },
+    {
+      "id": "PERCEPTION_UNCERTAINTY",
+      "label": "UNCERTAINTY",
+      "color": "#E8C071",
+      "requires": {
+        "frame_known": 1
+      },
+      "expression": {
+        "max": [
+          "unknown_rays",
+          {
+            "not": "floor_known"
+          },
+          {
+            "not": "head_known"
+          }
+        ]
+      },
+      "description": "Incomplete ray, footprint or overhead observations in a fresh frame; distinct from route cost UNCERTAINTY."
+    },
+    {
+      "id": "EDGE",
+      "label": "EDGE",
+      "color": "#F2B271",
+      "requires": {
+        "edge_known": 1
+      },
+      "expression": {
+        "near": [
+          "edge_distance",
+          "edge_near",
+          "edge_far"
+        ]
+      },
+      "description": "An observed support boundary followed by observed missing floor near the current stance or forward direction."
+    },
+    {
+      "id": "GAP",
+      "label": "GAP",
+      "color": "#D9A4E6",
+      "requires": {
+        "gap_known": 1
+      },
+      "expression": "gap_present",
+      "description": "Observed support, an unsupported interval, and observed support beyond it; unknown intervals do not count as gaps."
+    },
+    {
+      "id": "HEADROOM",
+      "label": "HEADROOM",
+      "color": "#9CD7E3",
+      "requires": {
+        "head_known": 0.6
+      },
+      "expression": "head_clear",
+      "description": "Observed clearance above the body envelope; a clear forward view alone is insufficient."
+    },
+    {
+      "id": "LANDING",
+      "label": "LANDING",
+      "color": "#A5D888",
+      "requires": {
+        "landing_known": 1
+      },
+      "expression": "landing_capacity",
+      "description": "A visible nearby supporting surface with observed body clearance and sufficient extent; no trajectory guarantee."
+    },
+    {
+      "id": "OCCLUDED",
+      "label": "OCCLUDED",
+      "color": "#B9A9D5",
+      "attention_scoped": true,
+      "requires": {
+        "target_line_known": 1
+      },
+      "expression": "target_occluded",
+      "description": "A nearer observed first hit lies on the finite line to the retained attention target."
+    },
+    {
+      "id": "APPROACHING",
+      "label": "APPROACHING",
+      "color": "#84D3B8",
+      "attention_scoped": true,
+      "requires": {
+        "target_motion_known": 1
+      },
+      "expression": {
+        "rise": [
+          "closing_rate",
+          "approach_min_rate",
+          "approach_full_rate"
+        ]
+      },
+      "description": "Decreasing three-dimensional distance to the same target anchor across fresh sensory observations."
+    },
+    {
+      "id": "STUCK",
+      "label": "STUCK",
+      "color": "#E69B89",
+      "requires": {
+        "motion_window_known": 1
+      },
+      "expression": {
+        "min": [
+          "movement_attempt",
+          {
+            "near": [
+              "movement_speed",
+              "stuck_speed",
+              "moving_speed"
+            ]
+          }
+        ]
+      },
+      "description": "Actual grounded movement inputs held over a continuous sensory window with little observed displacement; no planner intent."
+    }
+  ]
+}

@@ -84,6 +84,12 @@ function absoluteOffset(anchor, offset, rotation) {
     };
 }
 
+// Canonical portal frame: +right = local +Z, +up = +Y, +away = -X
+// (behind the recorded scaffold at X=-1). Rotate with the pinned template, not player yaw.
+export function portalPinCoordinate(anchor, rotation, [right, up, away]) {
+    return absoluteOffset(numericCoord(anchor, 'portal pin'), [-away, up, right], normalizeRotation(rotation));
+}
+
 function clearanceLine(coord) {
     const text = formatCoord(coord);
     return `IF coord=${text} isn't block=air ACTION break_block with_tool=pickaxe item=pickaxe verification=exact_air result_block=air result_coord=${text} clicked_block=${text}`;

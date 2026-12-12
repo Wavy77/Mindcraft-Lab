@@ -135,7 +135,7 @@ Params:
 - `options` (`string`, optional): Optional flags such as `"verbose=true"` or `"mirrorToChat=false"`. `verbose=true` remains accepted for compatibility; debug files are always complete and concise files remain filtered.
 
 Instruction chain note:
-- `/nd starter pack` (also `/nd startup pack`) runs the shared deterministic native starter procedure: three logs, current-column `!digDownUntilStoneish()`, wooden and stone tools, table recovery, `!returnToDigStart()`, one nine-log collection pass, reserve planks, and final inventory verification. The return goal is the exact recorded pre-descent position, within 0.3 horizontal / 0.1 vertical blocks and grounded for three ticks, with up to three seconds to settle after planner success. No surface classifier is used. Digging retains FOUND_STONE / UNSAFE / BLOCKED / MAX_DEPTH and default depth 16. `/nd starter pack with furnace` uses the same template, collects 12 rather than 4 remaining cobblestone after the stone pickaxe, crafts a furnace, and verifies it. Every mandatory action and failure edge remains visible.
+- `/nd starter pack` (also `/nd startup pack`) runs the shared deterministic native starter procedure: three logs, `!findDigWorksite()` to occupy low-edge surface ground, current-column `!digDownUntilStoneish()`, wooden and stone tools, table recovery, `!returnToDigStart()`, one nine-log collection pass, reserve planks, and final inventory verification. The return goal is the exact recorded pre-descent position, within 0.3 horizontal / 0.1 vertical blocks and grounded for three ticks, with up to three seconds to settle after planner success. The return motor uses the recorded descent position; concept-based worksite selection runs before descent. Digging retains FOUND_STONE / UNSAFE / BLOCKED / MAX_DEPTH and default depth 16. The node invokes the existing `NativeDigDownTask` / `digdown()` primitive with a live continuation signal, reusing its aiming, tool selection, and held attack without adding Shift or a planned-block allowlist. The outer skill still owns stone detection, support classification, settling, release and termination; planned route-dig obstruction rules are unchanged. `/nd starter pack with furnace` uses the same template, collects 12 rather than 4 remaining cobblestone after the stone pickaxe, crafts a furnace, and verifies it. Every mandatory action and failure edge remains visible.
 - Native Andy supports `!runChain("acquire flint and steel")` (`"obtain flint and steel"` remains an alias). It preflights existing tools/materials, obtains one iron ingot, crafts a stone shovel when needed, then breaks gravel one block at a time until flint is observed (maximum 40 gravel attempts) before crafting flint and steel.
 - `/nd construct nether` now composes the furnace starter kit, portal supply preparation (four iron, smelting, bucket, water, flint and steel, one temporary-plug dirt, and six safe scaffold blocks), and the existing portal-construction procedure. Recipe budgets are centralized in `src/native/procedural_chains.js`. This replaces the old prerequisites-only completion boundary; the new boundary is verified portal ignition.
 - `/andy make portal` executes only the native symbolic portal-construction chain, also available internally as `!runChain("build nether portal from lava pool")`. It finds the lava-pool pin, compiles `functional logs/portal_symbolic_plan.json`, and lets the central planner execute strict verified state nodes through the Fabric BODY. The 02:14 recording is the preferred anchor-relative motor mode and the 02:07 recording is a separate fallback mode; their paths are never averaged. Each recorded `standing_on` block is compiled into the exact A* feet/support goal while its recorded target remains valid. Structural nodes request one nonflammable, non-gravity solid scaffold profile; the shared material service chooses one inventory material before route expansion and both A* and replay keep that lease. An existing block that satisfies the same predicate completes an ensure-state node without a synthetic click. For lava pickup, that coordinate is only the preferred candidate: flowing/missing source observations return to the coordinator, which asks A* to choose another reachable, raycast-valid still source on the anchor layer and uses that candidate's own stance/support. Candidate exhaustion becomes terminal only after an eight-second retry window. Bucket-pickup nodes retain the `source_fluid` ray mode and cannot mine behind fluid. Pickup is confirmed by any positive combination of filled-bucket inventory gain, held-item transition, and removal of the source; remaining empty buckets do not invalidate success. The plan includes inventory preflight, eleven air clearances, tick-reactive stone/cobblestone convergence, eight cast-to-obsidian checks with repair loops, complete frame/interior validation, cautious no-sprint-jump construction routing, and six portal-block ignition confirmations. It remains callable independently without running the starter kit or prerequisites.
@@ -143,6 +143,17 @@ Instruction chain note:
 - Lava anchor selection enumerates every sliding four-block same-level source-lava window. It first keeps only surface windows whose four source blocks have no lava directly above them, orders those candidates from complete pool edge inward and upper layer downward, and uses buried windows only when no surface window exists. Route reachability is not part of strip recognition. `!preparePortalAnchorSupport(...)` reuses the iron travel hierarchy: broad A* to an upper staging marker, bounded adjacent excavation without incidental scaffold placement, then a local exact-stance A* that may excavate clearance and place the named final support while preserving the four sources. An invalid or exhausted exact stance advances to the next candidate in the active pass, and the successful candidate replaces the anchor and rotation bindings consumed by portal-plan generation. `NO_FOUR_SOURCE_LAVA_LINE` is emitted only when the pool has no geometric four-source window.
 
 Automatic native log retention: native cognition startup scans `logs`, `debug logs`, `Other Logs`, `functional logs`, `spatial logs`, `keystroke log`, `motion trajectory log`, and `ranking log`, including nested directories. Each directory keeps every recognized generated file from its newest UTC filename date and deletes recognized files from older dates. The current date is irrelevant, so August 24 remains when it is the latest represented day even if startup happens on August 28. Renamed notes, README files, portal templates, malformed timestamps, symlinks, and other files outside the strict naming conventions are never deleted.
+
+### `!findDigWorksite()`
+Description: Observe and occupy a suitable surface region before digging. This action does not break blocks. Both native starter-kit templates call it immediately before `!digDownUntilStoneish()`; the existing descent motor owns excavation and its stopping rules.
+
+Each observed supporting region continuously receives SURFACE, CAVE, EDGE, ELEVATION, and DIGSITE evidence, even outside this task. ELEVATION describes observed height variation and departure from the current feet height; GOINGUP remains a motor concept. TREE and other visual concepts retain their per-ray attribution. Surface/cave context comes from nearby actual eye observations of sky/enclosure, attached to seen ground; upward hits on leaves contribute canopy evidence and do not count as a solid roof. Generic LEAVES activation elsewhere in view does not substitute for sky; this is a bounded heuristic, not a trained cave-opening classifier. Unobserved support stays unavailable.
+
+A dry-ground candidate needs SURFACE >= 0.5, EDGE < 0.65, at least half the local support probes observed, and DIGSITE >= 0.55. The score is `SURFACE * (1 - 0.75*EDGE) * (1 - 0.20*ELEVATION) * (1 - 0.10*CAVE)`. Ordinary surface can qualify with modest unevenness or cave evidence. DIGSITE and GOAL are evaluated at Andy's actual feet only. GOAL activates only while this worksite goal is selected and that current ground qualifies; distant regions are not pre-scored as worksite destinations. A fresh observation and grounded stance are required for task success.
+
+The action first looks level for surface/canopy context, then down at nearby support. Worksite OFF measures observed edge evidence in Andy's actual facing direction plus uncertainty about forward support. Facing a drop increases OFF; turning away reduces its directional contribution. The controller physically samples headings, follows low OFF with short checked forward movements, and continuously updates concepts. Movement does not require a complete dig-site GOAL. It refreshes context after about 0.75 blocks, stops on blocked/unknown support or high OFF, and turns again. No candidate destination, candidate-pose raycast, or A* selects a worksite. GOAL authorizes descent only after current ground qualifies. Observed lateral drop/cavity evidence supplies a signed yaw correction away from danger. Low-OFF walking applies gentle correction while concepts update. EDGE fades over roughly 3–4 blocks; one-block terrain steps contribute ELEVATION rather than a full cliff signal. The task times out after 60 seconds.
+
+Concept registration is data-driven: new valid native concept IDs automatically enter the catalog, and observational descriptor-file additions/edits are detected about once per second. A malformed catalog edit keeps the last valid catalog. New concepts are eligible for the existing TOP_FOUR ranking without changing HUD mode or recreating the HUD. The initial BODY/cognition code update still requires loading the new runtime once.
 
 ### `!sleepMemory(options)`
 Description: Run a deterministic memory-only Sleep/REM pass over executable task-memory chains. The default command mode is a dry run that writes `bots/<agent>/Other Logs/memory_sleep_<timestamp>.json` and `bots/<agent>/Other Logs/signal_sleep_log_<timestamp>.txt` without mutating counters or chains. In the GraphML visualizer, Sleep v2 first reviews ready hippocampal `proposal_<timestamp>.json` files before P-signal scanning; approved proposals are wired into GraphML and marked `wired`, while rejected proposals are marked `rejected`. Use `"apply=true"` only when you intentionally want to run the older apply path that increments persistent memory signal counters, creates a timestamped `task_memories.json` backup, creates eligible auto-chunk instruction chains, and replaces matching parent circuit regions with `!runChain("<chunk name>")` instruction references.
@@ -311,38 +322,27 @@ The read-only observations and estimated concepts are separate from live concept
 telemetry. See `fabric/andy-native-body/src/client/java/com/wavy/andynative/conceptpath/README.md`
 for the module boundaries and test fixtures.
 
-### `getto(x, y, z)` — approach a specified resource block
+### `getto(x, y, z)` — reach the destination feet block with route nodes
 
-Type `/andy getto(12, 64, -7)` in Minecraft, or `getto(12, 64, -7)` in the
-native cognition terminal. `getto([12, 64, -7])` and `!getto(12, 64, -7)` are
-also accepted. Supply the coordinate of an actual loaded ore or gravel block.
-Exactly three finite numbers are required; decimals select their containing
-block by flooring each coordinate, including negative coordinates.
+Type `/andy getto(12,64,-7)` with the desired feet-block coordinate. Arrays and
+finite decimal coordinates remain accepted; decimals select their containing block
+by flooring, and movement settles near that block's horizontal center at the
+requested Y. Arrival uses a 0.2-block horizontal tolerance and the existing feet-Y
+check, so it cannot finish in an adjacent feet block merely within interaction reach.
 
-The coordinate replaces resource discovery. The existing collector enriches
-the pinned candidate and its connected resource patch, then uses its normal
-resource-specific approach logic: exposed stances, upper entry or tunnel access
-for buried resources, and gravel access where appropriate. It cannot switch to
-another resource block. Normal collection commands retain their existing behavior.
+All numeric targets use the shared conceptgrow search and native motor executor,
+with its route nodes/edges displayed. Iron and gravel receive the same coordinate
+contract as air or stone: they do not invoke collection discovery, patch ranking,
+mining stance selection, or `ready_to_mine` termination. Available excavation skills
+may clear an occupied destination or intervening blocks, subject to the existing
+world/applicability constraints. A coordinate request is not a guarantee that every
+material or route is currently executable. Ordinary resource collection is unchanged.
 
-Andy may excavate obstructing dirt or stone while approaching. The selected
-resource and its identified patch are protected during navigation. The command
-runs the existing mining program's stance, tool and raycast preparation, then
-stops before submitting the first attack on the target. Success is
-`ready_to_mine`; collection, drop pickup and the collection return trip do not
-run. Air, dirt and other unsupported target blocks report
-`GETTO_TARGET_NOT_RESOURCE`. A changed or unloaded target fails the duty.
-
-Navigation uses the collector's existing A* requests, budgets, destination
-checks and motor execution. These commands do not apply the separate direct
-walking shortcut or route refiner. `/andy stop` cancels the active duty;
-teleoperation ownership and water-safety control still apply.
-
-Each command creates one `UTC-time_getto.txt` duty journal in
-`bots/andy/function log/`, spanning navigation stages, actual movement dispatch
-and replans. Task status exposes its path as `function_log`. The command waits
-for the complete approach duty, including final target acquisition, before
-reporting success.
+The command reports task `getto`, logs the concept route and motor calls in the
+path-plan log, and finishes only after final positional settlement. It reuses the
+standalone concept executor, including bounded replanning, without introducing a
+voxel-A* fallback. `/andy stop` and ordinary control ownership still apply.
+`getto("CONCEPT")` remains goal-free concept discovery, separately documented below.
 
 ### `gettownodes(x, y, z)` — approach with the selected route overlay
 
@@ -589,6 +589,11 @@ Params:
 - `start` (`int`): Required starting feet Y coordinate.
 - `end` (`int`): Ending feet Y coordinate, less than or equal to `start`.
 
+### `!bridge(x, y, z)` (native BODY)
+
+Template: `/andy !bridge(x, y, z)` — replace x/y/z with the target feet-block coordinates.
+Backwards sneak-bridge from the current block to that endpoint. V1 requires the same Y and one shared horizontal axis, with a nonzero distance up to 32 blocks. Reuses scaffold selection and hotbar automation; verifies support before completing. Concept also calls the same adapter automatically for bridge segments.
+
 ### `!digside(distance)` (native BODY)
 
 Chat: `/andy !digside(5)` or `/andy !digSide(5)` excavates a straight, one-block-wide,
@@ -707,13 +712,40 @@ Native graph projection uses the same procedure expander as execution. Composed 
 Construct Nether composition retains P/S behavior. The furnace starter's P condition requires all four starter tools, so it survives a BODY reload and later consumption or placement of wood, table, and furnace does not incorrectly restart the bootstrap. Portal replay preflight requires the water bucket, flint and steel, one exact dirt for the temporary water plug, and six blocks satisfying the safe scaffold profile. The visualizer's three parent call nodes state their P evidence and S invocation/resume behavior, with blue continuation and red failure edges.
 
 
+### Physics diffuser preview
+
+`/andy physicsdiffuser(12.37,64.5,-7.2)` previews movement to a literal feet
+position. Replace the coordinates with a nearby loaded target. The search
+starts from Andy's current feet, velocity, and heading. Each ghost checks
+collisions at full player height, while the overlay shows a one-block cube and
+the fractional path between decision points. On dry terrain the preview can
+try walking, steps, jumps, block clearance or a jump-and-place tower using
+carried scaffold. Planned edits exist only in the simulated branch.
+
+`/andy physicsdiffuserclear()` stops and clears this preview. It uses its own
+overlay and requires the updated Nodes and Edges mod on the operator client.
+The first route reaching the supported feet target goes to terrain validation.
+The planner journals the tried skills, simulated poses and proposed edits.
+This is a preview. It applies no movement or block edits to the live world.
+
+`/andy slowphysicsdiffuser(12.37,64.5,-7.2)` uses the same physics search and
+shows one completed rollout every 250 ms. The highlighted path can return to
+an earlier branch when its next proposal gets a turn. Press **F4** in the operator
+client to pause or resume. The key can be rebound under Andy Native Body controls.
+
+Aim at an outlined ghost node and left-click to pin its pose, skill, cost, and
+top four visual concept activations. These activations come from a single
+hypothetical eye sample at the selected node. Click the same node or empty space
+to clear the panel and restore the normal concept HUD. The existing physics
+preview clear command removes either preview.
+
 ### Animated concept search (independent preview)
 
 `/andy conceptgrow(x,y,z)` is a template: replace x/y/z with destination feet-block
-coordinates in loaded terrain. It grows and prunes competing concept/skill routes
-while Andy stays under the existing task/control ownership. It issues no movement.
-`/andy conceptgrow(x,y,z,42)` adds a reproducible seed. The target contract is a
-feet location, separate from `getto`'s resource block.
+coordinates in loaded terrain. Cheaper branches receive more expansion work.
+The first route that reaches the target proceeds to terrain verification.
+The preview issues no movement. `/andy conceptgrow(x,y,z,42)` adds a
+reproducible seed.
 
 `/andy conceptgrowstop()` stops growth and keeps the last preview.
 `/andy conceptgrowclear()` removes this preview and HUD without clearing ordinary
@@ -726,18 +758,175 @@ UPHILL, and GOINGUP can co-activate with other concepts; each segment charges on
 the largest active concept cost, plus physical work. The preview logs and HUD show
 the charged cost separately from activation. Motor intents are not executed.
 
-Conceptgrow uses one node rule for every registered concept: motor intent change
-or significant activation update. GOINGUP activates its registered ASCENDING motor
-intent; no hillside-specific control rule is added. Ordered concept updates,
-boundary reasons and incoming/outgoing motors are recorded in the session JSONL.
-Cost dominance does not suppress nodes from other active concepts. This remains
-preview-only, with original A* and the legacy concept planner unchanged.
+Conceptgrow creates intermediate route nodes when the requested motor or its
+bearing changes. GOINGUP can select the registered ASCENDING motor. The session
+JSONL records ordered concept updates, boundary reasons, and incoming and
+outgoing motors. The preview displays the route and its costs.
 
-### Default resource Concept approach
+### Default Concept navigation
 
-Iron, gravel, and bucket-water collection use Concept approach by default,
-including ordinary construct-nether runs and standalone collection. The historical
-`/andy construct nether concept` alias remains compatible. Shared stance geometry,
-resource search, actual-eye checks and inventory verification are reused. Voxel A*
-recovers unsupported or failed Concept routes; pickup and service returns retain
-ordinary navigation. See [approach architecture](docs/construct-nether-concept-trial.md).
+Selected stance and point navigation now uses Concept by default, including portal replay, wood, iron, gravel, water, pickup route recovery and service returns. The historical `/andy construct nether concept` alias remains compatible. A* recovers missing, unsupported or failed Concept routes. BODY configuration `concept_pathfinding_blacklist` defaults to `[]`; resources, PlannerPort method names, or `*` can explicitly retain ordinary A*. Existing request constraints and recorded stance coordinates remain part of execution. See [approach architecture](docs/construct-nether-concept-trial.md).
+
+### Alignment primitives and surface placeholder
+
+- `/andy !align()` moves the body roughly to the current block center; it releases inputs on completion or timeout.
+- `/andy !isaligned()` reports whether the body footprint fits within the current block column, using a looser boundary than `align()`. It does not move Andy.
+- `/andy !returntosurface()` is deliberately empty and reports `NOT_IMPLEMENTED_EMPTY_PLACEHOLDER`; no movement occurs. It is reserved for a future architecture.
+
+### Slow concept exploration preview
+
+`/andy slowconcept(1058,83,975)` previews diffusion toward that feet-block coordinate.
+Change the three coordinates for another loaded destination. Add a reproducible seed
+with `/andy slowconcept(1058,83,975,42)`.
+
+The search pauses between batches while its actual ordered exploration observations
+are displayed at 350 ms each. A yellow explorer follows the candidate prefix; purple
+nodes mark concept/motor boundaries, and rejected extensions appear red. The right
+HUD lights every co-active concept using the current explorer's values and highlights
+its requested motor (including ASCENDING and W + sprint + jump). These are hypothetical
+motor requests: Andy stays still. The first route that reaches the target
+proceeds to terrain verification after its queued observations are displayed.
+Verification runs at normal cooperative speed.
+
+`/andy slowconceptstop()` freezes the last displayed observation.
+`/andy slowconceptclear()` clears the preview. These share the existing preview session
+with conceptgrow; neither command cancels a collection or movement task. Logs are named
+`*_slowconcept_*.jsonl`; the precise search journal also records `exploration_presented`
+with the display sequence and the source assessment.
+
+### Inspect frozen diffuser views
+
+`/andy diffuserimage(x,y,z)` is a template: substitute a sampled feet-block coordinate
+from the latest completed concept discovery. It exports every matching frozen view,
+its activation/selection details, and contact sheets beside that run's path-plan log.
+The operator highlights that coordinate and its recorded branch prefixes. It performs
+no new vision sampling or movement. The typo alias `/andy diffsuerimage(x,y,z)` is
+also accepted. No match is explicitly reported rather than synthesizing a new view.
+Historical named-diffusion archives survive execution and restart. Explicit
+diffuser inspection uses those recorded branches; the current embodied named-goal
+controller does not synthesize new archives. Older files remain in the log directory.
+
+### Named `getto(tree)` and `geto(tree)` — attributed cells and OFF exploration
+
+`/andy !getto(tree)` and `/andy !geto(tree)` use the shared actual-body exploration
+policy. Quoted registered spatial concept names are also accepted. `walktotree()`,
+`gettotree()` and `getnearlavapool()` enter the corresponding named-goal task.
+Coordinate `getto(x,y,z)` and `getto([x,y,z])` retain their feet-coordinate path.
+
+Current visual rays retain their 7×7 view-cell identity and link to world cells
+scoped by player/world session/dimension. Supporting LOG/LEAVES connections to
+TREE and unique-block regional evidence are published in `embodied_concepts`.
+Recognition weights and CLOSE thresholds are unchanged. These are explicit
+shared associations, not a trained neural network or additive causal attribution.
+
+When current evidence supports a goal region, Andy keeps attending to that
+region and follows a bearing to an observed hit point. Flat-ground following is
+continuous and does not snap to cardinal/diagonal block-center waypoints. A
+conservative swept body footprint must have known dry floor support and clear
+headroom. Inapplicable ground travel yields to the normal scan/local-step path.
+Applicable finite motor steps, safety, and teleoperation retain priority.
+
+Misalignment contributes to goal-relative OFF, without increasing recognition:
+`OFF = 1 - (1 - base_OFF) * (1 - 0.5 * alignment_OFF)`. Alignment uses current
+confidence and yaw/pitch error, with a 3° deadband and saturation at 60°. An
+alternate visible region must be 0.08 stronger for 350 ms before replacing a
+still-usable attended region. These are experimental defaults. Missing or
+low-coverage evidence supplies no alignment target; it cannot complete a goal.
+Task/safety-owned gaze suppresses the alignment penalty.
+
+Concept Web includes a clickable 7×7 support map and a separate **Visual concept
+cells** page. Cells expose observed features, feature-to-concept connections,
+world-cell links, region membership, and alignment versus base OFF. The view
+clears stale evidence and can load a saved body/concept frame for inspection.
+
+An active finite motor step keeps priority. Between steps, OFF ≥ 0.65, worsening
+OFF, stalling, or blocked forward geometry starts a bounded scan if there is no
+immediate instruction. Andy physically turns through eight headings at the same
+body position and waits for fresh, aligned actual-eye observations. The scan
+baseline is frozen before turning. A safe direction with current goal-related
+activation and an OFF reduction ≥ 0.03 is followed. If none qualifies, Andy chooses
+randomly among the least-visited safe neighboring cells and walks a short burst.
+The request ID supplies the reproducible random seed, published in task status.
+
+The policy is `conceptcore/ExplorationPolicy.java`, also compiled by the local
+Gaussian grid harness. Concept Web's **OFF exploration policy** view shows the
+instruction gate, turning, evidence-supported following, and random walking.
+The grid supplies a 15-ray sensor and scalar Gaussian TREE recognition; Minecraft
+retains its 7×7 actual-eye sensor and its existing regional field recognition.
+
+Fresh real-facing CLOSE(TREE) must reach 0.45 with coverage ≥ 0.60 to complete;
+LAVA_POOL uses its registered 0.60 completion threshold. Latched or stale evidence
+cannot complete a task. Current thresholds and region definitions remain in
+`src/native/diffusion_concepts.json` and the corresponding concept rule files.
+
+This adapter uses supported, dry local ground and one-block height changes. It
+does not excavate or bridge missing floor support. Scanning emits only LOOK;
+walking emits aligned forward movement and an applicable step-up jump. Existing
+safety, teleoperation, cancellation, task replacement, and the two-minute timeout
+retain priority. Named tasks publish `planner: cell_attribution_alignment`, phase,
+scan baseline, actual direction observations, and the active local instruction.
+The `cell_aligned` phase identifies continuous observed-bearing following.
+For controlled internal A/B testing, `cell_alignment:false` on the BODY task
+payload preserves the prior scan/follow policy; normal named commands enable it.
+
+Named embodied runs do not create frozen hypothetical diffuser archives. Existing
+archives remain historical evidence. Explicit conceptgrow previews and direct
+conceptgrow motor tests keep their separate search/execution path. Grid/unit/build
+validation does not establish a live-world arrival for the new controller.
+
+### Direct conceptgrow movement tests
+
+- `/andy conceptgrowto(x,y,z)` — template: replace x/y/z with destination feet-block
+  coordinates. Grow, visualize, and execute a concept route without resource search
+  or A* fallback. Optional seed: `/andy conceptgrowto(x,y,z,42)`.
+- `/andy conceptgrowexecute()` — execute the current finalized `conceptgrow(...)`
+  preview. Andy must still be at its starting block in the same world; observations
+  are revalidated before moving.
+- `/andy stop` — cancel movement. Preview stop/clear commands stay preview-only.
+
+Direct runs reuse the existing native motor bridge and report unsupported motors
+or failed arrival explicitly. Logs use `_conceptgrow_navigation_*.jsonl` under
+`bots/andy/path-plan log/`.
+
+### Concept-guided tree harvesting
+
+`/andy harvestTree(3)` harvests three additional usable logs. The existing
+`/andy !collectBlocks("any_log", 3)` entry used by the starter-kit chain now uses
+the same coordinator. Species-specific requests and repeat-until calls keep their
+existing collection entry.
+
+Andy follows the actual-eye `geto(TREE)` steering path. Visible log evidence, or
+CLOSE reaching the search-start threshold, starts a bounded region search while
+steering continues. Discovery skips sections whose block palettes cannot match,
+stops at its first matching seed, and reuses connected-patch enrichment and the
+existing vertical-stack/lower-trunk preferences. The supplied patch updates the
+existing collector's local candidate cache; it does not transfer movement ownership.
+Current-eye acquisition reuses ordinary mining and pickup. The local collector
+does not generate resource stances or routes, and tree harvest bypasses the
+diffuser planner entirely. Drop pickup retains its existing direct-run/native
+route fallback.
+
+Press **F7 in OPERATOR** to open the non-pausing CLOSE panel. Search-start defaults
+to **0.65**, steering arrival to **0.90**; sliders accept **0.05–0.99**, apply to
+an active task, and persist on BODY in `config/andy-tree-harvest.json`. They do not
+change recognition weights, reach, or collision checks. Standalone `geto(TREE)`
+uses steering arrival for completion; harvesting keeps that steering available
+until a log can actually be mined. A reachable log can be mined before either
+threshold. If no candidate is obtained, one broader loaded
+section/palette scan becomes available after 15 seconds; the whole harvest has a
+120-second budget.
+
+Leaf/vine clearing is available throughout harvesting using the existing
+side-mining motor. A visible obstruction in the forward body corridor suffices:
+conservative steering can reject a blocked step before pressing W, leaving STUCK
+correctly at zero. Fresh STUCK is retained as supporting evidence in the journal.
+Clearing pauses and resumes mining/pickup rather than losing their progress.
+Each attempt has a three-second budget and a three-second retry cooldown for a
+failed block; there is no lifetime cap on the number of leaves cleared. It does
+not excavate arbitrary stone or support.
+
+Harvest journals use `origin: tree_harvest` in `bots/andy/path-plan log/`. They
+record region revisions/bounds, search work, handoff, threshold changes, first
+candidate latency, first applied log attack, and inventory-confirmed completion.
+The section-search comparison is synthetic; measure a live harvest before
+claiming end-to-end latency improvements.

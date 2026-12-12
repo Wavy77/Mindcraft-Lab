@@ -173,7 +173,7 @@ public final class NativeDigDownTask {
             state = "succeeded";
             phase = "complete";
             reason = decision.detail();
-            bus.release(motorSource);
+            bus.clearIntent(motorSource);
             statusChanged = true;
             return;
         }
@@ -182,15 +182,19 @@ public final class NativeDigDownTask {
             return;
         }
 
-        bus.submit(motorSource, new MotorSnapshot(
+        bus.submit(motorSource, motorInput(decision, permittedHit), System.nanoTime());
+    }
+
+    static MotorSnapshot motorInput(DigDownFunction.Decision decision, boolean permittedHit) {
+        return new MotorSnapshot(
             decision.forward(), false, false, false, false, false, false,
             decision.attack() && permittedHit, false, decision.hotbarSlot(), decision.mouseDx(), decision.mouseDy()
-        ), System.nanoTime());
+        );
     }
 
     public synchronized void cancel(MotorIntentBus bus, String why) {
         if (!"running".equals(state)) return;
-        bus.release(motorSource);
+        bus.clearIntent(motorSource);
         cancel(why);
     }
 
@@ -247,7 +251,7 @@ public final class NativeDigDownTask {
     }
 
     private void fail(MotorIntentBus bus, String why) {
-        bus.release(motorSource);
+        bus.clearIntent(motorSource);
         state = "failed";
         phase = "failed";
         reason = why;

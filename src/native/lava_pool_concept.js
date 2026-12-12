@@ -1,12 +1,12 @@
+import { lavaScenarioFeatures } from './lava_pool_scenarios.js';
+import { spatialConcept, spatialContributions, spatialActivation } from './spatial_concepts.js';
 const clamp = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+const RULE = spatialConcept('LAVA_POOL').rule;
 
 // Pure V1 evidence scoring. Connected source area and breadth, not portal-task success.
 export function evaluateLavaPool(features) {
-    const area = clamp(features.lava_pool_area);
-    const breadth = clamp(features.lava_pool_breadth);
-    const known = clamp(features.lava_pool_known);
-    const contributions = { area: known * area * 0.25, breadth: known * area * breadth * 0.75 };
-    return { raw: clamp(contributions.area + contributions.breadth), contributions, inhibition: {} };
+    const contributions = spatialContributions('LAVA_POOL',features);
+    return { raw: spatialActivation('LAVA_POOL',features), contributions, inhibition: {} };
 }
 
 export function lavaPoolEvidence(state, timestamp = Date.now()) {
@@ -23,8 +23,8 @@ export function lavaPoolEvidence(state, timestamp = Date.now()) {
             observation_at_ms: valid ? patch.observed_at_ms : null,
             sample_id: view?.sample_id ?? null, source: patch?.source ?? 'unavailable',
             scope: patch?.scope ?? null, seed: patch?.seed ?? null, limited: Boolean(patch?.limited) },
-        features: { lava_pool_known: valid ? 1 : 0,
-            lava_pool_area: valid ? clamp(counts[0] / 16) : 0,
-            lava_pool_breadth: valid ? clamp((Math.min(counts[1], counts[2]) - 1) / 3) : 0 },
+        features: { ...lavaScenarioFeatures(view, valid, timestamp), lava_pool_known: valid ? 1 : 0,
+            lava_pool_area: valid ? clamp(counts[0] / RULE.area_full_sources) : 0,
+            lava_pool_breadth: valid ? clamp((Math.min(counts[1], counts[2]) - RULE.breadth_min_span) / RULE.breadth_full_additional) : 0 },
     };
 }

@@ -6,6 +6,12 @@ import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class ResourceApproachTargetTest {
+    @Test void resourceCollectorEligibilityStaysIndependentOfCoordinateNavigation() {
+        for(String name:java.util.List.of("air","dirt","grass_block","stone","oak_log"))
+            assertFalse(ResourceApproachTarget.isResource(name),name);
+        for(String name:java.util.List.of("iron_ore","deepslate_iron_ore","gravel"))
+            assertTrue(ResourceApproachTarget.isResource(name),name);
+    }
     private static final BlockPos TARGET = new BlockPos(3, 61, 0);
     @Test void usesNormalIronAliasForBothOreVariantsAndRejectsNonResources() {
         assertEquals("iron", new ResourceApproachTarget(TARGET, "iron_ore", "getto").resourceQuery());

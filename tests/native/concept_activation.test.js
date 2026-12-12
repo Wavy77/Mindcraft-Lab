@@ -37,7 +37,7 @@ test('direct interaction strengthens logs; water uses fluid ray and contact, not
 test('activations persist, decay, log cumulative changes and reach zero without claiming rivers', () => {
     const observer = new ConceptActivationObserver();
     const first = observer.update({ log: 1, leaves: 1, water: 1 }, 0);
-    assert.equal(first.values.TREE, 0.75);
+    assert.equal(first.values.TREE, 0);
     assert.equal(first.values.RIVER, 0);
     assert.equal(observer.update({ log: 1, leaves: 1, water: 1 }, 100), null);
     const lostEvidence = observer.update({}, 110);
@@ -71,13 +71,37 @@ test('shared observer logs changes in run debug, stays observational, and detach
     const record = JSON.parse(records[0].slice('[CONCEPT_ACTIVATION] '.length));
     assert.equal(record.values.LOG, 1);
     assert.equal(record.action_edges_changed, false);
-    assert.ok(record.edge_changes.some(edge => edge.id === 'LOG->TREE'));
+    assert.ok(record.edge_changes.some(edge => edge.id === 'perception.graphlet->TREE' && edge.value === 0));
     body.emit('state.telemetry', { connected_to_world: false });
     assert.equal(body.conceptActivationSnapshot.values.LOG, 0);
     logger.finish('success');
     detach();
     assert.equal(body.listenerCount('concept.activation'), 0);
     assert.equal(body.listenerCount('state.telemetry'), 0);
+});
+
+test('Dotter activation replaces the live observer, mutes immediately and rejects old contexts', () => {
+    const observer = new ConceptActivationObserver();
+    const perception = { connected_to_world: true, player_uuid: 'andy', dimension: 'minecraft:overworld',
+        environment_perception: { valid: true, context_id: 3 }, embodied_concepts: { owner: 'andy', valid: true,
+            observation_at_ms: 5000, values: { TREE: .75, SURFACE: .9 } } };
+    const publish = (now, frame) => {
+        observer.update({ log: 1, leaves: 1 }, now, perception, null, [], frame);
+        return observer.snapshot();
+    };
+    const activation = (value, matchedNodes = 3) => ({ activation: value, matchedNodes, matchedEdges: matchedNodes - 1 });
+    const live = { available: true, live: true, observation_at_ms: 5000, player_uuid: 'andy', dimension: perception.dimension,
+        context_id: 3, targets: ['TREE', 'SURFACE'], scores: { TREE: activation(1), SURFACE: activation(.6, 2) } };
+    assert.equal(publish(5000, null).values.TREE, 0);
+    const matched = publish(5000, live);
+    assert.equal(matched.values.TREE, 1);
+    assert.equal(matched.values.SURFACE, .6);
+    assert.equal(matched.assessments.TREE.source, 'graphlet');
+    assert.equal(publish(5010, { ...live, scores: { TREE: activation(.6, 2) } }).values.TREE, .6);
+    assert.equal(publish(5020, { ...live, live: false }).assessments.TREE.observation.state, 'muted');
+    assert.equal(publish(5030, { ...live, context_id: 2 }).values.TREE, 0);
+    assert.equal(publish(6501, live).values.TREE, 0);
+    assert.equal(publish(5040, { ...live, targets: [] }).values.SURFACE, .9);
 });
 
 
@@ -167,4 +191,16 @@ test('old and missing observations are unavailable, not fresh negative evidence'
     assert.equal(body.conceptActivationSnapshot.valid, false);
     assert.equal(body.conceptActivationSnapshot.coverage, 0);
     detach();
+});
+
+// Canopy is measured from upward leaf hits, not from LEAVES activation anywhere in view.
+test('overhead canopy preserves surface evidence while generic leaves do not stand in for sky',async()=>{
+    const {evaluateSurface}=await import('../../src/native/surface_concept.js');
+    const ground={sky:0,neighbor_sky:0,terrain:1,burial:0,submerged:0};
+    assert.equal(evaluateSurface({...ground,canopy:1}).raw,1);
+    assert.equal(evaluateSurface({...ground,leaves:1}).raw,.3);
+    assert.ok(evaluateSurface({...ground,canopy:0,burial:1}).raw<.1);
+    const state={connected_to_world:true,environment_perception:{valid:true,coverage:1,observed_at_ms:1000,
+        view:{valid:true,coverage:1,observed_at_ms:1000,features_source:'eye_ray_grid_v1',features:{...ground,canopy:1}}}};
+    assert.equal(experienceFromTelemetry(state,1000).canopy,1);
 });

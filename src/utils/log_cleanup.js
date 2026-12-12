@@ -7,6 +7,8 @@ const UTC_DAY = '(\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01]))';
 const DASHED_TIMESTAMP = `${UTC_DAY}T(?:[01]\\d|2[0-3])-[0-5]\\d-[0-5]\\d-\\d{3}Z`;
 const FRACTIONAL_TIMESTAMP = `${UTC_DAY}T(?:[01]\\d|2[0-3])-[0-5]\\d-[0-5]\\d(?:\\.\\d{1,9})?Z`;
 const SAFE_PART = '[a-z0-9]+(?:_[a-z0-9]+)*';
+const STM_SUFFIXES = ['.jsonl', '.body.jsonl', '.vision.bin', '.graph.jsonl', '.timeline.json', '.manifest.json'];
+const STM_SUFFIX_PATTERN = `(?:${STM_SUFFIXES.map(suffix => suffix.replaceAll('.', '\\.')).join('|')})`;
 
 export const GENERATED_LOG_PATTERNS = Object.freeze({
     instruction: Object.freeze([
@@ -41,6 +43,9 @@ export const GENERATED_LOG_PATTERNS = Object.freeze({
     routeFunction: Object.freeze([
         new RegExp(`^${FRACTIONAL_TIMESTAMP}_${SAFE_PART}\\.txt$`),
     ]),
+    shortTermMemory: Object.freeze([
+        new RegExp(`^teleop_${FRACTIONAL_TIMESTAMP}${STM_SUFFIX_PATTERN}$`),
+    ]),
 });
 
 function isValidCalendarDay(day) {
@@ -56,6 +61,13 @@ export function generatedLogDay(kind, filename) {
         if (day && isValidCalendarDay(day)) return day;
     }
     return null;
+}
+
+function hasKeepMarker(kind, filePath) {
+    if (existsSync(`${filePath}.keep`)) return true;
+    if (kind !== 'shortTermMemory') return false;
+    const stem = filePath.replace(new RegExp(`${STM_SUFFIX_PATTERN}$`), '');
+    return STM_SUFFIXES.some(suffix => existsSync(`${stem}${suffix}.keep`));
 }
 
 function cleanupOneDirectory(directory, kind, report) {
@@ -93,7 +105,7 @@ function cleanupOneDirectory(directory, kind, report) {
         report.directories.push({ directory, kind, latestDay, matched: recognized.length });
         for (const file of recognized) {
             report.matched += 1;
-            if (file.day === latestDay) {
+            if (file.day === latestDay || hasKeepMarker(kind, file.path)) {
                 report.kept += 1;
                 continue;
             }
@@ -112,7 +124,7 @@ function cleanupOneDirectory(directory, kind, report) {
     }
 }
 
-export function cleanupGeneratedLogs(agentDir) {
+export function cleanupGeneratedLogs(agentDir, { preserve = false } = {}) {
     const report = {
         agentDir,
         scanned: 0,
@@ -125,6 +137,8 @@ export function cleanupGeneratedLogs(agentDir) {
         errors: [],
     };
 
+    if (preserve) return { ...report, preserved: true };
+
     for (const [kind, folder] of Object.entries(AGENT_LOG_FOLDERS)) {
         const directory = path.join(agentDir, folder);
         if (existsSync(directory)) cleanupOneDirectory(directory, kind, report);
@@ -133,5 +147,6 @@ export function cleanupGeneratedLogs(agentDir) {
 }
 
 export function formatLogCleanupSummary(report) {
+    if (report.preserved) return '[LOG_CLEANUP] skipped: preserving generated run evidence';
     return `[LOG_CLEANUP] matched=${report.matched} kept=${report.kept} deleted=${report.deleted} ignored=${report.ignored} errors=${report.errors.length}`;
 }

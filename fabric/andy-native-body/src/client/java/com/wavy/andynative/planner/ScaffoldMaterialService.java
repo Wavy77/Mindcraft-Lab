@@ -48,7 +48,7 @@ public final class ScaffoldMaterialService {
         // A falling choice remains legal for routes whose individual placement
         // edges are supported. MinecraftTerrain rejects unsupported edges with
         // this fixed profile instead of changing materials during expansion.
-        return selection.select(materials(client), requirement, true, false);
+        return selection.select(materials(client, false), requirement, true, false);
     }
 
     /** Reuses the route choice unless it is exhausted or physically invalid. */
@@ -57,7 +57,12 @@ public final class ScaffoldMaterialService {
         boolean supportedBelow,
         boolean nearHeat
     ) {
-        return selection.select(materials(client), requirement, supportedBelow, nearHeat);
+        return selectForPlacement(client, supportedBelow, nearHeat, false);
+    }
+
+    synchronized ScaffoldPolicy.Material selectForPlacement(MinecraftClient client, boolean supportedBelow,
+        boolean nearHeat, boolean diffuserRoute) {
+        return selection.select(materials(client, diffuserRoute), requirement, supportedBelow, nearHeat);
     }
 
     public synchronized void placed() {
@@ -80,14 +85,14 @@ public final class ScaffoldMaterialService {
         return requirement;
     }
 
-    private static List<ScaffoldPolicy.Material> materials(MinecraftClient client) {
+    private static List<ScaffoldPolicy.Material> materials(MinecraftClient client, boolean diffuserRoute) {
         java.util.Map<String, ScaffoldPolicy.Material> result = new java.util.TreeMap<>();
         java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
         for (int slot = 0; slot < 36; slot++) {
             ItemStack stack = client.player.getInventory().getStack(slot);
             if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) continue;
             String id = Registries.ITEM.getId(stack.getItem()).getPath();
-            if (!ALLOWED_ITEMS.contains(id)) continue;
+            if (diffuserRoute ? !BlockSupportChecks.isDiffuserScaffold(client, stack) : !ALLOWED_ITEMS.contains(id)) continue;
             counts.merge(id, stack.getCount(), Integer::sum);
             BlockState state = blockItem.getBlock().getDefaultState();
             boolean gravity = state.getBlock() instanceof FallingBlock;

@@ -266,3 +266,62 @@ This work is published in the paper [Collaborating Action by Action: A Multi-age
   url = {https://arxiv.org/abs/2504.17950},
 }
 ```
+
+## Test Andy’s Autoporting in Minecraft
+
+### Start the stack
+
+Use Minecraft Java 1.21.11 with the Andy Native Body Fabric mod, Java 21,
+and Node.js.
+Follow [Andy Native Body](NATIVE_ANDY.md#build-and-isolated-launch) to build the
+mod and configure the separate BODY and OPERATOR clients. Connect both players
+to the same test world and start native cognition and the graph visualizer.
+The local workspace's Start Mindcraft Stack launcher starts these services if
+installed. On a fresh checkout, install dependencies from the repository root:
+
+```sh
+npm ci
+npm --prefix tools/graphml-visualizer install
+```
+
+Run cognition and the visualizer in separate terminals from the repository root:
+
+```sh
+ANDY_PRESERVE_LOGS=1 npm run start:native-andy
+```
+
+```sh
+npm run graph-viz -- --watch-dir ./src/mindcraft/public/memory-exports --host 127.0.0.1 --port 8766
+```
+
+### Choose and run an objective
+
+1. Open the [Autoporting panel](http://127.0.0.1:8766/autoporting.html).
+2. Select **Obtain a diamond** or **Light a Nether portal**. Review the stage
+   algorithms and click **Save wiring**. Use the same saved wiring across
+   repeated trials when comparing results. The default wiring works without
+   local teaching data. If you choose **Match the saved TREE graph**, assign
+   a TREE graph in Structure Dotting first. If you choose **GETO arrival**
+   without trained Close examples, select **Regional TREE evidence**.
+3. Put Andy in Survival at the chosen starting position with teleoperation
+   released. For a fresh run, start with an empty inventory and accessible
+   wood and stone. For a portal trial, also ensure accessible water and a
+   usable pool of lava source blocks. Record any supplies or world changes
+   you introduce before starting.
+4. From the OPERATOR client, enter:
+
+   ```text
+   /andy autoporting
+   ```
+
+5. For diamond trials, confirm that a diamond was acquired by Andy. For
+   portal trials, confirm the appearance of portal blocks inside the frame.
+   Review the terminal chain result, concise logs in `bots/andy/logs/`,
+   and detailed logs in `bots/andy/debug logs/`. Record the start
+   position, objective, wiring, result
+   and whether the trial began from a checkpoint. Restore both the world and
+   Andy’s inventory between comparable fresh trials.
+
+The saved objective and wiring live in `bots/andy/autoporting.json` and apply
+to the next run. The portal workflow uses the repository’s rotation templates
+to compile a plan for the lava anchor found in that trial.

@@ -1,0 +1,91 @@
+{
+  "schema": "andy_diffusion_concepts_v1",
+  "concepts": [
+    {
+      "id": "TREE",
+      "rule_file": "tree_concept.json",
+      "provider": "view_features",
+      "observation_cost": 768,
+      "coverage_feature": "tree_coverage",
+      "round_contributions": true,
+      "attention": {
+        "block_suffixes": [
+          "_log",
+          "_wood",
+          "_stem",
+          "_hyphae",
+          "_leaves"
+        ],
+        "region_link_distance": 3.0,
+        "locality_scale": 3.0,
+        "evidence_gain": 2.0
+      },
+      "approach": {
+        "target_name": "visible trunk",
+        "block_suffixes": [
+          "_log",
+          "_wood",
+          "_stem",
+          "_hyphae"
+        ],
+        "max_horizontal_distance": 2.5,
+        "max_visible_hit_distance": 4.5
+      },
+      "terms": [
+        {
+          "name": "LOG",
+          "weight": "log_weight",
+          "features": [
+            "log"
+          ]
+        },
+        {
+          "name": "LEAVES",
+          "weight": "leaves_weight",
+          "features": [
+            "leaves"
+          ]
+        }
+      ],
+      "temporal_mode": "latch"
+    },
+    {
+      "id": "LAVA_POOL",
+      "rule_file": "lava_pool_concept.json",
+      "provider": "visible_lava_patch",
+      "observation_cost": 1536,
+      "coverage_feature": "lava_pool_coverage",
+      "approach": {
+        "target_name": "visible source lava",
+        "source_fluid": "minecraft:lava",
+        "max_horizontal_distance": 2.5,
+        "max_visible_hit_distance": 4.5
+      },
+      "terms": [
+        {
+          "name": "area",
+          "weight": "area_weight",
+          "features": [
+            "lava_pool_known",
+            "lava_pool_area"
+          ]
+        },
+        {
+          "name": "breadth",
+          "weight": "breadth_weight",
+          "features": [
+            "lava_pool_known",
+            "lava_pool_area",
+            "lava_pool_breadth"
+          ]
+        }
+      ],
+      "temporal_mode": "smooth",
+      "attention": {
+        "region_link_distance": 3.0,
+        "locality_scale": 3.0,
+        "evidence_gain": 3.0
+      }
+    }
+  ]
+}

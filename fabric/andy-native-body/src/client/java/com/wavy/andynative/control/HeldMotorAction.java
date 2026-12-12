@@ -9,7 +9,8 @@ public enum HeldMotorAction {
     DIG_SIDE("dig_side"),
     TOWER_UP("tower_up"),
     MINE_UP("mine_up"),
-    ADAPTIVE_TOWER_UP("adaptive_tower_up");
+    ADAPTIVE_TOWER_UP("adaptive_tower_up"),
+    RUN("run");
 
     private final String id;
 

@@ -50,6 +50,9 @@ test('local dirt command sends recorded supports and bound anchor to BODY', asyn
     assert.equal(calls[0].type, 'task.collect_portal_dirt');
     assert.deepEqual(calls[0].payload.anchor, { x: 10, y: 64, z: 20 });
     assert.ok(calls[0].payload.protected_blocks.some(p => p.x === 12 && p.y === 63 && p.z === 20));
+    assert.equal(calls[0].payload.count, 1);
+    await router.execute('!collectPortalDirt("plan.json", 4)');
+    assert.deepEqual(calls[1].payload, { ...calls[0].payload, count: 4 });
 });
 
 test('furnace variant shares phases, changes recipe budget and inserts only furnace craft', () => {

@@ -1,0 +1,345 @@
+{
+  "schema": true,
+  "connected_to_world": true,
+  "player_name": true,
+  "player_uuid": true,
+  "dimension": true,
+  "client_tick": true,
+  "monotonic_nanos": true,
+  "x": true,
+  "y": true,
+  "z": true,
+  "yaw": true,
+  "pitch": true,
+  "eye_x": true,
+  "eye_y": true,
+  "eye_z": true,
+  "velocity_x": true,
+  "velocity_y": true,
+  "velocity_z": true,
+  "on_ground": true,
+  "horizontal_collision": true,
+  "vertical_collision": true,
+  "touching_water": true,
+  "submerged_in_water": true,
+  "swimming": true,
+  "sprinting": true,
+  "sneaking": true,
+  "using_item": true,
+  "fall_distance": true,
+  "air": true,
+  "health": true,
+  "food": true,
+  "hotbar_slot": true,
+  "world_time": true,
+  "latency_ms": true,
+  "window_focused": true,
+  "cursor_locked": true,
+  "current_screen": true,
+  "client_keys": {
+    "forward": true,
+    "backward": true,
+    "left": true,
+    "right": true,
+    "jump": true,
+    "sprint": true,
+    "sneak": true,
+    "attack": true,
+    "use": true
+  },
+  "selected_item": {
+    "slot": true,
+    "item": true,
+    "count": true,
+    "damage": true,
+    "max_damage": true
+  },
+  "hotbar": {
+    "$items": {
+      "slot": true,
+      "item": true,
+      "count": true,
+      "damage": true,
+      "max_damage": true
+    },
+    "$max": 9
+  },
+  "inventory": {
+    "$items": {
+      "slot": true,
+      "item": true,
+      "count": true,
+      "damage": true,
+      "max_damage": true
+    },
+    "$max": 46
+  },
+  "raycast": {
+    "type": true,
+    "x": true,
+    "y": true,
+    "z": true,
+    "hit_x": true,
+    "hit_y": true,
+    "hit_z": true,
+    "distance": true,
+    "face": true,
+    "inside_block": true,
+    "block": true,
+    "block_state": true,
+    "fluid": true,
+    "fluid_state": true,
+    "uuid": true,
+    "entity_type": true
+  },
+  "visual_fluid_raycast": {
+    "type": true,
+    "x": true,
+    "y": true,
+    "z": true,
+    "hit_x": true,
+    "hit_y": true,
+    "hit_z": true,
+    "distance": true,
+    "face": true,
+    "inside_block": true,
+    "block": true,
+    "block_state": true,
+    "fluid": true,
+    "fluid_state": true,
+    "uuid": true,
+    "entity_type": true
+  },
+  "terrain_rays": {
+    "schema": true,
+    "sample_id": true,
+    "context_id": true,
+    "observed_at_ms": true,
+    "client_tick": true,
+    "player_uuid": true,
+    "dimension": true,
+    "valid": true,
+    "center_x": true,
+    "center_z": true,
+    "reference_feet_y": true,
+    "start_y": true,
+    "end_y": true,
+    "grid_width": true,
+    "lookahead_width": true,
+    "lookahead_length": true,
+    "lookahead_direction": true,
+    "sampling_elapsed_us": true,
+    "rays": {
+      "$items": {
+        "dx": true,
+        "dz": true,
+        "type": true,
+        "block": true,
+        "fluid": true,
+        "x": true,
+        "y": true,
+        "z": true,
+        "hit_x": true,
+        "hit_y": true,
+        "hit_z": true,
+        "distance": true,
+        "face": true,
+        "inside_block": true
+      },
+      "$max": 61
+    }
+  },
+  "client_interaction": {
+    "attack_cooldown": true,
+    "breaking_block": true,
+    "breaking_progress": true,
+    "breaking_cooldown": true,
+    "breaking_sound_cooldown": true
+  },
+  "surface_perception": {
+    "sky": true,
+    "skylight": true,
+    "terrain": true,
+    "natural_support": true,
+    "openness": true,
+    "burial": true,
+    "submerged": true
+  },
+  "environment_perception": {
+    "schema": true,
+    "sample_id": true,
+    "context_id": true,
+    "observed_at_ms": true,
+    "valid": true,
+    "coverage": true,
+    "features": {
+      "sky": true,
+      "neighbor_sky": true,
+      "canopy": true,
+      "terrain": true,
+      "burial": true,
+      "enclosure": true,
+      "geology": true,
+      "coverage": true,
+      "submerged": true
+    },
+    "view": {
+      "source": true,
+      "visibility_model": true,
+      "sample_id": true,
+      "observed_at_ms": true,
+      "grid_width": true,
+      "range": true,
+      "valid": true,
+      "yaw": true,
+      "pitch": true,
+      "vertical_fov": true,
+      "aspect": true,
+      "coverage": true,
+      "ray_count": true,
+      "sampling_elapsed_us": true,
+      "eye": {
+        "x": true,
+        "y": true,
+        "z": true
+      },
+      "rays": {
+        "$items": {
+          "type": true,
+          "direction": {
+            "x": true,
+            "y": true,
+            "z": true
+          },
+          "block": {
+            "x": true,
+            "y": true,
+            "z": true
+          },
+          "distance": true,
+          "hit": {
+            "x": true,
+            "y": true,
+            "z": true
+          }
+        },
+        "$max": 49
+      },
+      "blocks": {
+        "$items": {
+          "x": true,
+          "y": true,
+          "z": true,
+          "block": true,
+          "fluid": true,
+          "source_fluid": true,
+          "face": true,
+          "distance": true,
+          "hit": {
+            "x": true,
+            "y": true,
+            "z": true
+          },
+          "blocking": true,
+          "geological": true,
+          "collision_boxes": {
+            "$items": {
+              "min_x": true,
+              "min_y": true,
+              "min_z": true,
+              "max_x": true,
+              "max_y": true,
+              "max_z": true
+            },
+            "$max": 32
+          },
+          "block_state": true
+        },
+        "$max": 49
+      },
+      "lava_patch": {
+        "source": true,
+        "scope": true,
+        "observed_at_ms": true,
+        "valid": true,
+        "complete": true,
+        "limited": true,
+        "examined": true,
+        "source_blocks": true,
+        "span_x": true,
+        "span_z": true,
+        "state": true,
+        "seed": {
+          "x": true,
+          "y": true,
+          "z": true
+        }
+      },
+      "hypothetical": true,
+      "features_source": true,
+      "features": {
+        "coverage": true,
+        "sky": true,
+        "neighbor_sky": true,
+        "canopy": true,
+        "terrain": true,
+        "burial": true,
+        "enclosure": true,
+        "geology": true,
+        "submerged": true,
+        "log": true,
+        "leaves": true,
+        "water": true,
+        "tree_coverage": true
+      },
+      "eye_fluid": true,
+      "scene": {
+        "schema": true,
+        "feet": {
+          "x": true,
+          "y": true,
+          "z": true
+        },
+        "body_width": true,
+        "body_height": true,
+        "floor": {
+          "$items": true,
+          "$max": 9
+        },
+        "head": {
+          "$items": true,
+          "$max": 9
+        },
+        "body": {
+          "$items": true,
+          "$max": 27
+        },
+        "forward": {
+          "$items": {
+            "distance": true,
+            "state": true
+          },
+          "$max": 8
+        },
+        "landings": {
+          "$items": {
+            "position": {
+              "x": true,
+              "y": true,
+              "z": true
+            },
+            "capacity": true,
+            "clearance_known": true,
+            "clearance_clear": true,
+            "blocked": true
+          },
+          "$max": 16
+        }
+      }
+    }
+  },
+  "inventory_counts": {
+    "$numericMap": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+    "$max": 46
+  }
+}

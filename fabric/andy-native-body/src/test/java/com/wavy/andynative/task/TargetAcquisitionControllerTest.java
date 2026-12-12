@@ -9,6 +9,14 @@ import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class TargetAcquisitionControllerTest {
+    @Test void failedFeetAreScopedToTheCurrentAttachmentInsteadOfBlacklistingItsOtherFaces() {
+        var acquisition=new TargetAcquisitionController();
+        BlockPos attachment=new BlockPos(1048,72,959), failed=new BlockPos(1048,74,960);
+        acquisition.useRejectedViewpoints(attachment,java.util.Set.of(failed));
+        assertEquals(1,acquisition.rejectedViewpoints());
+        acquisition.useRejectedViewpoints(attachment,java.util.Set.of()); // another face on the same block
+        assertEquals(0,acquisition.rejectedViewpoints());
+    }
     @Test
     void repositionsOnlyAfterPersistentAlignedOcclusion() {
         TargetAcquisitionController acquisition = new TargetAcquisitionController();

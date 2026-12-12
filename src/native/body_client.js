@@ -1,3 +1,5 @@
+import { PerceptionStream } from './perception_stream.js';
+import { ExperienceStream } from './experience_stream.js';
 import { EventEmitter } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import net from 'node:net';
@@ -22,6 +24,15 @@ export class BodyClient extends EventEmitter {
         this.pending = new Map();
         this.authenticated = false;
         this.closed = false;
+        this.perception = new PerceptionStream({
+            requestLatest: () => this.requestPerception(),
+            requestCategory: options => this.requestPerception(options),
+        });
+        this.experience = new ExperienceStream({ requestLatest: () => this.requestExperience() });
+        this.on('experience.events', batch => this.experience.ingest(batch));
+        this.on('disconnected', () => this.experience.disconnect());
+        this.on('state.telemetry', state => this.perception.capture(state));
+        this.on('disconnected', () => this.perception.clear());
     }
 
     async connect() {
@@ -84,6 +95,51 @@ export class BodyClient extends EventEmitter {
         return true;
     }
 
+    async requestPerception({ history = false, timeoutMs = this.requestTimeoutMs, category } = {}) {
+        const requestId = randomUUID();
+        const type = history ? 'perception.snapshot.history' : 'perception.snapshot.request';
+        const request = { request_id: requestId };
+        if (category !== undefined) request.category = category;
+        let timer, listener;
+        const response = new Promise((resolve, reject) => {
+            listener = payload => { if (payload.request_id === requestId) resolve(payload); };
+            this.on('perception.snapshot.response', listener);
+            timer = setTimeout(() => reject(new Error('sensory snapshot timed out')), timeoutMs);
+        });
+        try {
+            const [payload] = await Promise.all([response, this.request(type, request, timeoutMs)]);
+            if (category !== undefined && payload.category !== category) {
+                throw new Error(`BODY did not return perception category: ${category}`);
+            }
+            return payload;
+        } finally { clearTimeout(timer); this.off('perception.snapshot.response', listener); }
+    }
+
+    async requestExperience({ timeoutMs = this.requestTimeoutMs } = {}) {
+        // Pagination is sequential; live batches and replay overlap safely through event sequence deduplication.
+        for (let page = 0; page < 16; page++) {
+            const requestId = randomUUID();
+            const streamId = this.experience.contextStreamId;
+            const after = this.experience.cursors.get(streamId) ?? 0;
+            let timer, listener;
+            const response = new Promise((resolve, reject) => {
+                listener = payload => { if (payload.request_id === requestId) resolve(payload); };
+                this.on('experience.events.response',listener);
+                timer = setTimeout(() => reject(new Error('experience events timed out')),timeoutMs);
+            });
+            let batch;
+            try {
+                [batch] = await Promise.all([response,this.request('experience.events.request', {
+                    request_id:requestId,after_sequence:after,stream_id:streamId ?? null,
+                },timeoutMs)]);
+            } finally { clearTimeout(timer); this.off('experience.events.response',listener); }
+            this.experience.ingest(batch);
+            this.experience.contextStreamId = batch.stream_id;
+            if ((this.experience.cursors.get(batch.stream_id) ?? 0) >= batch.last_sequence) break;
+        }
+        return this.experience.request();
+    }
+
     async estimateClockOffset(timeoutMs = this.requestTimeoutMs) {
         const sent = process.hrtime.bigint();
         const pongPromise = new Promise((resolve, reject) => {
@@ -108,6 +164,7 @@ export class BodyClient extends EventEmitter {
     }
 
     close() {
+        this.perception.clear();
         this.closed = true;
         this.authenticated = false;
         this.socket?.destroy();

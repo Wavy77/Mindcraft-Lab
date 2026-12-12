@@ -1,4 +1,70 @@
 .motor-mode #cy { opacity: 0; pointer-events: none; }
+.primitive-motor-view [hidden] { display: none !important; }
+.motor-shell { min-width: 0; }
+.motor-mode-switch { display: flex; flex-wrap: wrap; gap: 0; width: fit-content; border: 1px solid #3b4b59; border-radius: 6px; overflow: hidden; }
+.motor-mode-switch button { border: 0; border-radius: 0; background: transparent; font-size: 12px; }
+.motor-mode-switch button[aria-pressed=true] { background: #28534e; color: #cbfff0; }
+.motor-inspection, .live-motors { display: grid; gap: 18px; }
+.live-motor-toolbar, .live-motor-arguments { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.live-motor-toolbar { align-items: center; justify-content: space-between; }
+.live-motor-toolbar p { flex: 1 1 200px; margin: 0; overflow-wrap: anywhere; }
+.live-motors button { min-height: 44px; }
+.live-motors [data-stop] { background: #583035; border-color: #a6666e; color: #ffe9ec; }
+.live-motor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; }
+.live-motor-card, .live-motors form { padding: 14px; background: #18232e; border: 1px solid #354a59; border-radius: 8px; }
+.live-motor-card h3, .live-motors form h3 { margin: 0 0 10px; font-size: 15px; }
+.live-motor-card > div { display: flex; gap: 8px; }
+.live-motor-card button { flex: 1; }
+.live-motor-card [data-hold] { touch-action: none; user-select: none; -webkit-user-select: none; }
+.live-motor-card [aria-pressed=true] { background: #28534e; color: #cbfff0; border-color: #7cdbb4; }
+.live-motor-arguments label { display: grid; gap: 5px; font-size: 12px; }
+.live-motor-arguments input { width: 120px; min-height: 44px; }
+.motor-wiring-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.motor-wiring-controls label { font-size: 12px; color: var(--muted); }
+.motor-wiring-controls select { width: min(240px, 100%); }
+.motor-wiring-controls button { font-size: 12px; }
+.motor-connection-key { display: inline-flex; align-items: center; gap: 7px; color: #b4d8cc; font-size: 11px; }
+.motor-connection-key::before { content: ''; width: 20px; height: 3px; background: #7cdbb4; }
+.motor-wiring-mode .motor-network { border-radius: 8px; }
+.motor-wiring-mode .motor-links path { opacity: 0.2; }
+.motor-wiring-mode .motor-links path.connected { stroke: #7cdbb4; stroke-width: 3; opacity: 1; }
+.motor-wiring-mode .motor-node { cursor: pointer; opacity: 0.38; }
+.motor-wiring-mode .motor-node.connected { opacity: 1; }
+.motor-wiring-mode .motor-node.connected .motor-disc { fill: #214a46; stroke: #7cdbb4; stroke-width: 2.5; }
+.motor-wiring-mode .motor-node.wire-selected { opacity: 1; }
+.motor-wiring-mode .motor-node.wire-selected .motor-halo { stroke: #ffe082; opacity: 0.8; }
+.motor-wiring-details { display: grid; gap: 10px; min-width: 0; border-top: 1px solid #33414a; padding-top: 16px; }
+.motor-wiring-details h3 { margin: 0; font-size: 14px; }
+.motor-wiring-details details { min-width: 0; }
+.motor-wiring-details p { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.motor-wiring-details code { color: #c2f1df; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.motor-wiring-details pre { max-height: 320px; overflow: auto; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.motor-sequence { min-width: 0; border-block: 1px solid #33414a; padding-block: 14px; }
+.motor-sequence-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.motor-sequence-header h3 { margin: 0; font-size: 14px; }
+.motor-sequence-flow, .motor-phase-condition, .motor-phase-repeat { color: #c5d4df; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.motor-phase-repeat { color: #d2c6ef; }
+.motor-phases { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.motor-phases li { min-width: 0; }
+.motor-phases button { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 5px 8px; align-content: center; width: 100%; min-height: 86px; height: 100%; border: 1px solid #45515e; border-radius: 6px; padding: 10px; text-align: left; background: #182128; white-space: normal; overflow-wrap: anywhere; }
+.motor-phases button[aria-pressed=true] { border-color: #9bd8ed; background: #243b40; }
+.motor-phases button:focus-visible { outline: 2px solid #ffe082; outline-offset: 2px; }
+.motor-phase-number { grid-row: span 2; color: #9bd8ed; font: 600 16px ui-monospace, monospace; }
+.motor-phases strong { font-size: 12px; font-weight: 600; }
+.motor-phase-keys { color: #b8c5cf; font: 11px ui-monospace, monospace; line-height: 1.5; }
+.motor-phase-legend { display: flex; flex-wrap: wrap; gap: 16px; color: #bbc8d2; font-size: 11px; }
+.motor-phase-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.motor-phase-legend span::before { content: ''; width: 18px; height: 3px; background: #7cbfff; }
+.motor-phase-legend .phase-conditional-key::before { background: #f3c879; }
+.motor-wiring-mode.motor-phase-mode .motor-links path { opacity: 0.12; }
+.motor-wiring-mode.motor-phase-mode .motor-node { opacity: 0.3; }
+.motor-wiring-mode.motor-phase-mode .motor-links path.phase-held { stroke: #7cbfff; stroke-width: 3; opacity: 1; }
+.motor-wiring-mode.motor-phase-mode .motor-links path.phase-conditional { stroke: #f3c879; stroke-width: 3; opacity: 1; }
+.motor-wiring-mode.motor-phase-mode .motor-node.phase-held,
+.motor-wiring-mode.motor-phase-mode .motor-node.phase-conditional,
+.motor-wiring-mode.motor-phase-mode .motor-node.wire-selected { opacity: 1; }
+.motor-wiring-mode.motor-phase-mode .motor-node.phase-held .motor-disc { fill: #244563; stroke: #7cbfff; }
+.motor-wiring-mode.motor-phase-mode .motor-node.phase-conditional .motor-disc { fill: #51442a; stroke: #f3c879; }
 .primitive-motor-view { position: absolute; inset: 0; z-index: 6; overflow: auto; background: radial-gradient(ellipse at 50% 20%, #1d283b 0%, #10171d 65%); padding: 86px clamp(16px, 3vw, 36px) 30px; }
 .primitive-motor-view[hidden] { display: none; }
 .motor-shell { max-width: 1120px; margin: 0 auto; display: grid; gap: 18px; }
@@ -17,7 +83,7 @@
 .motor-root rect { fill: #1e293a; stroke: #43556f; stroke-width: 1.5; }
 .motor-root.held rect { stroke: #8599f5; }
 .motor-root text, .motor-node text { fill: #e3ecfa; font: 600 16px system-ui, sans-serif; pointer-events: none; }
-.motor-root .motor-subtext, .motor-node .motor-subtext { fill: #9dafc7; font: 10px system-ui, sans-serif; letter-spacing: 0.5px; }
+.motor-root .motor-subtext, .motor-node .motor-subtext { fill: #9dafc7; font: 10px system-ui, sans-serif; letter-spacing: 0; }
 .motor-node { outline: none; --motor-color: #69b8ef; }
 .motor-node[data-control=jump] { --motor-color: #9aabff; }
 .motor-node[data-control=use] { --motor-color: #54e5c1; }
@@ -45,3 +111,35 @@
 .motor-footer { overflow-wrap: anywhere; }
 .view-tabs #motorViewTab { grid-column: 1 / -1; }
 @media (max-width: 650px) { .motor-header { flex-direction: column; } .motor-transport, .motor-timeline-section { padding: 10px; } .motor-buttons button { font-size: 11px; padding: 8px; } }
+@media (max-width: 420px) { .motor-phases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.learning-mode { display: grid; gap: 20px; margin-top: 14px; }
+.learning-mode h3, .learning-mode p { margin: 0; }
+.learning-mode form, .learning-toolbar, .learning-mode label { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.learning-mode button, .learning-mode input:not([type=range]), .learning-mode select { min-height: 40px; }
+.learning-controls, .learning-review, .learning-action, [data-learning-links], .learning-examples { display: grid; gap: 12px; min-width: 0; }
+.learning-controls, .learning-action { padding: 15px; background: #17241e; border: 1px solid #384c43; border-radius: 8px; }
+.learning-mode [data-learning-status], .learning-mode [data-learning-review-status] { color: #b9cfc3; }
+.learning-mode [data-learning-links] input { flex: 1 1 250px; max-width: 100%; }
+.learning-mode [data-learning-actions] { display: grid; gap: 6px; margin: 0; padding-left: 22px; max-height: 240px; overflow: auto; }
+.learning-mode [data-learning-actions] button { white-space: normal; text-align: left; }
+.learning-mode [data-learning-actions] button[aria-pressed=true] { background: #295547; }
+.learning-mode [data-action-seek] { flex: 1 1 220px; }
+.learning-mode [data-action-keys] { font-family: ui-monospace, monospace; color: #c0ead9; }
+.learning-examples { flex: 1 1 100%; gap: 6px; }
+.learning-examples a { color: #bdeed9; }
+
+.learning-record-view, .learned-skills { display: grid; gap: 14px; }
+.learned-demonstrations { display: grid; gap: 6px; padding-left: 22px; margin: 0; }
+.learned-demonstrations li > span { margin-left: 10px; color: #b9cfc3; }
+.learned-skills figure { display: grid; gap: 8px; margin: 0; }
+.mimic-ray-grid { width: min(216px, 100%); display: grid; grid-template-columns: repeat(var(--ray-columns), 1fr); gap: 3px; }
+.mimic-ray-grid span { aspect-ratio: 1; background: #25322f; border-radius: 2px; }
+.mimic-ray-grid span[data-ray=hit] { background: #536659; }
+.mimic-ray-grid span[data-ray=structure] { background: #7aba89; }
+.mimic-ray-grid span[data-ray=target] { background: #ffd878; outline: 2px solid #ffe59e; }
+
+.learned-demonstrations li { line-height: 1.7; }
+.learned-demonstrations li > button:last-child { margin-inline-start: 10px; }
+.learned-demonstrations [data-delete-demo], .learning-review [data-learning-delete] { color: #efc1bd; }
+.learned-skills [data-mimic-instructions] { color: #b9cfc3; }

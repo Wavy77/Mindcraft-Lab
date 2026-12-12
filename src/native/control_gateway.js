@@ -76,6 +76,7 @@ function compactEvent(event, payload = {}) {
     }
     const keys = [
         'task', 'state', 'phase', 'reason', 'action_index', 'detail', 'waypoint_index',
+        'action', 'completed', 'total',
         'collected', 'crafted', 'smelted', 'requested', 'target', 'remaining',
     ];
     return Object.fromEntries([
@@ -100,6 +101,7 @@ function publicRun(run) {
         error: run.error,
         evidence: run.evidence,
         latest_event: run.latest_event,
+        ...(run.mimic_progress && { mimic_progress: run.mimic_progress }),
     };
 }
 
@@ -186,7 +188,7 @@ export class NativeControlGateway {
 
     #attachBodyEvents() {
         if (!this.body?.on) return;
-        for (const event of ['state.telemetry', 'task.status', 'replay.status', 'planner.status']) {
+        for (const event of ['state.telemetry', 'task.status', 'replay.status', 'planner.status', 'mimic.status']) {
             const listener = (payload) => this.#recordProgress(event, payload);
             this.body.on(event, listener);
             this.bodyListeners.push([event, listener]);
@@ -210,6 +212,7 @@ export class NativeControlGateway {
             run.last_progress_at = iso(this.now);
         }
         run.latest_event = latest;
+        if (event === 'mimic.status' && /^!?mimic\s*\(/i.test(run.instruction)) run.mimic_progress = latest;
     }
 
     #accept(socket) {
@@ -271,6 +274,8 @@ export class NativeControlGateway {
                 return this.#submit(params);
             case 'status':
                 return this.#status(params.run_id);
+            case 'mimic.preview':
+                return this.router.previewMimic(params.skill);
             case 'wait':
                 return this.#wait(params);
             case 'cancel':

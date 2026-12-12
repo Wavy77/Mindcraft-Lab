@@ -112,6 +112,13 @@ export class NativeRunLogger {
         this.telemetryBody = body;
         this.conceptListener = payload => this.debug(`[CONCEPT_ACTIVATION] ${JSON.stringify(payload)}`);
         body.on('concept.activation', this.conceptListener);
+        this.conceptPathListener = (payload, envelope = {}) => this.debug(`[CONCEPT_PATH] ${JSON.stringify({
+            received_at: new Date().toISOString(), source_nanos: envelope.source_nanos ?? null,
+            chain_id: this.chainId, node: this.currentNode, command: this.currentCommand, payload,
+            relation: 'observed_during_chain_node',
+        })}`);
+        body.on('planner.conceptgrow', this.conceptPathListener);
+        body.on('planner.conceptplan', this.conceptPathListener);
         if (body.conceptActivationSnapshot) {
             this.debug(`[CONCEPT_SNAPSHOT] ${JSON.stringify(body.conceptActivationSnapshot)}`);
         }
@@ -128,6 +135,11 @@ export class NativeRunLogger {
     }
 
     detachBodyTelemetry() {
+        if (this.telemetryBody && this.conceptPathListener) {
+            this.telemetryBody.off('planner.conceptgrow', this.conceptPathListener);
+            this.telemetryBody.off('planner.conceptplan', this.conceptPathListener);
+        }
+        this.conceptPathListener = null;
         if (this.telemetryBody && this.conceptListener) {
             this.telemetryBody.off('concept.activation', this.conceptListener);
         }

@@ -3,6 +3,7 @@ package com.wavy.andynative.conceptgrow;
 import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonObject;
 import com.wavy.andynative.control.MotorIntentBus;
+import com.wavy.andynative.control.MotorSnapshot;
 import com.wavy.andynative.control.MotorSource;
 import com.wavy.andynative.planner.PlannerPort;
 import com.wavy.andynative.planner.VoxelRoutePlanner;
@@ -16,6 +17,66 @@ import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 final class ConceptApproachTrialTest {
+    @Test void completedNodeSubmitsNextMotorBeforeTheBusResolvesTheSameTick() {
+        var bus=new MotorIntentBus();int[] waypoint={0};
+        var forward=new MotorSnapshot(true,false,false,false,false,false,false,false,false,-1,0,0);
+        bus.submit(MotorSource.AUTONOMOUS,forward,100);
+        ConceptApproachTrial.advanceSegments(() -> {
+            if(waypoint[0]==0){bus.clearIntent(MotorSource.AUTONOMOUS);waypoint[0]++;}
+            else bus.submit(MotorSource.AUTONOMOUS,forward,100);
+        },()->waypoint[0],()->true);
+        assertEquals(1,waypoint[0]);assertTrue(bus.drain(100).snapshot().forward());
+    }
+    @Test void instantHandoffStopsAtAnUnfinishedNodeOrTheBoundedChainLimit() {
+        int[] waypoint={0},calls={0};
+        ConceptApproachTrial.advanceSegments(()->calls[0]++,()->waypoint[0],()->true);
+        assertEquals(1,calls[0]);
+        ConceptApproachTrial.advanceSegments(()->waypoint[0]++,()->waypoint[0],()->true);
+        assertEquals(64,waypoint[0]);
+    }
+    @Test void dropQueriesExecutionAndStatusAlwaysUseAStar() {
+        var original=new Original();var motion=new Motion();var queries=new Queries();
+        var phase=new AtomicReference<>("selecting");
+        var port=ConceptApproachTrial.wrap(original,motion,phase::get,queries);
+        var conceptAccess=port.planPatchAccess(null,List.of(GOAL),Set.of()).orElseThrow();
+        port.followPatchAccess(conceptAccess,Set.of());assertTrue(motion.owns);
+        assertSame(original,port.forDropPickup());assertFalse(motion.owns);
+        for(String dropPhase:List.of("locating_drop","collecting_drop")) {
+            phase.set(dropPhase);
+            var access=port.planPatchAccess(null,List.of(GOAL),Set.of()).orElseThrow();
+            assertEquals("voxel_route",access.route().reason());
+            port.goToPreserving(Vec3d.ofBottomCenter(GOAL),MotorSource.AUTONOMOUS,.65,Set.of());
+            assertEquals("original",port.status().get("state").getAsString());
+        }
+        assertEquals(1,queries.calls);assertEquals(2,original.selections);assertEquals(2,original.moves);
+        assertEquals(1,motion.calls);assertFalse(motion.owns);
+    }
+    @Test void realConceptBeginFailureAndCancellationLeaveParentReplayUsable(
+        @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+        var original = new Original();
+        var bus = new MotorIntentBus();
+        var trial = new ConceptApproachTrial(original, bus, directory, ignored -> {}, () -> "breaking");
+        bus.setReplayActive(true);
+        bus.submit(MotorSource.REPLAY, MotorSnapshot.NEUTRAL.withMouseDelta(9, 4), 10);
+        // No attached world: exercise the real begin -> failure cleanup, not a mocked Motion.
+        trial.planner().goTo(Vec3d.ofBottomCenter(GOAL), MotorSource.REPLAY, .18);
+        assertEquals("CONCEPT_TRIAL_REQUIRES_OVERWORLD_BODY", trial.reason());
+        assertEquals(MotorSource.NEUTRAL, bus.drain(11).source());
+        var aiming = MotorSnapshot.NEUTRAL.withMouseDelta(-15, 10);
+        bus.submit(MotorSource.REPLAY, aiming, 12);
+        assertEquals(aiming, bus.drain(12).snapshot());
+        assertEquals(MotorSource.REPLAY, bus.drain(12).source());
+        trial.planner().cancel("interaction_stance_reached");
+        var mining = new MotorSnapshot(false, false, false, false, false,
+            false, false, true, false, -1, 0, 0);
+        bus.submit(MotorSource.REPLAY, mining, 13);
+        assertTrue(bus.drain(13).snapshot().attack());
+        assertEquals(MotorSource.REPLAY, bus.drain(13).source());
+        bus.release(MotorSource.REPLAY); // actual parent cancellation still ends ownership
+        bus.submit(MotorSource.REPLAY, mining, 14);
+        assertEquals(MotorSource.NEUTRAL, bus.drain(14).source());
+    }
+
     static final BlockPos START = new BlockPos(0, 63, 0), GOAL = START.add(12, 0, 7), ORE = GOAL.down();
     static final class Original implements PlannerPort {
         int selections, probes, moves, cancellations;
@@ -34,7 +95,7 @@ final class ConceptApproachTrialTest {
         public JsonObject status() { JsonObject o = new JsonObject(); o.addProperty("state", "original"); return o; }
         public String lastPlanningReason() { throw new IllegalStateException("original query failure"); }
     }
-    static final class Motion implements ConceptApproachTrial.Motion {
+    static class Motion implements ConceptApproachTrial.Motion {
         int calls; boolean owns; BlockPos goal; Set<BlockPos> protectedBlocks; Runnable fallback;
         public void start(BlockPos goal, Set<BlockPos> cells, MotorSource source, Runnable fallback) {
             calls++; owns = true; this.goal = goal; protectedBlocks = cells; this.fallback = fallback;
@@ -45,6 +106,11 @@ final class ConceptApproachTrialTest {
     }
     static final class Queries extends ConceptApproachQueries {
         boolean unavailable, waiting; int calls;
+        @Override String reason() { return waiting ? "concept_query_pending" : "test"; }
+        @Override Optional<VoxelRoutePlanner.Result> route(MinecraftClient client, BlockPos goal, Set<BlockPos> blocks, boolean surface) {
+            return unavailable || waiting ? Optional.empty() : Optional.of(new VoxelRoutePlanner.Result(
+                VoxelRoutePlanner.Status.FOUND, List.of(), 0, 1, "concept_macro_receipt"));
+        }
         @Override boolean fallback() { return unavailable; }
         @Override boolean pending() { return waiting; }
         @Override Optional<PlannerPort.PatchAccess> patch(MinecraftClient client, List<BlockPos> entries,
@@ -67,24 +133,26 @@ final class ConceptApproachTrialTest {
         port.followPatchAccess(access, Set.of(ORE));
         assertEquals(1, original.moves); assertEquals(1, motion.calls); assertFalse(motion.owns);
     }
-    @Test void conceptPendingStatusCannotMaskTheOriginalPickupOrProbePlanner() {
+    @Test void conceptPendingProbeStatusIsClearedByAnExecutionRequest() {
         var original = new Original(); var motion = new Motion(); var queries = new Queries(); queries.waiting = true;
         var port = ConceptApproachTrial.wrap(original, motion, () -> "selecting", queries);
         assertTrue(port.planPatchAccess(null, List.of(GOAL), Set.of()).isEmpty());
         assertTrue(port.planningPending());
         port.probe(null, Vec3d.ofBottomCenter(GOAL));
+        assertTrue(port.planningPending());
+        port.goTo(Vec3d.ofBottomCenter(GOAL));
         assertFalse(port.planningPending());
     }
-    @Test void modeIsScopedToRequestedResourceFamilies() {
+    @Test void resourcesDefaultToConceptUnlessExplicitlyExcluded() {
         for (String resource : List.of("iron_ore", "minecraft:iron_ore", "deepslate_iron_ore", "gravel", "water")) {
             assertTrue(ConceptApproachTrial.allowed(ConceptApproachTrial.MODE, resource));
             assertTrue(ConceptApproachTrial.allowed("", resource));
             assertFalse(ConceptApproachTrial.allowed("voxel", resource));
         }
         for (String resource : List.of("any_log", "stone", "dirt", "iron_block"))
-            assertFalse(ConceptApproachTrial.allowed(ConceptApproachTrial.MODE, resource));
+            assertTrue(ConceptApproachTrial.allowed(ConceptApproachTrial.MODE, resource));
     }
-    @Test void waterApproachUsesConceptAndCanRecoverThroughOriginalPlannerWhileRetreatStaysOriginal() {
+    @Test void waterApproachAndTaskRetreatUseConceptWithExplicitVoxelRecovery() {
         var original = new Original(); var motion = new Motion(); var phase = new AtomicReference<>("water:navigating");
         var port = ConceptApproachTrial.wrap(original, motion, phase::get);
         port.goToPreserving(Vec3d.ofBottomCenter(GOAL), MotorSource.AUTONOMOUS, .18, Set.of(ORE));
@@ -94,7 +162,7 @@ final class ConceptApproachTrialTest {
         assertEquals(1, original.moves);
         phase.set("water:retreating_to_air");
         port.goToPreserving(Vec3d.ofBottomCenter(START), MotorSource.AUTONOMOUS, .45, Set.of());
-        assertEquals(1, motion.calls); assertEquals(2, original.moves); assertFalse(motion.owns);
+        assertEquals(2, motion.calls); assertEquals(1, original.moves); assertTrue(motion.owns);
     }
     @Test void liveApproachStopsAtFirstVerifiedRouteWithoutPreviewRefinementWait() {
         var search = ConceptGrowSearch.forApproach(new ConceptGrowSearchTest.World(), START, GOAL, 42);
@@ -106,7 +174,7 @@ final class ConceptApproachTrialTest {
         assertEquals(GOAL, route.getLast().to());
         assertTrue(ticks < 40, "live approaches should not wait through preview refinement");
     }
-    @Test void originalSelectionAndSearchMovementAreNotReplaced() {
+    @Test void selectedMovementDefaultsToConceptAndQueryFailuresRetainOriginalDiagnostics() {
         var original = new Original(); var motion = new Motion();
         var port = ConceptApproachTrial.wrap(original, motion, () -> "searching");
         assertTrue(port.prefersEstimatedApproachOrder());
@@ -115,8 +183,8 @@ final class ConceptApproachTrialTest {
         assertEquals(1, original.selections);
         assertTrue(port.probe(null, Vec3d.ofBottomCenter(GOAL)).reachable());
         port.goToWithoutDigging(Vec3d.ofBottomCenter(GOAL), MotorSource.AUTONOMOUS, .65);
-        assertEquals(1, original.probes); assertEquals(1, original.moves); assertEquals(0, motion.calls);
-        assertEquals("original", port.status().get("state").getAsString());
+        assertEquals(1, original.probes); assertEquals(0, original.moves); assertEquals(1, motion.calls);
+        assertEquals("concept", port.status().get("state").getAsString());
         assertThrows(IllegalStateException.class, port::lastPlanningReason); // reflection must preserve the original failure
     }
     @Test void selectedStanceIsReplannedWithTargetAndPatchProtected() {
@@ -131,7 +199,7 @@ final class ConceptApproachTrialTest {
         assertFalse(motion.owns); assertEquals(1, original.cancellations);
         assertEquals("original", port.status().get("state").getAsString());
     }
-    @Test void patchAndReactiveApproachRequestsUseConceptButPickupReturnsUseOriginal() {
+    @Test void patchPickupAndServiceReturnAllUseConcept() {
         var original = new Original(); var motion = new Motion(); var phase = new AtomicReference<>("planning_excavation_column");
         var port = ConceptApproachTrial.wrap(original, motion, phase::get);
         port.followPatchAccess(new PlannerPort.PatchAccess(GOAL, null), Set.of(ORE));
@@ -142,8 +210,32 @@ final class ConceptApproachTrialTest {
         port.goToPreserving(Vec3d.ofBottomCenter(GOAL), MotorSource.AUTONOMOUS, .65, Set.of(ORE)); // pickup
         phase.set("returning_to_service_anchor");
         port.goToGroundOnly(Vec3d.ofBottomCenter(START), MotorSource.AUTONOMOUS, .45);
-        assertEquals(3, motion.calls); assertEquals(2, original.moves); assertFalse(motion.owns);
+        assertEquals(5, motion.calls); assertEquals(0, original.moves); assertTrue(motion.owns);
     }
+    @Test void blacklistIsExplicitAndExactStanceContractsSurviveDispatchToConcept() {
+        var original = new Original(); var captured = new AtomicReference<ConceptApproachTrial.TravelRequest>();
+        var recoveryRef = new AtomicReference<Runnable>();
+        var motion = new Motion() {
+            @Override public void start(ConceptApproachTrial.TravelRequest request, Runnable recovery) {
+                captured.set(request); recoveryRef.set(recovery);
+            }
+        };
+        var port = ConceptApproachTrial.wrap(original, motion, () -> "portal", null, name -> !name.equals("goToGroundOnly"));
+        var stance = com.wavy.andynative.planner.QuantizedStanceGoal.aboveSupport(GOAL.down(),
+            new Vec3d(GOAL.getX() + .32, GOAL.getY(), GOAL.getZ() + .68), .07, true, true);
+        port.goToStanceWithoutDigging(stance, MotorSource.REPLAY);
+        var request = captured.get();
+        assertSame(stance, request.stance()); assertEquals(stance.navigationPoint(), request.point());
+        assertEquals(.07, request.radius()); assertEquals(MotorSource.REPLAY, request.source());
+        assertFalse(request.allowDigging()); assertTrue(request.forbidSprintJump()); assertEquals(0, original.moves);
+        recoveryRef.get().run(); assertEquals(1, original.moves);
+        captured.set(null);
+        port.goToGroundOnly(Vec3d.ofBottomCenter(START), MotorSource.AUTONOMOUS, .45);
+        assertNull(captured.get()); assertEquals(2, original.moves);
+        var controls = ConceptApproachTrial.travelControls(GrowEdge.Skill.ASCENDING, true, 0, 0, true);
+        assertFalse(controls.sprint()); assertTrue(controls.jump());
+    }
+
     static GrowEdge edge(GrowEdge.Skill motor, BlockPos from, BlockPos to, Set<BlockPos> edits) {
         return new GrowEdge(motor, from, to, edits, Set.of(), List.of(), 0, 0, 0);
     }

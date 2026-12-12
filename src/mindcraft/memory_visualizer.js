@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import { expandNativeProcedures, projectNativeCompositions } from '../native/procedural_chains.js';
 import { projectSignalGraph } from '../native/signal_graph.js';
+import { projectNativePortalReplay } from '../native/portal_chain_projection.js';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import {
@@ -1771,7 +1772,8 @@ function buildAgentMemoryGraph(agentName, agentDir) {
     const episodicMemory = safeReadJson(memoryPath, {}) || {};
     const failureHistory = safeReadJson(path.join(agentDir, 'failure_contexts.json'), { contexts: [] }) || { contexts: [] };
     const failureContexts = Array.isArray(failureHistory.contexts) ? failureHistory.contexts : [];
-    const nativeEntries = projectNativeCompositions(expandNativeProcedures(normalizeTaskEntries(safeReadJson(nativeChainPath, {}))));
+    const nativeEntries = projectNativePortalReplay(projectNativeCompositions(
+        expandNativeProcedures(normalizeTaskEntries(safeReadJson(nativeChainPath, {})))), agentDir);
     const seenEntryIds = new Set();
     const taskEntries = [
         ...nativeEntries,

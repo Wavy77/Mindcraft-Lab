@@ -51,6 +51,14 @@ public final class AndyKeybindings {
     private static final KeyBinding PERCEPTION_VIEW = new KeyBinding(
         "key.andy_native_body.perception_view", InputUtil.Type.KEYSYM, InputUtil.GLFW_KEY_F10, CATEGORY);
 
+    private static final KeyBinding CONCEPT_HUD = new KeyBinding(
+        "key.andy_native_body.toggle_concept_hud", InputUtil.Type.KEYSYM, InputUtil.GLFW_KEY_U, CATEGORY);
+    private static final KeyBinding TREE_SETTINGS=new KeyBinding("key.andy_native_body.tree_harvest_settings",InputUtil.Type.KEYSYM,InputUtil.GLFW_KEY_F7,CATEGORY);
+    private static final KeyBinding DIFFUSER_PAUSE = new KeyBinding(
+        "key.andy_native_body.physics_diffuser_pause", InputUtil.Type.KEYSYM, InputUtil.GLFW_KEY_F4, CATEGORY);
+    private static boolean checkedConceptKey;
+
+    public static String diffuserPauseKey() { return DIFFUSER_PAUSE.getBoundKeyLocalizedText().getString(); }
     private static boolean registered;
 
     private AndyKeybindings() {
@@ -59,6 +67,11 @@ public final class AndyKeybindings {
     public static void register(ClientRole role) {
         if (registered) {
             return;
+        }
+        if (role == ClientRole.OPERATOR) {
+            KeyBindingHelper.registerKeyBinding(CONCEPT_HUD);
+            KeyBindingHelper.registerKeyBinding(TREE_SETTINGS);
+            KeyBindingHelper.registerKeyBinding(DIFFUSER_PAUSE);
         }
         KeyBindingHelper.registerKeyBinding(TELEOP);
         KeyBindingHelper.registerKeyBinding(RECORD);
@@ -72,6 +85,28 @@ public final class AndyKeybindings {
     }
 
     public static void handleOperator(MinecraftClient client, OperatorController operator) {
+        while (DIFFUSER_PAUSE.wasPressed()) operator.togglePhysicsDiffuserPause(client);
+        while(TREE_SETTINGS.wasPressed())operator.openTreeHarvestSettings(client);
+        if (!checkedConceptKey) {
+            checkedConceptKey = true;
+            // Respect saved remaps. Resolve only a collision with the proposed default.
+            if (CONCEPT_HUD.getBoundKeyTranslationKey().equals("key.keyboard.u")) {
+                for (int code : new int[]{InputUtil.GLFW_KEY_U, InputUtil.GLFW_KEY_SEMICOLON, InputUtil.GLFW_KEY_BACKSLASH, InputUtil.GLFW_KEY_F12}) {
+                    var key = InputUtil.Type.KEYSYM.createFromCode(code);
+                    boolean used = java.util.Arrays.stream(client.options.allKeys).anyMatch(binding -> binding != CONCEPT_HUD
+                        && binding.getBoundKeyTranslationKey().equals(key.getTranslationKey()));
+                    if (!used) { CONCEPT_HUD.setBoundKey(key);KeyBinding.updateKeysByCode();client.options.write();break; }
+                }
+            }
+        }
+        while (CONCEPT_HUD.wasPressed()) {
+            if (client.currentScreen == null) {
+                var mode=operator.cycleConceptHud();
+                if(client.player!=null)client.player.sendMessage(net.minecraft.text.Text.translatable(
+                    "andy_native_body.concept_hud.mode",net.minecraft.text.Text.translatable(mode.translationKey()),
+                    CONCEPT_HUD.getBoundKeyLocalizedText(),net.minecraft.text.Text.translatable(mode.next().translationKey())),true);
+            }
+        }
         operator.setHeldMotorSignal(HELD_MOTOR_ACTION.isPressed());
         while (TELEOP.wasPressed()) {
             consumePerspectiveConflict(client);

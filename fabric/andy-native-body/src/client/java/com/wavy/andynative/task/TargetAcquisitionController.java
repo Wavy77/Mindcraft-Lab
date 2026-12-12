@@ -128,6 +128,16 @@ public final class TargetAcquisitionController {
         BlockPos forbiddenFeet,
         InteractionRayPolicy rayPolicy
     ) {
+        return acquireRecordedViewpoint(client,nextTarget,preferredAimPoint,geometricAimPoint,expectedFace,
+            recordedPlayerPos,recordedSupport,forbiddenFeet,rayPolicy,
+            client.player != null && client.player.isSneaking());
+    }
+
+    public Optional<NativeTargeting.InteractionStance> acquireRecordedViewpoint(
+        MinecraftClient client, BlockPos nextTarget, Vec3d preferredAimPoint, Vec3d geometricAimPoint,
+        Direction expectedFace, Vec3d recordedPlayerPos, BlockPos recordedSupport, BlockPos forbiddenFeet,
+        InteractionRayPolicy rayPolicy, boolean sneaking
+    ) {
         ensureTarget(nextTarget);
         Optional<NativeTargeting.InteractionStance> result =
             NativeTargeting.findRecordedAcquisitionStance(
@@ -140,7 +150,8 @@ public final class TargetAcquisitionController {
                 recordedSupport,
                 forbiddenFeet,
                 rejectedFeet,
-                rayPolicy
+                rayPolicy,
+                sneaking
             );
         if (result.isPresent()) viewpointAttempts++;
         occludedAlignedTicks = 0;
@@ -190,6 +201,14 @@ public final class TargetAcquisitionController {
 
     public void rejectViewpoint(BlockPos feet) {
         if (feet != null) rejectedFeet.add(feet.toImmutable());
+        occludedAlignedTicks = 0;
+    }
+
+    /** Placement failures are scoped to one attachment face, not every face of its block. */
+    public void useRejectedViewpoints(BlockPos nextTarget, Set<BlockPos> feet) {
+        ensureTarget(nextTarget);
+        rejectedFeet.clear();
+        rejectedFeet.addAll(feet);
         occludedAlignedTicks = 0;
     }
 

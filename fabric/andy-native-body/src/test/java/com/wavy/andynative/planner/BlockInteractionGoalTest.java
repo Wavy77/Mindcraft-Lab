@@ -11,6 +11,15 @@ import net.minecraft.util.shape.VoxelShapes;
 import org.junit.jupiter.api.Test;
 
 final class BlockInteractionGoalTest {
+    @Test void crouchingPortalRayNeedsADifferentLocalPoseThanStandingRay() {
+        Surface world=new Surface(); world.solids.clear();
+        BlockPos attachment=new BlockPos(1048,72,959), support=new BlockPos(1048,73,960);
+        world.solids.add(attachment); world.solids.add(support);
+        Vec3d aim=new Vec3d(1048.999,72.5,959.5);
+        assertTrue(world.visible(new Vec3d(1048.5,75.62,960.5),aim,attachment,VoxelRoutePlanner.Edits.NONE));
+        assertFalse(world.visible(new Vec3d(1048.5,75.27,960.5),aim,attachment,VoxelRoutePlanner.Edits.NONE));
+        assertTrue(world.visible(new Vec3d(1048.5,75.27,960.31),aim,attachment,VoxelRoutePlanner.Edits.NONE));
+    }
     private static final BlockPos IRON = new BlockPos(4, 62, 1);
     private static final BlockPos START = new BlockPos(-2, 63, 1);
 

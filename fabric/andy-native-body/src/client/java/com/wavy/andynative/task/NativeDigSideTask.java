@@ -23,11 +23,15 @@ public final class NativeDigSideTask {
     private SideTunnelGeometry.Heading heading;
     private double progress;
 
+    private MotorSource source = MotorSource.AUTONOMOUS;
+    public synchronized void start(int distance, MotorSource source) { start(distance); this.source = source; }
     public synchronized void start(int distance) {
+        source = MotorSource.AUTONOMOUS;
         var definition = DigSideFunction.digSide(distance);
         execution = definition.begin(); this.distance = definition.bind(); cost = definition.cost(); begin(false);
     }
     public synchronized void startWhile(BooleanSupplier signal) {
+        source = MotorSource.AUTONOMOUS;
         execution = DigSideFunction.digSideWhile(signal).begin(); distance = -1; cost = -1; begin(true);
     }
     private void begin(boolean signal) {
@@ -70,28 +74,21 @@ public final class NativeDigSideTask {
         if (!reason.equals(d.detail())) { reason = d.detail(); statusChanged = true; }
         if (d.completed()) {
             if (signalDriven) cost = execution.result();
-            state = "succeeded"; bus.release(MotorSource.AUTONOMOUS); statusChanged = true; return;
+            state = "succeeded"; bus.clearIntent(source); statusChanged = true; return;
         }
         var m = d.motor();
-        bus.submit(MotorSource.AUTONOMOUS, new MotorSnapshot(m.forward(), false, false, false,
+        bus.submit(source, new MotorSnapshot(m.forward(), false, false, false,
             false, false, false, m.attack(), false, m.hotbarSlot(), m.mouseDx(), m.mouseDy()), System.nanoTime());
     }
     private static boolean blocked(MinecraftClient client, BlockPos position) {
         return !client.world.getBlockState(position).getCollisionShape(client.world, position).isEmpty();
     }
     private static int bestTool(MinecraftClient client, BlockState state) {
-        float speed = 1; int best = -1;
-        for (int slot = 0; slot < 9; slot++) {
-            ItemStack stack = client.player.getInventory().getStack(slot);
-            if (stack.isEmpty() || state.isToolRequired() && !stack.isSuitableFor(state)) continue;
-            float candidate = stack.getMiningSpeedMultiplier(state);
-            if (candidate > speed) { speed = candidate; best = slot; }
-        }
-        return best;
+        return com.wavy.andynative.control.HotbarMiningTool.best(client,state);
     }
     public synchronized void cancel(MotorIntentBus bus, String why) {
         if (!"running".equals(state)) return;
-        execution.cancel(); bus.release(MotorSource.AUTONOMOUS); state = "cancelled"; reason = why; statusChanged = true;
+        execution.cancel(); bus.clearIntent(source); state = "cancelled"; reason = why; statusChanged = true;
     }
     public synchronized boolean isRunningWhileSignal() { return signalDriven && "running".equals(state); }
     public synchronized boolean consumeStatusChanged() { boolean changed = statusChanged; statusChanged = false; return changed; }

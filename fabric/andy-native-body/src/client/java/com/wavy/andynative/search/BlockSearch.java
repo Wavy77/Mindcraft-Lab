@@ -184,6 +184,10 @@ public interface BlockSearch {
 
         Observation observe(BlockPos position);
 
+        /** Conservative palette prefilter. False skips a whole section; true still needs exact matching. */
+        default boolean mayContain(BlockPos sectionOrigin, Target target) { return true; }
+        default boolean sectionSearchAvailable() { return false; }
+
         /** Adds neighbor metadata only after the cheap identity match succeeds. */
         default Observation enrich(Observation observation) {
             return observation;

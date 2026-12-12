@@ -21,6 +21,7 @@ public final class MinecraftConceptWorld implements ConceptWorld {
         return available() && !client.world.isOutOfHeightLimit(p) && client.world.isChunkLoaded(p);
     }
     public boolean passable(BlockPos p) { return known(p) && client.world.getBlockState(p).getCollisionShape(client.world, p).isEmpty(); }
+    public boolean placeable(BlockPos p) { return known(p) && client.world.getBlockState(p).isReplaceable(); }
     public boolean support(BlockPos p) {
         return known(p) && dry(p) && client.world.getBlockState(p).isFullCube(client.world, p);
     }

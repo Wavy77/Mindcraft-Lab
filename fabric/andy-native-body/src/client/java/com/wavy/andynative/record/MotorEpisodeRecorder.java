@@ -152,6 +152,11 @@ public final class MotorEpisodeRecorder {
                 pose.addProperty("velocity_y", velocity.y);
                 pose.addProperty("velocity_z", velocity.z);
                 pose.addProperty("on_ground", client.player.isOnGround());
+                if (client.player.isOnGround()) client.player.supportingBlockPos.ifPresent(support -> {
+                    JsonObject block = new JsonObject();
+                    block.addProperty("x", support.getX()); block.addProperty("y", support.getY()); block.addProperty("z", support.getZ());
+                    pose.add("supporting_block", block);
+                });
                 pose.addProperty("horizontal_collision", client.player.horizontalCollision);
                 pose.addProperty("health", client.player.getHealth());
                 pose.addProperty("food", client.player.getHungerManager().getFoodLevel());
